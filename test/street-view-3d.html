@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D First-Person Low-Poly Street View — geo-zombie</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --surface: rgba(19, 26, 34, 0.86);
+      --border: rgba(56, 78, 102, 0.55);
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3ddc84;
+      --accent-dim: rgba(61, 220, 132, 0.16);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --blue: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Crosshair */
+    .crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+      z-index: 5;
+      opacity: 0.65;
+    }
+    .crosshair::before,
+    .crosshair::after {
+      content: "";
+      position: absolute;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+    .crosshair::before {
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      transform: translateY(-50%);
+    }
+    .crosshair::after {
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      transform: translateX(-50%);
+    }
+
+    /* HUD Top */
+    .hud-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: max(10px, env(safe-area-inset-top)) 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-pill:active {
+      transform: scale(0.97);
+    }
+    .btn-pill.active {
+      color: var(--accent);
+      border-color: rgba(61, 220, 132, 0.5);
+      background: rgba(16, 40, 28, 0.85);
+    }
+    .btn-pill.blue {
+      color: var(--blue);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      max-width: 58vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .status-pill.active {
+      color: var(--accent);
+      border-color: rgba(61, 220, 132, 0.45);
+    }
+    .status-pill.active .dot {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .status-pill.warn {
+      color: var(--warn);
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+    .status-pill.warn .dot {
+      background: var(--warn);
+    }
+
+    /* Telemetry Strip */
+    .info-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .chip {
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .chip strong {
+      color: var(--text);
+    }
+
+    /* Mini Radar */
+    .radar-wrap {
+      position: fixed;
+      right: 12px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    #radar {
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: rgba(11, 15, 20, 0.85);
+      border: 1.5px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      pointer-events: auto;
+    }
+
+    .radar-controls {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    /* Virtual Joystick */
+    .joystick-zone {
+      position: fixed;
+      left: 16px;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(19, 26, 34, 0.55);
+      border: 1.5px solid rgba(139, 155, 176, 0.35);
+      z-index: 10;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .joystick-knob {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: rgba(61, 220, 132, 0.75);
+      border: 2px solid #fff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+      transform: translate(0px, 0px);
+    }
+
+    /* Bottom hint */
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 8;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 640px) {
+      .hint {
+        display: none;
+      }
+      #radar {
+        width: 108px;
+        height: 108px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div class="crosshair"></div>
+
+  <div class="hud-top">
+    <div class="top-row">
+      <a class="btn-pill" href="../index.html">← กลับ</a>
+      <div id="status-pill" class="status-pill warn">
+        <span class="dot"></span>
+        <span id="status-text">กำลังโหลดแผนที่ตัวอย่าง...</span>
+      </div>
+    </div>
+
+    <div class="info-bar">
+      <button id="btn-gps" class="btn-pill blue">📍 ใช้ GPS จริง</button>
+      <button id="btn-sample" class="btn-pill">🏙️ ซอยอิสรภาพ 33</button>
+      <button id="btn-gyro" class="btn-pill">🧭 Gyro: ปิด</button>
+      <button id="btn-snap" class="btn-pill">🛣️ Snap ถนน</button>
+      <button id="btn-theme" class="btn-pill">☀️ กลางวัน</button>
+    </div>
+
+    <div class="info-bar">
+      <div class="chip">ตึก: <strong id="stat-buildings">0</strong></div>
+      <div class="chip">ถนน: <strong id="stat-roads">0</strong></div>
+      <div class="chip">ทิศ: <strong id="stat-heading">0° N</strong></div>
+      <div class="chip" id="stat-pos">0m, 0m</div>
+    </div>
+  </div>
+
+  <!-- Virtual Joystick (Mobile / Touch) -->
+  <div id="joystick" class="joystick-zone" title="ลากเพื่อเดิน">
+    <div id="joystick-knob" class="joystick-knob"></div>
+  </div>
+
+  <div class="hint">ลากหน้าจอเพื่อหันกล้อง • W A S D เพื่อเดิน • Shift วิ่ง</div>
+
+  <!-- Mini Radar -->
+  <div class="radar-wrap">
+    <canvas id="radar" width="256" height="256"></canvas>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // =========================================================
+    // 1. State & Config
+    // =========================================================
+    const SAMPLE_LOCATION = {
+      lat: 13.74435,
+      lon: 100.48755,
+      label: 'ซอยอิสรภาพ 33 (ตัวอย่าง)'
+    };
+
+    const OVERPASS_ENDPOINTS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+    ];
+
+    const state = {
+      originLat: SAMPLE_LOCATION.lat,
+      originLon: SAMPLE_LOCATION.lon,
+      playerX: 0,
+      playerZ: 0,
+      eyeHeight: 1.7,
+      yaw: 0, // radians; 0 = facing North (-Z)
+      pitch: 0,
+      isDay: true,
+      gyroEnabled: false,
+      gyroBaseAlpha: null,
+      buildings: [],
+      roads: [],
+      waters: [],
+      pois: [],
+      keys: {},
+      joyX: 0,
+      joyY: 0,
+      gpsWatchId: null
+    };
+
+    // DOM refs
+    const statusPill = document.getElementById('status-pill');
+    const statusText = document.getElementById('status-text');
+    const statBuildings = document.getElementById('stat-buildings');
+    const statRoads = document.getElementById('stat-roads');
+    const statHeading = document.getElementById('stat-heading');
+    const statPos = document.getElementById('stat-pos');
+    const btnGps = document.getElementById('btn-gps');
+    const btnSample = document.getElementById('btn-sample');
+    const btnGyro = document.getElementById('btn-gyro');
+    const btnSnap = document.getElementById('btn-snap');
+    const btnTheme = document.getElementById('btn-theme');
+    const radarCanvas = document.getElementById('radar');
+    const radarCtx = radarCanvas.getContext('2d');
+
+    function setStatus(text, type = 'active') {
+      statusText.textContent = text;
+      statusPill.className = 'status-pill ' + type;
+    }
+
+    // =========================================================
+    // 2. Three.js Scene Setup
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      68,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      650
+    );
+    camera.rotation.order = 'YXZ';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = false; // Keep fast for mobile low-poly
+    container.appendChild(renderer.domElement);
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    dirLight.position.set(80, 140, 60);
+    scene.add(dirLight);
+
+    // Ground plane
+    const groundGeo = new THREE.PlaneGeometry(900, 900);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x3b4856 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.position.y = 0;
+    scene.add(groundMesh);
+
+    // World container group (cleared on reload)
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    function applyTheme(isDay) {
+      state.isDay = isDay;
+      if (isDay) {
+        scene.background = new THREE.Color(0x9ec5e8);
+        scene.fog = new THREE.FogExp2(0x9ec5e8, 0.0042);
+        hemiLight.color.setHex(0xe0f2fe);
+        hemiLight.groundColor.setHex(0x475569);
+        hemiLight.intensity = 0.95;
+        dirLight.intensity = 1.15;
+        groundMat.color.setHex(0x4a5b4e); // subtle urban ground
+        btnTheme.textContent = '☀️ กลางวัน';
+      } else {
+        scene.background = new THREE.Color(0x0b1220);
+        scene.fog = new THREE.FogExp2(0x0b1220, 0.0065);
+        hemiLight.color.setHex(0x38bdf8);
+        hemiLight.groundColor.setHex(0x0f172a);
+        hemiLight.intensity = 0.55;
+        dirLight.intensity = 0.45;
+        groundMat.color.setHex(0x1b2430);
+        btnTheme.textContent = '🌙 กลางคืน';
+      }
+    }
+    applyTheme(true);
+
+    // =========================================================
+    // 3. Geo Projection (Lat/Lon -> Local Meters X, Z)
+    // =========================================================
+    function latLonToXZ(lat, lon) {
+      const cosLat = Math.cos((state.originLat * Math.PI) / 180);
+      const x = (lon - state.originLon) * 111320 * cosLat;
+      const z = -(lat - state.originLat) * 110540; // North = -Z
+      return { x, z };
+    }
+
+    function pseudoRandom(seed) {
+      const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    // =========================================================
+    // 4. Overpass API Query & Low-Poly World Builder
+    // =========================================================
+    async function fetchOverpass(lat, lon, radius = 220) {
+      const query = `
+[out:json][timeout:25];
+(
+  way["building"](around:${radius},${lat},${lon});
+  way["highway"](around:${radius},${lat},${lon});
+  way["waterway"](around:${radius},${lat},${lon});
+  way["natural"="water"](around:${radius},${lat},${lon});
+  node["natural"="tree"](around:${radius},${lat},${lon});
+  node["amenity"](around:${radius},${lat},${lon});
+  node["shop"](around:${radius},${lat},${lon});
+  node["highway"="bus_stop"](around:${radius},${lat},${lon});
+);
+out geom;`;
+
+      let lastErr = null;
+      for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: 'data=' + encodeURIComponent(query)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const text = await res.text();
+          if (!text.trim().startsWith('{')) throw new Error('Non-JSON response');
+          return JSON.parse(text);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error('Overpass API unavailable');
+    }
+
+    function clearWorld() {
+      while (worldGroup.children.length > 0) {
+        const obj = worldGroup.children[0];
+        worldGroup.remove(obj);
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      }
+      state.buildings = [];
+      state.roads = [];
+      state.waters = [];
+      state.pois = [];
+    }
+
+    function getBuildingStyle(tags, id) {
+      const r = pseudoRandom(id);
+      let height = 0;
+
+      if (tags.height) {
+        const parsed = parseFloat(tags.height);
+        if (!Number.isNaN(parsed) && parsed > 0) height = parsed;
+      }
+      if (!height && tags['building:levels']) {
+        const levels = parseFloat(tags['building:levels']);
+        if (!Number.isNaN(levels) && levels > 0) height = levels * 3.2;
+      }
+      if (!height) {
+        // Low-poly varied heights for Thai shophouses / houses
+        height = 5.5 + Math.floor(r * 4) * 3.0;
+      }
+
+      const bType = tags.building || 'yes';
+      let color = 0xcbd5e1;
+      if (bType === 'apartments' || bType === 'residential') color = 0xd6d3d1;
+      else if (bType === 'commercial' || bType === 'retail') color = 0xbae6fd;
+      else if (bType === 'temple' || tags.amenity === 'place_of_worship') color = 0xfde68a;
+      else if (bType === 'school') color = 0xfecaca;
+      else {
+        const palette = [0xd1d5db, 0xe2e8f0, 0xd6d3d1, 0xcbd5e1, 0xe5e7eb];
+        color = palette[Math.floor(r * palette.length)];
+      }
+
+      return { height, color };
+    }
+
+    function getRoadWidth(highway) {
+      switch (highway) {
+        case 'motorway':
+        case 'trunk':
+        case 'primary':
+          return 11.0;
+        case 'secondary':
+          return 9.0;
+        case 'tertiary':
+          return 7.5;
+        case 'residential':
+        case 'unclassified':
+          return 5.5;
+        case 'service':
+        case 'living_street':
+          return 3.8;
+        case 'footway':
+        case 'path':
+        case 'cycleway':
+          return 2.0;
+        default:
+          return 4.5;
+      }
+    }
+
+    function buildRibbonGeometry(pointsXZ, width, yOffset) {
+      if (pointsXZ.length < 2) return null;
+      const halfW = width / 2;
+      const positions = [];
+      const indices = [];
+
+      for (let i = 0; i < pointsXZ.length; i++) {
+        const p = pointsXZ[i];
+        let dx = 0;
+        let dz = 0;
+        if (i === 0) {
+          dx = pointsXZ[1].x - p.x;
+          dz = pointsXZ[1].z - p.z;
+        } else if (i === pointsXZ.length - 1) {
+          dx = p.x - pointsXZ[i - 1].x;
+          dz = p.z - pointsXZ[i - 1].z;
+        } else {
+          dx = pointsXZ[i + 1].x - pointsXZ[i - 1].x;
+          dz = pointsXZ[i + 1].z - pointsXZ[i - 1].z;
+        }
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = -dz / len;
+        const nz = dx / len;
+
+        positions.push(p.x + nx * halfW, yOffset, p.z + nz * halfW);
+        positions.push(p.x - nx * halfW, yOffset, p.z - nz * halfW);
+
+        if (i < pointsXZ.length - 1) {
+          const base = i * 2;
+          indices.push(base, base + 1, base + 2);
+          indices.push(base + 1, base + 3, base + 2);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function createLabelSprite(text, bgColor = 'rgba(15, 23, 42, 0.85)', borderColor = '#3ddc84') {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      const metrics = ctx.measureText(text);
+      const padX = 18;
+      const w = Math.min(512, Math.ceil(metrics.width + padX * 2));
+      const h = 54;
+      canvas.width = w;
+      canvas.height = h;
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(2, 2, w - 4, h - 4, 14);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2, w - 16);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set((w / h) * 2.2, 2.2, 1);
+      return sprite;
+    }
+
+    function buildWorldFromOSM(data) {
+      clearWorld();
+
+      const roadMatMain = new THREE.MeshLambertMaterial({ color: 0x2a313b, side: THREE.DoubleSide });
+      const roadMatAlley = new THREE.MeshLambertMaterial({ color: 0x3b4452, side: THREE.DoubleSide });
+      const roadLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
+      const waterMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
+      const roofMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+      const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true });
+
+      const roadNamesShown = new Set();
+
+      for (const el of data.elements || []) {
+        const tags = el.tags || {};
+
+        if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+          const pts = el.geometry.map(g => latLonToXZ(g.lat, g.lon));
+
+          // 1. Building
+          if (tags.building) {
+            if (pts.length < 3) continue;
+            const shape = new THREE.Shape();
+            shape.moveTo(pts[0].x, -pts[0].z);
+            for (let i = 1; i < pts.length; i++) {
+              shape.lineTo(pts[i].x, -pts[i].z);
+            }
+
+            const { height, color } = getBuildingStyle(tags, el.id);
+            const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+              depth: height,
+              bevelEnabled: false
+            });
+
+            const wallMat = new THREE.MeshLambertMaterial({
+              color,
+              flatShading: true
+            });
+
+            const mesh = new THREE.Mesh(extrudeGeo, [roofMat, wallMat]);
+            mesh.rotation.x = -Math.PI / 2;
+            worldGroup.add(mesh);
+
+            // Subtle wireframe edges for crisp low-poly look
+            const edges = new THREE.EdgesGeometry(extrudeGeo, 25);
+            const line = new THREE.LineSegments(
+              edges,
+              new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 })
+            );
+            line.rotation.x = -Math.PI / 2;
+            worldGroup.add(line);
+
+            state.buildings.push({ pts, height });
+
+            if (tags.name) {
+              const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+              const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+              const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
+              sprite.position.set(cx, height + 2.5, cz);
+              worldGroup.add(sprite);
+            }
+          }
+          // 2. Highway / Road
+          else if (tags.highway) {
+            const w = getRoadWidth(tags.highway);
+            const isMain = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(tags.highway);
+            const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
+            if (geo) {
+              const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
+              worldGroup.add(mesh);
+
+              // Center line for wider roads
+              if (isMain) {
+                const centerGeo = buildRibbonGeometry(pts, 0.22, 0.065);
+                if (centerGeo) {
+                  worldGroup.add(new THREE.Mesh(centerGeo, roadLineMat));
+                }
+              }
+
+              state.roads.push({ pts, width: w, name: tags.name || tags.highway });
+
+              if (tags.name && !roadNamesShown.has(tags.name)) {
+                roadNamesShown.add(tags.name);
+                const mid = pts[Math.floor(pts.length / 2)];
+                const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
+                sprite.position.set(mid.x, 4.2, mid.z);
+                worldGroup.add(sprite);
+              }
+            }
+          }
+          // 3. Waterway / Canal
+          else if (tags.waterway || tags.natural === 'water') {
+            if (tags.natural === 'water' && pts.length >= 3) {
+              const shape = new THREE.Shape();
+              shape.moveTo(pts[0].x, -pts[0].z);
+              for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i].x, -pts[i].z);
+              const geo = new THREE.ShapeGeometry(shape);
+              const mesh = new THREE.Mesh(geo, waterMat);
+              mesh.rotation.x = -Math.PI / 2;
+              mesh.position.y = 0.025;
+              worldGroup.add(mesh);
+              state.waters.push({ pts });
+            } else {
+              const geo = buildRibbonGeometry(pts, 9.0, 0.025);
+              if (geo) {
+                worldGroup.add(new THREE.Mesh(geo, waterMat));
+                state.waters.push({ pts });
+              }
+            }
+          }
+        }
+        // 4. Nodes (Trees & POIs)
+        else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+          const p = latLonToXZ(el.lat, el.lon);
+          if (tags.natural === 'tree') {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.8, 5), treeTrunkMat);
+            trunk.position.set(p.x, 0.9, p.z);
+            const crown = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.2, 6), treeLeafMat);
+            crown.position.set(p.x, 3.1, p.z);
+            worldGroup.add(trunk, crown);
+          } else if (tags.name || tags.amenity || tags.shop || tags.highway === 'bus_stop') {
+            const label = tags.name || tags.amenity || tags.shop || 'ป้ายรถเมล์';
+            const pillar = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.15, 0.15, 2.6, 6),
+              new THREE.MeshLambertMaterial({ color: 0x3ddc84 })
+            );
+            pillar.position.set(p.x, 1.3, p.z);
+            worldGroup.add(pillar);
+
+            const sprite = createLabelSprite(label, 'rgba(6, 33, 18, 0.88)', '#3ddc84');
+            sprite.position.set(p.x, 3.8, p.z);
+            worldGroup.add(sprite);
+            state.pois.push({ x: p.x, z: p.z, label });
+          }
+        }
+      }
+
+      statBuildings.textContent = state.buildings.length;
+      statRoads.textContent = state.roads.length;
+    }
+
+    async function loadArea(lat, lon, label) {
+      state.originLat = lat;
+      state.originLon = lon;
+      state.playerX = 0;
+      state.playerZ = 0;
+      setStatus(`กำลังโหลดข้อมูล 3D: ${label}...`, 'warn');
+
+      try {
+        const data = await fetchOverpass(lat, lon, 220);
+        buildWorldFromOSM(data);
+        snapPlayerToNearestRoad(true);
+        setStatus(`${label} • พร้อมสำรวจ`, 'active');
+      } catch (err) {
+        setStatus(`โหลดไม่สำเร็จ: ${err.message}`, 'warn');
+      }
+    }
+
+    // =========================================================
+    // 5. Snap to Nearest Road (useful for GPS drift)
+    // =========================================================
+    function closestPointOnSegment(px, pz, ax, az, bx, bz) {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      if (lenSq === 0) return { x: ax, z: az, distSq: (px - ax) ** 2 + (pz - az) ** 2 };
+      let t = ((px - ax) * abx + (pz - az) * abz) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const cx = ax + t * abx;
+      const cz = az + t * abz;
+      return { x: cx, z: cz, distSq: (px - cx) ** 2 + (pz - cz) ** 2 };
+    }
+
+    function snapPlayerToNearestRoad(silent = false) {
+      if (state.roads.length === 0) return;
+      let best = null;
+      let bestRoad = null;
+      for (const road of state.roads) {
+        for (let i = 0; i < road.pts.length - 1; i++) {
+          const a = road.pts[i];
+          const b = road.pts[i + 1];
+          const c = closestPointOnSegment(state.playerX, state.playerZ, a.x, a.z, b.x, b.z);
+          if (!best || c.distSq < best.distSq) {
+            best = c;
+            bestRoad = road;
+          }
+        }
+      }
+      if (best) {
+        state.playerX = best.x;
+        state.playerZ = best.z;
+        if (!silent && bestRoad) {
+          setStatus(`Snap ไปยัง: ${bestRoad.name}`, 'active');
+        }
+      }
+    }
+
+    // =========================================================
+    // 6. Controls (Touch Drag, Mouse Drag, WASD, Joystick, Gyro)
+    // =========================================================
+    let isDraggingLook = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let lookPointerId = null;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.target !== renderer.domElement) return;
+      isDraggingLook = true;
+      lookPointerId = e.pointerId;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!isDraggingLook || e.pointerId !== lookPointerId) return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      state.yaw -= dx * 0.0045;
+      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch - dy * 0.0038));
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (e.pointerId === lookPointerId) {
+        isDraggingLook = false;
+        lookPointerId = null;
+      }
+    });
+
+    // Keyboard WASD
+    window.addEventListener('keydown', (e) => {
+      state.keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      state.keys[e.code] = false;
+    });
+
+    // Virtual Joystick
+    const joystick = document.getElementById('joystick');
+    const knob = document.getElementById('joystick-knob');
+    let joyPointerId = null;
+    const joyRadius = 42;
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joystick.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > joyRadius) {
+        dx = (dx / dist) * joyRadius;
+        dy = (dy / dist) * joyRadius;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      state.joyX = dx / joyRadius;
+      state.joyY = dy / joyRadius;
+    }
+
+    joystick.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      joyPointerId = e.pointerId;
+      joystick.setPointerCapture(e.pointerId);
+      updateJoystick(e.clientX, e.clientY);
+    });
+    joystick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      updateJoystick(e.clientX, e.clientY);
+    });
+    const resetJoy = (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      joyPointerId = null;
+      state.joyX = 0;
+      state.joyY = 0;
+      knob.style.transform = 'translate(0px, 0px)';
+    };
+    joystick.addEventListener('pointerup', resetJoy);
+    joystick.addEventListener('pointercancel', resetJoy);
+
+    // Gyroscope / Compass
+    function handleOrientation(e) {
+      if (!state.gyroEnabled) return;
+      let headingDeg = null;
+      if (typeof e.webkitCompassHeading === 'number') {
+        headingDeg = e.webkitCompassHeading;
+      } else if (typeof e.alpha === 'number') {
+        headingDeg = (360 - e.alpha) % 360;
+      }
+      if (headingDeg !== null) {
+        state.yaw = -(headingDeg * Math.PI) / 180;
+      }
+      if (typeof e.beta === 'number') {
+        // Upright phone ~90 deg -> pitch 0
+        const p = ((e.beta - 90) * Math.PI) / 180;
+        state.pitch = Math.max(-1.0, Math.min(1.0, p));
+      }
+    }
+
+    async function toggleGyro() {
+      if (state.gyroEnabled) {
+        state.gyroEnabled = false;
+        window.removeEventListener('deviceorientationabsolute', handleOrientation);
+        window.removeEventListener('deviceorientation', handleOrientation);
+        btnGyro.textContent = '🧭 Gyro: ปิด';
+        btnGyro.classList.remove('active');
+        return;
+      }
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== 'granted') {
+            setStatus('ไม่ได้รับอนุญาตใช้ Gyroscope', 'warn');
+            return;
+          }
+        } catch (err) {
+          setStatus('Gyroscope error: ' + err.message, 'warn');
+          return;
+        }
+      }
+
+      state.gyroEnabled = true;
+      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+      window.addEventListener('deviceorientation', handleOrientation, true);
+      btnGyro.textContent = '🧭 Gyro: เปิด';
+      btnGyro.classList.add('active');
+    }
+
+    // Live GPS
+    function startLiveGPS() {
+      if (!navigator.geolocation) {
+        setStatus('เบราว์เซอร์ไม่รองรับ GPS', 'warn');
+        return;
+      }
+      setStatus('กำลังค้นหาตำแหน่ง GPS...', 'warn');
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          await loadArea(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`);
+          if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = navigator.geolocation.watchPosition(
+            (p) => {
+              const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
+              // Only update if within current loaded tile, else reload
+              if (Math.hypot(xz.x, xz.z) > 180) {
+                loadArea(p.coords.latitude, p.coords.longitude, `GPS (±${Math.round(p.coords.accuracy)}m)`);
+              } else {
+                state.playerX = xz.x;
+                state.playerZ = xz.z;
+              }
+            },
+            null,
+            { enableHighAccuracy: true, maximumAge: 3000 }
+          );
+        },
+        (err) => {
+          setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // Button Events
+    btnGps.addEventListener('click', startLiveGPS);
+    btnSample.addEventListener('click', () => {
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+      }
+      loadArea(SAMPLE_LOCATION.lat, SAMPLE_LOCATION.lon, SAMPLE_LOCATION.label);
+    });
+    btnGyro.addEventListener('click', toggleGyro);
+    btnSnap.addEventListener('click', () => snapPlayerToNearestRoad(false));
+    btnTheme.addEventListener('click', () => applyTheme(!state.isDay));
+
+    // =========================================================
+    // 7. Mini Radar Drawing
+    // =========================================================
+    function drawRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const scale = 0.75; // pixels per meter
+
+      radarCtx.clearRect(0, 0, w, h);
+
+      // Subtle range ring
+      radarCtx.strokeStyle = 'rgba(56, 78, 102, 0.45)';
+      radarCtx.lineWidth = 1.5;
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, 50 * scale, 0, Math.PI * 2);
+      radarCtx.stroke();
+
+      // Draw roads relative to player
+      radarCtx.strokeStyle = '#64748b';
+      radarCtx.lineWidth = 3;
+      for (const road of state.roads) {
+        radarCtx.beginPath();
+        road.pts.forEach((p, idx) => {
+          const rx = cx + (p.x - state.playerX) * scale;
+          const ry = cy + (p.z - state.playerZ) * scale;
+          if (idx === 0) radarCtx.moveTo(rx, ry);
+          else radarCtx.lineTo(rx, ry);
+        });
+        radarCtx.stroke();
+      }
+
+      // Draw buildings relative to player
+      radarCtx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+      for (const b of state.buildings) {
+        radarCtx.beginPath();
+        b.pts.forEach((p, idx) => {
+          const rx = cx + (p.x - state.playerX) * scale;
+          const ry = cy + (p.z - state.playerZ) * scale;
+          if (idx === 0) radarCtx.moveTo(rx, ry);
+          else radarCtx.lineTo(rx, ry);
+        });
+        radarCtx.closePath();
+        radarCtx.fill();
+      }
+
+      // FOV Cone
+      // In world: yaw=0 -> -Z (up on radar). Positive yaw rotates counter-clockwise (left).
+      const radarAngle = -Math.PI / 2 - state.yaw;
+      radarCtx.fillStyle = 'rgba(61, 220, 132, 0.25)';
+      radarCtx.beginPath();
+      radarCtx.moveTo(cx, cy);
+      radarCtx.arc(cx, cy, 38, radarAngle - 0.5, radarAngle + 0.5);
+      radarCtx.closePath();
+      radarCtx.fill();
+
+      // Player dot
+      radarCtx.fillStyle = '#3ddc84';
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
+    // =========================================================
+    // 8. Main Animation Loop
+    // =========================================================
+    let lastTime = performance.now();
+
+    function getCardinal(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Movement input
+      let moveForward = 0;
+      let moveRight = 0;
+
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveForward += 1;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveForward -= 1;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveRight += 1;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveRight -= 1;
+
+      if (Math.abs(state.joyX) > 0.08 || Math.abs(state.joyY) > 0.08) {
+        moveRight += state.joyX;
+        moveForward -= state.joyY;
+      }
+
+      const speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 18 : 8.5;
+      if (moveForward !== 0 || moveRight !== 0) {
+        const len = Math.hypot(moveForward, moveRight);
+        const nf = moveForward / len;
+        const nr = moveRight / len;
+
+        // Forward vector when yaw=0 is (0, -1)
+        const fwdX = -Math.sin(state.yaw);
+        const fwdZ = -Math.cos(state.yaw);
+        const rightX = Math.cos(state.yaw);
+        const rightZ = -Math.sin(state.yaw);
+
+        state.playerX += (fwdX * nf + rightX * nr) * speed * dt;
+        state.playerZ += (fwdZ * nf + rightZ * nr) * speed * dt;
+      }
+
+      camera.position.set(state.playerX, state.eyeHeight, state.playerZ);
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+
+      // Update HUD
+      const headingDeg = (((-state.yaw * 180) / Math.PI) % 360 + 360) % 360;
+      statHeading.textContent = `${Math.round(headingDeg)}° ${getCardinal(headingDeg)}`;
+      statPos.textContent = `${Math.round(state.playerX)}m, ${Math.round(-state.playerZ)}m`;
+
+      drawRadar();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Start!
+    requestAnimationFrame(animate);
+    loadArea(SAMPLE_LOCATION.lat, SAMPLE_LOCATION.lon, SAMPLE_LOCATION.label);
+  </script>
+</body>
+</html>
