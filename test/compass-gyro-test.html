@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Gyroscope &amp; Compass Test — geo-zombie</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --surface: rgba(19, 26, 34, 0.84);
+      --surface-solid: #131a22;
+      --border: rgba(56, 78, 102, 0.55);
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3ddc84;
+      --accent-dim: rgba(61, 220, 132, 0.16);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --blue: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Center Crosshair */
+    .crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      pointer-events: none;
+      z-index: 5;
+      opacity: 0.75;
+    }
+    .crosshair::before,
+    .crosshair::after {
+      content: "";
+      position: absolute;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+    .crosshair::before {
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      transform: translateY(-50%);
+    }
+    .crosshair::after {
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      transform: translateX(-50%);
+    }
+    .crosshair-ring {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border: 1.5px solid rgba(61, 220, 132, 0.45);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* HUD Overlay */
+    .hud-top {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: max(12px, env(safe-area-inset-top)) 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-pill.active {
+      color: var(--accent);
+      border-color: rgba(61, 220, 132, 0.45);
+    }
+    .status-pill.active .dot {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .status-pill.warn {
+      color: var(--warn);
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+    .status-pill.warn .dot {
+      background: var(--warn);
+    }
+
+    .status-pill.manual {
+      color: var(--blue);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .status-pill.manual .dot {
+      background: var(--blue);
+    }
+
+    /* Heading Banner */
+    .heading-card {
+      align-self: center;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 18px;
+      border-radius: 16px;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .heading-deg {
+      font-size: 1.75rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      min-width: 72px;
+      text-align: right;
+    }
+
+    .heading-dir {
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--border);
+      padding-left: 14px;
+    }
+
+    .heading-code {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1.1;
+    }
+    .heading-code.north {
+      color: var(--danger);
+    }
+
+    .heading-thai {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .heading-pitch {
+      border-left: 1px solid var(--border);
+      padding-left: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 72px;
+    }
+
+    .pitch-val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--blue);
+      line-height: 1.2;
+    }
+
+    .pitch-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    /* Bottom Telemetry & Controls */
+    .hud-bottom {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      color: #062112;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .btn.active-toggle {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(19, 26, 34, 0.92);
+    }
+
+    .telemetry-panel {
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      pointer-events: auto;
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+
+    .tele-item {
+      background: rgba(11, 15, 20, 0.55);
+      border: 1px solid rgba(56, 78, 102, 0.35);
+      border-radius: 10px;
+      padding: 6px 4px;
+    }
+
+    .tele-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .tele-val {
+      font-size: 0.88rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    .tele-meta {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Permission / Start Modal Overlay */
+    .start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(11, 15, 20, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .start-overlay.hidden {
+      display: none;
+    }
+
+    .start-card {
+      max-width: 420px;
+      width: 100%;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+
+    .start-icon {
+      font-size: 2.4rem;
+      margin-bottom: 10px;
+    }
+
+    .start-card h2 {
+      font-size: 1.25rem;
+      margin-bottom: 8px;
+    }
+
+    .start-card p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    .start-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .start-actions .btn {
+      justify-content: center;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+    }
+
+    .error-note {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: var(--warn);
+      display: none;
+    }
+
+    @media (max-width: 480px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+      .tele-val {
+        font-size: 0.8rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="crosshair-ring"></div>
+  <div class="crosshair"></div>
+
+  <header class="hud-top">
+    <div class="top-row">
+      <a class="back-btn" href="../index.html">← กลับหน้าหลัก</a>
+      <div id="status-pill" class="status-pill warn">
+        <span class="dot"></span>
+        <span id="status-text">รอเปิดใช้งาน Sensor</span>
+      </div>
+    </div>
+
+    <div class="heading-card">
+      <div id="heading-deg" class="heading-deg">0°</div>
+      <div class="heading-dir">
+        <span id="heading-code" class="heading-code north">N</span>
+        <span id="heading-thai" class="heading-thai">ทิศเหนือ</span>
+      </div>
+      <div class="heading-pitch">
+        <span id="pitch-val" class="pitch-val">0°</span>
+        <span id="pitch-label" class="pitch-label">ระดับสายตา</span>
+      </div>
+    </div>
+  </header>
+
+  <footer class="hud-bottom">
+    <div class="controls-row">
+      <button id="btn-enable-sensor" class="btn primary" type="button">
+        🧭 เปิดใช้งาน Gyroscope / เข็มทิศ
+      </button>
+      <button id="btn-set-north" class="btn" type="button" title="ตั้งมุมปัจจุบันเป็นทิศเหนือ (สำหรับโหมด Relative หรือ Manual)">
+        🎯 ตั้งทิศปัจจุบันเป็น N
+      </button>
+      <button id="btn-toggle-smooth" class="btn active-toggle" type="button">
+        ✨ Smooth: เปิด
+      </button>
+    </div>
+
+    <section class="telemetry-panel">
+      <div class="telemetry-grid">
+        <div class="tele-item">
+          <div class="tele-label">Alpha (Yaw)</div>
+          <div id="val-alpha" class="tele-val">—</div>
+        </div>
+        <div class="tele-item">
+          <div class="tele-label">Beta (Pitch)</div>
+          <div id="val-beta" class="tele-val">—</div>
+        </div>
+        <div class="tele-item">
+          <div class="tele-label">Gamma (Roll)</div>
+          <div id="val-gamma" class="tele-val">—</div>
+        </div>
+        <div class="tele-item">
+          <div class="tele-label">Compass</div>
+          <div id="val-compass" class="tele-val">—</div>
+        </div>
+      </div>
+      <div class="tele-meta">
+        <span id="meta-source">แหล่งข้อมูล: รอการเชื่อมต่อ</span>
+        <span id="meta-screen">หน้าจอ: 0°</span>
+      </div>
+    </section>
+  </footer>
+
+  <div id="start-overlay" class="start-overlay">
+    <div class="start-card">
+      <div class="start-icon">🧭</div>
+      <h2>ทดสอบ Gyroscope &amp; เข็มทิศ 3D</h2>
+      <p>
+        จำลองมุมมอง 3 มิติพร้อมทิศทั้ง 8 ทิศ (N, NE, E, SE, S, SW, W, NW)
+        เมื่อขยับหรือหมุนโทรศัพท์ กล้องจะหันตามทิศทางจริง
+      </p>
+      <div class="start-actions">
+        <button id="overlay-start-btn" class="btn primary" type="button">
+          เริ่มใช้งาน Sensor จริง (แนะนำสำหรับมือถือ)
+        </button>
+        <button id="overlay-manual-btn" class="btn" type="button">
+          ใช้โหมดลากนิ้ว / เมาส์ทดสอบบนหน้าจอ
+        </button>
+      </div>
+      <div id="overlay-error" class="error-note"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. 8 Compass Directions Metadata
+      // =========================================================
+      const DIRECTIONS = [
+        { code: 'N',  deg: 0,   thai: 'ทิศเหนือ',                 color: '#ef4444', cardinal: true },
+        { code: 'NE', deg: 45,  thai: 'ทิศตะวันออกเฉียงเหนือ',    color: '#38bdf8', cardinal: false },
+        { code: 'E',  deg: 90,  thai: 'ทิศตะวันออก',              color: '#3ddc84', cardinal: true },
+        { code: 'SE', deg: 135, thai: 'ทิศตะวันออกเฉียงใต้',      color: '#38bdf8', cardinal: false },
+        { code: 'S',  deg: 180, thai: 'ทิศใต้',                   color: '#3ddc84', cardinal: true },
+        { code: 'SW', deg: 225, thai: 'ทิศตะวันตกเฉียงใต้',       color: '#38bdf8', cardinal: false },
+        { code: 'W',  deg: 270, thai: 'ทิศตะวันตก',               color: '#3ddc84', cardinal: true },
+        { code: 'NW', deg: 315, thai: 'ทิศตะวันตกเฉียงเหนือ',     color: '#38bdf8', cardinal: false },
+      ];
+
+      function getDirectionInfo(headingDeg) {
+        const norm = ((headingDeg % 360) + 360) % 360;
+        const idx = Math.round(norm / 45) % 8;
+        return DIRECTIONS[idx];
+      }
+
+      function shortestAngleDiff(target, current) {
+        return ((target - current + 540) % 360) - 180;
+      }
+
+      // =========================================================
+      // 2. DOM References
+      // =========================================================
+      const container = document.getElementById('canvas-container');
+      const statusPill = document.getElementById('status-pill');
+      const statusText = document.getElementById('status-text');
+      const headingDegEl = document.getElementById('heading-deg');
+      const headingCodeEl = document.getElementById('heading-code');
+      const headingThaiEl = document.getElementById('heading-thai');
+      const pitchValEl = document.getElementById('pitch-val');
+      const pitchLabelEl = document.getElementById('pitch-label');
+
+      const valAlpha = document.getElementById('val-alpha');
+      const valBeta = document.getElementById('val-beta');
+      const valGamma = document.getElementById('val-gamma');
+      const valCompass = document.getElementById('val-compass');
+      const metaSource = document.getElementById('meta-source');
+      const metaScreen = document.getElementById('meta-screen');
+
+      const btnEnableSensor = document.getElementById('btn-enable-sensor');
+      const btnSetNorth = document.getElementById('btn-set-north');
+      const btnToggleSmooth = document.getElementById('btn-toggle-smooth');
+
+      const startOverlay = document.getElementById('start-overlay');
+      const overlayStartBtn = document.getElementById('overlay-start-btn');
+      const overlayManualBtn = document.getElementById('overlay-manual-btn');
+      const overlayError = document.getElementById('overlay-error');
+
+      // =========================================================
+      // 3. Three.js 3D Scene Setup
+      // =========================================================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#090d12');
+      scene.fog = new THREE.FogExp2('#090d12', 0.022);
+
+      const camera = new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        200
+      );
+      camera.position.set(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight('#ffffff', 0.8);
+      scene.add(ambientLight);
+
+      // Ground Polar Grid & Compass Rings (y = -2.2)
+      const FLOOR_Y = -2.2;
+      const COMPASS_RADIUS = 12;
+
+      const polarGrid = new THREE.PolarGridHelper(COMPASS_RADIUS + 2, 16, 6, 64, '#243447', '#17222f');
+      polarGrid.position.y = FLOOR_Y;
+      scene.add(polarGrid);
+
+      // Outer Horizon Ring at eye level (subtle)
+      const horizonGeo = new THREE.RingGeometry(COMPASS_RADIUS - 0.03, COMPASS_RADIUS + 0.03, 128);
+      horizonGeo.rotateX(-Math.PI / 2);
+      const horizonMat = new THREE.MeshBasicMaterial({
+        color: '#25384d',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65
+      });
+      const horizonRing = new THREE.Mesh(horizonGeo, horizonMat);
+      horizonRing.position.y = -0.7;
+      scene.add(horizonRing);
+
+      // Degree tick marks every 15 degrees around the horizon
+      const tickGroup = new THREE.Group();
+      for (let deg = 0; deg < 360; deg += 15) {
+        const rad = THREE.MathUtils.degToRad(deg);
+        const isMajor = deg % 45 === 0;
+        const tickLen = isMajor ? 0.55 : 0.25;
+        const tickGeo = new THREE.BoxGeometry(isMajor ? 0.06 : 0.03, tickLen, 0.03);
+        const tickMat = new THREE.MeshBasicMaterial({
+          color: deg === 0 ? '#ef4444' : (isMajor ? '#3ddc84' : '#33485e')
+        });
+        const tick = new THREE.Mesh(tickGeo, tickMat);
+        tick.position.set(
+          Math.sin(rad) * COMPASS_RADIUS,
+          -0.7 + tickLen / 2,
+          -Math.cos(rad) * COMPASS_RADIUS
+        );
+        tick.lookAt(0, tick.position.y, 0);
+        tickGroup.add(tick);
+      }
+      scene.add(tickGroup);
+
+      // Helper to create crisp 3D Canvas Texture for each direction label
+      function createDirectionTexture(dir) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 384;
+        const ctx = canvas.getContext('2d');
+
+        // Card background
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'rgba(13, 19, 27, 0.88)';
+        ctx.strokeStyle = dir.color;
+        ctx.lineWidth = dir.cardinal ? 10 : 6;
+
+        const r = 36;
+        const x = 16, y = 16, w = canvas.width - 32, h = canvas.height - 32;
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Glow top bar
+        ctx.fillStyle = dir.color;
+        ctx.fillRect(x + 48, y + 20, w - 96, 8);
+
+        // Big Direction Letters (N, NE, E, ...)
+        ctx.fillStyle = dir.code === 'N' ? '#ff6b6b' : '#ffffff';
+        ctx.font = `900 ${dir.cardinal ? 168 : 138}px system-ui, -apple-system, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(dir.code, canvas.width / 2, 160);
+
+        // Degree badge
+        ctx.fillStyle = dir.color;
+        ctx.font = '700 40px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`${dir.deg}°`, canvas.width / 2, 268);
+
+        // Thai label
+        ctx.fillStyle = '#9fb0c4';
+        ctx.font = '600 30px system-ui, -apple-system, sans-serif';
+        ctx.fillText(dir.thai, canvas.width / 2, 322);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      // Create 8 3D Direction Signposts + Ground Rays + Vertical Beacons
+      const directionMeshes = [];
+      DIRECTIONS.forEach((dir) => {
+        const rad = THREE.MathUtils.degToRad(dir.deg);
+        const px = Math.sin(rad) * COMPASS_RADIUS;
+        const pz = -Math.cos(rad) * COMPASS_RADIUS;
+
+        // Floating 3D Signboard
+        const tex = createDirectionTexture(dir);
+        const cardW = dir.cardinal ? 3.2 : 2.6;
+        const cardH = cardW * 0.75;
+        const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
+        const cardMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          side: THREE.DoubleSide
+        });
+        const cardMesh = new THREE.Mesh(cardGeo, cardMat);
+        cardMesh.position.set(px, 0.35, pz);
+        cardMesh.lookAt(0, 0.35, 0);
+        scene.add(cardMesh);
+
+        // Vertical Beacon Line from floor to signboard
+        const beaconGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.35 - cardH / 2 - FLOOR_Y, 8);
+        const beaconMat = new THREE.MeshBasicMaterial({
+          color: dir.color,
+          transparent: true,
+          opacity: 0.65
+        });
+        const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+        beacon.position.set(px, FLOOR_Y + (0.35 - cardH / 2 - FLOOR_Y) / 2, pz);
+        scene.add(beacon);
+
+        // Ground Ray from center to direction
+        const rayPts = [
+          new THREE.Vector3(0, FLOOR_Y + 0.02, 0),
+          new THREE.Vector3(px, FLOOR_Y + 0.02, pz)
+        ];
+        const rayGeo = new THREE.BufferGeometry().setFromPoints(rayPts);
+        const rayMat = new THREE.LineBasicMaterial({
+          color: dir.color,
+          transparent: true,
+          opacity: dir.code === 'N' ? 0.85 : 0.35
+        });
+        scene.add(new THREE.Line(rayGeo, rayMat));
+
+        directionMeshes.push({ dir, mesh: cardMesh, baseScale: 1 });
+      });
+
+      // Zenith (+Y) & Nadir (-Y) markers + 3D Elevation Rings for Pitch (เงย/ก้ม)
+      function createPoleMarker(text, color, yPos, rotX) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'rgba(13, 19, 27, 0.8)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 240, 112, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = '800 32px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 128, 64);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        const mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 1.3),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+        );
+        mesh.position.set(0, yPos, 0);
+        mesh.rotation.x = rotX;
+        scene.add(mesh);
+      }
+      createPoleMarker('▲ UP (+90°)', '#38bdf8', 11.5, Math.PI / 2);
+      createPoleMarker('▼ DOWN (-90°)', '#8b9bb0', -8.5, -Math.PI / 2);
+
+      // 3D Elevation Rings (+30°, +60°, -30°, -60°)
+      [-60, -30, 30, 60].forEach((elevDeg) => {
+        const elevRad = THREE.MathUtils.degToRad(elevDeg);
+        const r = Math.cos(elevRad) * COMPASS_RADIUS;
+        const y = Math.sin(elevRad) * COMPASS_RADIUS;
+        const ringGeo = new THREE.RingGeometry(r - 0.025, r + 0.025, 96);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: elevDeg > 0 ? '#2a4a6b' : '#253545',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.45
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.position.y = y;
+        scene.add(ringMesh);
+      });
+
+      // Vertical Meridian Arcs (N-S and E-W) so tilting up/down shows smooth 3D dome lines
+      [0, Math.PI / 2].forEach((rotY) => {
+        const arcPts = [];
+        for (let deg = -80; deg <= 80; deg += 5) {
+          const rad = THREE.MathUtils.degToRad(deg);
+          arcPts.push(new THREE.Vector3(0, Math.sin(rad) * COMPASS_RADIUS, -Math.cos(rad) * COMPASS_RADIUS));
+        }
+        const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+        const arcMat = new THREE.LineBasicMaterial({
+          color: '#25384d',
+          transparent: true,
+          opacity: 0.4
+        });
+        const arcLine = new THREE.Line(arcGeo, arcMat);
+        arcLine.rotation.y = rotY;
+        scene.add(arcLine);
+
+        const arcLineBack = new THREE.Line(arcGeo, arcMat);
+        arcLineBack.rotation.y = rotY + Math.PI;
+        scene.add(arcLineBack);
+      });
+
+      // Subtle 3D Starfield for spatial motion cues
+      const starCount = 350;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const radius = 24 + Math.random() * 25;
+        starPositions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = radius * Math.cos(phi);
+        starPositions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({ color: '#6b829e', size: 0.16, transparent: true, opacity: 0.7 });
+      scene.add(new THREE.Points(starGeo, starMat));
+
+      // =========================================================
+      // 4. Orientation & Compass Math
+      // =========================================================
+      const state = {
+        mode: 'idle', // 'idle' | 'sensor' | 'manual'
+        sensorSource: 'none', // 'absolute' | 'webkit' | 'relative'
+        smoothEnabled: true,
+
+        // Raw device orientation values (deg)
+        alpha: null,
+        beta: null,
+        gamma: null,
+        webkitCompassHeading: null,
+        webkitCompassAccuracy: null,
+        screenOrientDeg: 0,
+
+        // Compass offset (deg) to align relative alpha with True North
+        compassOffsetDeg: 0,
+        hasCompassOffset: false,
+
+        // Manual drag fallback (deg)
+        manualYaw: 0,   // 0 = North, 90 = East
+        manualPitch: 0, // -85 .. +85
+
+        targetQuat: new THREE.Quaternion(),
+        currentQuat: new THREE.Quaternion(),
+        hasSensorData: false
+      };
+
+      const ZEE = new THREE.Vector3(0, 0, 1);
+      const Y_AXIS = new THREE.Vector3(0, 1, 0);
+      const Q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 around X
+      const Q0 = new THREE.Quaternion();
+      const EULER_TMP = new THREE.Euler();
+      const RAW_QUAT_TMP = new THREE.Quaternion();
+      const OFFSET_QUAT_TMP = new THREE.Quaternion();
+      const FORWARD_TMP = new THREE.Vector3();
+
+      function getScreenOrientationAngle() {
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+          return window.screen.orientation.angle;
+        }
+        if (typeof window.orientation === 'number') {
+          return window.orientation;
+        }
+        return 0;
+      }
+
+      function computeDeviceQuaternion(alphaDeg, betaDeg, gammaDeg, orientDeg, outQuat) {
+        const alpha = THREE.MathUtils.degToRad(alphaDeg || 0);
+        const beta = THREE.MathUtils.degToRad(betaDeg || 0);
+        const gamma = THREE.MathUtils.degToRad(gammaDeg || 0);
+        const orient = THREE.MathUtils.degToRad(orientDeg || 0);
+
+        EULER_TMP.set(beta, alpha, -gamma, 'YXZ');
+        outQuat.setFromEuler(EULER_TMP);
+        outQuat.multiply(Q1);
+        outQuat.multiply(Q0.setFromAxisAngle(ZEE, -orient));
+      }
+
+      function updateManualTargetQuat() {
+        const yawRad = -THREE.MathUtils.degToRad(state.manualYaw);
+        const pitchRad = THREE.MathUtils.degToRad(state.manualPitch);
+        EULER_TMP.set(pitchRad, yawRad, 0, 'YXZ');
+        state.targetQuat.setFromEuler(EULER_TMP);
+      }
+
+      function handleOrientationEvent(event, isAbsoluteEvent) {
+        if (event.alpha === null && event.beta === null && event.gamma === null) {
+          return;
+        }
+
+        // Ignore relative events if we are already receiving absolute events
+        if (!isAbsoluteEvent && state.sensorSource === 'absolute') {
+          return;
+        }
+
+        state.alpha = event.alpha;
+        state.beta = event.beta;
+        state.gamma = event.gamma;
+        state.screenOrientDeg = getScreenOrientationAngle();
+        state.hasSensorData = true;
+
+        computeDeviceQuaternion(
+          state.alpha,
+          state.beta,
+          state.gamma,
+          state.screenOrientDeg,
+          RAW_QUAT_TMP
+        );
+
+        // Determine compass alignment
+        if (isAbsoluteEvent || event.absolute === true) {
+          state.sensorSource = 'absolute';
+          // In absolute mode, alpha is already referenced to North (offset = 0 unless user calibrated)
+        } else if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
+          state.sensorSource = 'webkit';
+          state.webkitCompassHeading = event.webkitCompassHeading;
+          state.webkitCompassAccuracy = typeof event.webkitCompassAccuracy === 'number'
+            ? event.webkitCompassAccuracy
+            : null;
+
+          // Align local gyro yaw to webkitCompassHeading
+          FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
+          const horizLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z);
+          if (horizLen > 0.25) {
+            const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+            const desiredOffset = event.webkitCompassHeading - localHeading;
+            if (!state.hasCompassOffset) {
+              state.compassOffsetDeg = ((desiredOffset % 360) + 360) % 360;
+              state.hasCompassOffset = true;
+            } else {
+              const delta = shortestAngleDiff(desiredOffset, state.compassOffsetDeg);
+              state.compassOffsetDeg = (state.compassOffsetDeg + delta * 0.15 + 360) % 360;
+            }
+          }
+        } else if (state.sensorSource === 'none') {
+          state.sensorSource = 'relative';
+        }
+
+        // Apply compass offset around World Y axis
+        OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.compassOffsetDeg));
+        state.targetQuat.copy(OFFSET_QUAT_TMP).multiply(RAW_QUAT_TMP);
+
+        if (state.mode !== 'sensor') {
+          state.mode = 'sensor';
+          state.currentQuat.copy(state.targetQuat);
+        }
+
+        updateStatusUI();
+      }
+
+      // =========================================================
+      // 5. Sensor Activation & Permissions
+      // =========================================================
+      let listenersAttached = false;
+
+      function attachOrientationListeners() {
+        if (listenersAttached) return;
+        listenersAttached = true;
+
+        if ('ondeviceorientationabsolute' in window) {
+          window.addEventListener('deviceorientationabsolute', (e) => handleOrientationEvent(e, true), true);
+        }
+        window.addEventListener('deviceorientation', (e) => handleOrientationEvent(e, false), true);
+      }
+
+      async function requestSensorAccess() {
+        overlayError.style.display = 'none';
+
+        if (!('DeviceOrientationEvent' in window)) {
+          showSensorFallback('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับ DeviceOrientation API — เปลี่ยนเป็นโหมดลากนิ้ว/เมาส์แทน');
+          enableManualMode();
+          return;
+        }
+
+        try {
+          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const permission = await DeviceOrientationEvent.requestPermission();
+            if (permission !== 'granted') {
+              showSensorFallback('ไม่ได้รับสิทธิ์เข้าถึง Sensor (กรุณาอนุญาต Motion & Orientation ใน Safari)');
+              return;
+            }
+          }
+
+          attachOrientationListeners();
+          startOverlay.classList.add('hidden');
+          btnEnableSensor.style.display = 'none';
+          state.mode = 'sensor';
+          updateStatusUI();
+
+          // If no sensor events arrive within 1.2s (e.g. desktop browser), switch to manual drag
+          setTimeout(() => {
+            if (!state.hasSensorData) {
+              enableManualMode();
+              statusText.textContent = 'ไม่พบข้อมูล Sensor (ใช้โหมดลากเมาส์/นิ้ว)';
+            }
+          }, 1200);
+        } catch (err) {
+          showSensorFallback('ไม่สามารถเปิดใช้งาน Sensor ได้: ' + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      function showSensorFallback(msg) {
+        overlayError.textContent = msg;
+        overlayError.style.display = 'block';
+      }
+
+      function enableManualMode() {
+        startOverlay.classList.add('hidden');
+        state.mode = 'manual';
+        updateManualTargetQuat();
+        updateStatusUI();
+      }
+
+      // =========================================================
+      // 6. Manual Drag-to-Look (Desktop & Fallback)
+      // =========================================================
+      let isDragging = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (state.mode === 'sensor' && state.hasSensorData) return;
+        isDragging = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        if (state.mode === 'idle') enableManualMode();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+
+        state.manualYaw = (state.manualYaw - dx * 0.28 + 360) % 360;
+        state.manualPitch = THREE.MathUtils.clamp(state.manualPitch + dy * 0.25, -85, 85);
+        updateManualTargetQuat();
+      });
+
+      window.addEventListener('pointerup', () => { isDragging = false; });
+      window.addEventListener('pointercancel', () => { isDragging = false; });
+
+      // =========================================================
+      // 7. UI Buttons & Status Updates
+      // =========================================================
+      function updateStatusUI() {
+        statusPill.classList.remove('active', 'warn', 'manual');
+
+        if (state.mode === 'sensor' && state.hasSensorData) {
+          statusPill.classList.add('active');
+          if (state.sensorSource === 'absolute') {
+            statusText.textContent = 'Sensor: เข็มทิศ + Gyro (Absolute)';
+            metaSource.textContent = 'แหล่งข้อมูล: deviceorientationabsolute';
+          } else if (state.sensorSource === 'webkit') {
+            statusText.textContent = 'Sensor: เข็มทิศ + Gyro (iOS)';
+            const acc = state.webkitCompassAccuracy !== null ? ` (±${Math.round(state.webkitCompassAccuracy)}°)` : '';
+            metaSource.textContent = `แหล่งข้อมูล: webkitCompassHeading${acc}`;
+          } else {
+            statusText.textContent = 'Sensor: Gyro เท่านั้น (Relative)';
+            metaSource.textContent = 'แหล่งข้อมูล: deviceorientation (Relative)';
+          }
+        } else if (state.mode === 'manual') {
+          statusPill.classList.add('manual');
+          statusText.textContent = 'โหมดทดสอบ: ลากนิ้ว / เมาส์';
+          metaSource.textContent = 'แหล่งข้อมูล: Manual Drag';
+        } else {
+          statusPill.classList.add('warn');
+          statusText.textContent = 'รอเปิดใช้งาน Sensor';
+        }
+      }
+
+      btnEnableSensor.addEventListener('click', requestSensorAccess);
+      overlayStartBtn.addEventListener('click', requestSensorAccess);
+      overlayManualBtn.addEventListener('click', enableManualMode);
+
+      btnSetNorth.addEventListener('click', () => {
+        if (state.mode === 'manual') {
+          state.manualYaw = 0;
+          updateManualTargetQuat();
+          return;
+        }
+        if (state.hasSensorData) {
+          FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
+          const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+          state.compassOffsetDeg = (360 - localHeading) % 360;
+          state.hasCompassOffset = true;
+        }
+      });
+
+      btnToggleSmooth.addEventListener('click', () => {
+        state.smoothEnabled = !state.smoothEnabled;
+        btnToggleSmooth.textContent = state.smoothEnabled ? '✨ Smooth: เปิด' : '⚡ Smooth: ปิด (Raw)';
+        btnToggleSmooth.classList.toggle('active-toggle', state.smoothEnabled);
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================
+      // 8. Animation & HUD Render Loop
+      // =========================================================
+      function formatDeg(val) {
+        return val === null || val === undefined ? '—' : `${val.toFixed(1)}°`;
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        // Interpolate or snap camera quaternion
+        if (state.smoothEnabled) {
+          state.currentQuat.slerp(state.targetQuat, 0.22);
+        } else {
+          state.currentQuat.copy(state.targetQuat);
+        }
+        camera.quaternion.copy(state.currentQuat);
+
+        // Compute current camera heading (0..360 clockwise from North -Z)
+        FORWARD_TMP.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        let headingDeg = THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z));
+        headingDeg = (headingDeg + 360) % 360;
+        const roundedHeading = Math.round(headingDeg) % 360;
+        const dirInfo = getDirectionInfo(roundedHeading);
+
+        // Update HUD Heading & Pitch
+        const pitchDeg = Math.round(
+          THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(FORWARD_TMP.y, -1, 1)))
+        );
+        headingDegEl.textContent = `${roundedHeading}°`;
+        headingCodeEl.textContent = dirInfo.code;
+        headingCodeEl.classList.toggle('north', dirInfo.code === 'N');
+        headingThaiEl.textContent = dirInfo.thai;
+
+        pitchValEl.textContent = `${pitchDeg > 0 ? '+' : ''}${pitchDeg}°`;
+        if (pitchDeg > 5) {
+          pitchLabelEl.textContent = 'เงยขึ้น';
+        } else if (pitchDeg < -5) {
+          pitchLabelEl.textContent = 'ก้มลง';
+        } else {
+          pitchLabelEl.textContent = 'ระดับสายตา';
+        }
+
+        // Highlight the closest 3D direction signboard
+        directionMeshes.forEach((item) => {
+          const isFocused = item.dir.code === dirInfo.code;
+          const targetScale = isFocused ? 1.18 : 1.0;
+          item.baseScale += (targetScale - item.baseScale) * 0.15;
+          item.mesh.scale.setScalar(item.baseScale);
+        });
+
+        // Update Telemetry Readout
+        valAlpha.textContent = formatDeg(state.alpha);
+        valBeta.textContent = formatDeg(state.beta);
+        valGamma.textContent = formatDeg(state.gamma);
+        valCompass.textContent = state.webkitCompassHeading !== null
+          ? formatDeg(state.webkitCompassHeading)
+          : `${roundedHeading}°`;
+        metaScreen.textContent = `หน้าจอ: ${state.screenOrientDeg}°`;
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize default camera view facing North (0°)
+      updateManualTargetQuat();
+      state.currentQuat.copy(state.targetQuat);
+      animate();
+    })();
+  </script>
+</body>
+</html>
