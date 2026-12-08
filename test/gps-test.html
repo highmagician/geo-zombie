@@ -587,6 +587,7 @@
     let map = null;
     let marker = null;
     let accuracyCircle = null;
+    let radius100Circle = null;
     let radius200Circle = null;
     let nearbyLayer = null;
     let pathLine = null;
@@ -710,16 +711,25 @@
             radius: 200,
             color: '#38bdf8',
             fillColor: '#38bdf8',
-            fillOpacity: 0.05,
+            fillOpacity: 0.04,
             weight: 1.5,
             dashArray: '6, 6'
           }).addTo(map);
-          map.setView(latLng, 17);
+          radius100Circle = L.circle(latLng, {
+            radius: 100,
+            color: '#f59e0b',
+            fillColor: '#f59e0b',
+            fillOpacity: 0.06,
+            weight: 1.5,
+            dashArray: '4, 4'
+          }).addTo(map);
+          map.setView(latLng, 16);
         } else {
           marker.setLatLng(latLng);
           accuracyCircle.setLatLng(latLng);
           accuracyCircle.setRadius(c.accuracy);
           radius200Circle.setLatLng(latLng);
+          radius100Circle.setLatLng(latLng);
           map.panTo(latLng);
         }
         pathCoords.push(latLng);
