@@ -319,6 +319,115 @@
       display: block;
     }
 
+    .nearby-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .nearby-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .nearby-header h2 {
+      font-size: 0.95rem;
+    }
+
+    .nearby-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nearby-actions button {
+      padding: 6px 12px;
+      font-size: 0.8rem;
+    }
+
+    .nearby-filter {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    .nearby-filter input {
+      accent-color: var(--accent);
+    }
+
+    .nearby-status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .nearby-list {
+      max-height: 280px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .nearby-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .nearby-item:hover {
+      border-color: var(--blue);
+    }
+
+    .nearby-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .nearby-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nearby-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .dist-badge {
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--blue);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+
     .back-link {
       font-size: 0.85rem;
       color: var(--muted);
@@ -400,6 +509,21 @@
       </div>
     </section>
 
+    <section class="nearby-card">
+      <div class="nearby-header">
+        <h2>สถานที่ / สิ่งก่อสร้างในระยะ 200 ม. (<span id="nearbyCount">0</span>)</h2>
+        <div class="nearby-actions">
+          <label class="nearby-filter">
+            <input type="checkbox" id="chkNamedOnly" />
+            เฉพาะที่มีชื่อ
+          </label>
+          <button id="btnNearby" disabled>ค้นหารอบตัว 200 ม.</button>
+        </div>
+      </div>
+      <div id="nearbyStatus" class="nearby-status">รออ่านพิกัดเพื่อค้นหาสถานที่รอบตัว (ข้อมูลจาก OpenStreetMap)</div>
+      <div id="nearbyList" class="nearby-list"></div>
+    </section>
+
     <section class="log-card">
       <div class="log-header">
         <h2>ประวัติพิกัดล่าสุด (<span id="logCount">0</span>)</h2>
@@ -444,16 +568,27 @@
     const gmapsLink = document.getElementById('gmapsLink');
     const logList = document.getElementById('logList');
     const logCount = document.getElementById('logCount');
+    const btnNearby = document.getElementById('btnNearby');
+    const chkNamedOnly = document.getElementById('chkNamedOnly');
+    const nearbyCount = document.getElementById('nearbyCount');
+    const nearbyStatus = document.getElementById('nearbyStatus');
+    const nearbyList = document.getElementById('nearbyList');
 
     let watchId = null;
     let updateCount = 0;
     let lastCoords = null;
     const historyLog = [];
 
+    let lastNearbyCoords = null;
+    let nearbyItems = [];
+    let nearbyFetching = false;
+
     // Initialize Leaflet map if available
     let map = null;
     let marker = null;
     let accuracyCircle = null;
+    let radius200Circle = null;
+    let nearbyLayer = null;
     let pathLine = null;
     const pathCoords = [];
 
@@ -464,6 +599,7 @@
         attribution: '&copy; OpenStreetMap contributors'
       }).addTo(map);
       pathLine = L.polyline([], { color: '#3ddc84', weight: 3 }).addTo(map);
+      nearbyLayer = L.layerGroup().addTo(map);
     } else {
       document.getElementById('map').innerHTML =
         '<div style="padding:24px;color:#8b9bb0;">ไม่สามารถโหลดแผนที่ Leaflet ได้ (ยังอ่านพิกัดตัวเลขได้ตามปกติ)</div>';
@@ -548,6 +684,7 @@
       valTime.textContent = ts.toLocaleTimeString('th-TH');
 
       btnCopy.disabled = false;
+      btnNearby.disabled = false;
       gmapsLink.href = `https://www.google.com/maps?q=${c.latitude},${c.longitude}`;
       gmapsLink.style.display = 'inline';
 
@@ -569,11 +706,20 @@
             fillOpacity: 0.12,
             weight: 1
           }).addTo(map);
+          radius200Circle = L.circle(latLng, {
+            radius: 200,
+            color: '#38bdf8',
+            fillColor: '#38bdf8',
+            fillOpacity: 0.05,
+            weight: 1.5,
+            dashArray: '6, 6'
+          }).addTo(map);
           map.setView(latLng, 17);
         } else {
           marker.setLatLng(latLng);
           accuracyCircle.setLatLng(latLng);
           accuracyCircle.setRadius(c.accuracy);
+          radius200Circle.setLatLng(latLng);
           map.panTo(latLng);
         }
         pathCoords.push(latLng);
@@ -590,6 +736,172 @@
       };
       historyLog.unshift(entry);
       renderLogs();
+
+      // Auto-fetch nearby places if first time or moved >= 30m
+      fetchNearbyPlaces(c.latitude, c.longitude, false);
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function describeOsmElement(tags = {}) {
+      const name = tags['name:th'] || tags.name || tags['name:en'] || tags.brand || '';
+      let category = 'สถานที่';
+      if (tags.amenity) category = `amenity: ${tags.amenity}`;
+      else if (tags.shop) category = `shop: ${tags.shop}`;
+      else if (tags.tourism) category = `tourism: ${tags.tourism}`;
+      else if (tags.leisure) category = `leisure: ${tags.leisure}`;
+      else if (tags.office) category = `office: ${tags.office}`;
+      else if (tags.historic) category = `historic: ${tags.historic}`;
+      else if (tags.building) {
+        category = tags.building === 'yes' ? 'อาคาร / สิ่งก่อสร้าง' : `building: ${tags.building}`;
+      }
+      return {
+        displayName: name || category,
+        hasName: Boolean(name),
+        category
+      };
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderNearbyList() {
+      const namedOnly = chkNamedOnly.checked;
+      const filtered = namedOnly ? nearbyItems.filter((item) => item.hasName) : nearbyItems;
+      nearbyCount.textContent = String(filtered.length);
+
+      if (nearbyLayer) {
+        nearbyLayer.clearLayers();
+      }
+
+      if (filtered.length === 0) {
+        nearbyList.innerHTML =
+          '<div style="color: var(--muted); font-size: 0.85rem;">ไม่พบสถานที่หรือสิ่งก่อสร้างที่ตรงเงื่อนไขในระยะ 200 ม.</div>';
+        return;
+      }
+
+      nearbyList.innerHTML = '';
+      filtered.forEach((item) => {
+        let itemMarker = null;
+        if (map && nearbyLayer) {
+          itemMarker = L.circleMarker([item.lat, item.lng], {
+            radius: item.hasName ? 6 : 4,
+            color: item.hasName ? '#f59e0b' : '#38bdf8',
+            fillColor: item.hasName ? '#f59e0b' : '#38bdf8',
+            fillOpacity: 0.75,
+            weight: 1
+          })
+            .bindPopup(`<strong>${escapeHtml(item.displayName)}</strong><br>${escapeHtml(item.category)} (${item.dist} ม.)`)
+            .addTo(nearbyLayer);
+        }
+
+        const row = document.createElement('div');
+        row.className = 'nearby-item';
+        row.innerHTML = `
+          <div class="nearby-info">
+            <div class="nearby-name">${escapeHtml(item.displayName)}</div>
+            <div class="nearby-meta">${escapeHtml(item.category)} · ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</div>
+          </div>
+          <span class="dist-badge">${item.dist} ม.</span>
+        `;
+        row.addEventListener('click', () => {
+          if (map && itemMarker) {
+            map.setView([item.lat, item.lng], 18);
+            itemMarker.openPopup();
+          }
+        });
+        nearbyList.appendChild(row);
+      });
+    }
+
+    async function fetchNearbyPlaces(lat, lng, force = false) {
+      if (nearbyFetching) return;
+      if (!force && lastNearbyCoords) {
+        const moved = haversineMeters(lastNearbyCoords.lat, lastNearbyCoords.lng, lat, lng);
+        if (moved < 30) return;
+      }
+
+      nearbyFetching = true;
+      btnNearby.disabled = true;
+      nearbyStatus.textContent = 'กำลังค้นหาสถานที่และสิ่งก่อสร้างในระยะ 200 ม. จาก OpenStreetMap...';
+
+      const query = `[out:json][timeout:15];(nwr(around:200,${lat},${lng})["name"];nwr(around:200,${lat},${lng})["building"];nwr(around:200,${lat},${lng})["amenity"];nwr(around:200,${lat},${lng})["shop"];);out center tags;`;
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter'
+      ];
+
+      let data = null;
+      let lastErr = null;
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: 'data=' + encodeURIComponent(query)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await res.json();
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      nearbyFetching = false;
+      btnNearby.disabled = false;
+
+      if (!data || !Array.isArray(data.elements)) {
+        nearbyStatus.textContent = `ไม่สามารถดึงข้อมูลจาก Overpass API ได้ (${lastErr ? lastErr.message : 'unknown error'}) — กดปุ่มค้นหาเพื่อลองใหม่`;
+        return;
+      }
+
+      lastNearbyCoords = { lat, lng };
+      const seen = new Set();
+      const items = [];
+
+      for (const el of data.elements) {
+        const elLat = el.lat ?? el.center?.lat;
+        const elLng = el.lon ?? el.center?.lon;
+        if (elLat == null || elLng == null) continue;
+
+        const key = `${el.type}:${el.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const dist = Math.round(haversineMeters(lat, lng, elLat, elLng));
+        if (dist > 200) continue;
+
+        const info = describeOsmElement(el.tags);
+        items.push({
+          id: key,
+          lat: elLat,
+          lng: elLng,
+          dist,
+          displayName: info.displayName,
+          hasName: info.hasName,
+          category: info.category
+        });
+      }
+
+      items.sort((a, b) => a.dist - b.dist);
+      nearbyItems = items;
+      nearbyStatus.textContent = `อัปเดตล่าสุด ${new Date().toLocaleTimeString('th-TH')} (จาก OpenStreetMap Overpass API)`;
+      renderNearbyList();
     }
 
     function handleGeoError(err) {
@@ -695,6 +1007,15 @@
       pathCoords.length = 0;
       if (pathLine) pathLine.setLatLngs([]);
       renderLogs();
+    });
+
+    btnNearby.addEventListener('click', () => {
+      if (!lastCoords) return;
+      fetchNearbyPlaces(lastCoords.lat, lastCoords.lng, true);
+    });
+
+    chkNamedOnly.addEventListener('change', () => {
+      renderNearbyList();
     });
 
     // Check permission status
