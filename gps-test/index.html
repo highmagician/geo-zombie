@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GPS Test Prototype — geo-zombie</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --surface: #131a22;
+      --surface-2: #19222d;
+      --border: #253344;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3ddc84;
+      --accent-dim: rgba(61, 220, 132, 0.14);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --blue: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-group p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-pill.active .dot {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .status-pill.active {
+      color: var(--accent);
+      border-color: rgba(61, 220, 132, 0.35);
+      background: var(--accent-dim);
+    }
+
+    .status-pill.error .dot {
+      background: var(--danger);
+    }
+
+    .status-pill.error {
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.12);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 10px;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #062112;
+      border-color: var(--accent);
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .option-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-left: auto;
+      user-select: none;
+    }
+
+    .option-toggle input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .metric .label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .metric .value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+
+    .metric .sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .map-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    #map {
+      width: 100%;
+      height: 320px;
+      background: #0e141b;
+    }
+
+    .map-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .map-footer a {
+      color: var(--blue);
+      text-decoration: none;
+    }
+
+    .map-footer a:hover {
+      text-decoration: underline;
+    }
+
+    .log-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 10px;
+    }
+
+    .log-header h2 {
+      font-size: 0.95rem;
+    }
+
+    .log-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .log-actions button {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+    }
+
+    .log-list {
+      max-height: 200px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-item {
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    .back-link {
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .back-link:hover {
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <a class="back-link" href="../">← กลับหน้าแรก</a>
+        <h1>GPS Test Prototype</h1>
+        <p>ทดสอบพิกัด Geolocation API, ความแม่นยำ, ความเร็ว และเส้นทางบนแผนที่</p>
+      </div>
+      <div id="statusPill" class="status-pill">
+        <span class="dot"></span>
+        <span id="statusText">พร้อมทดสอบ</span>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner"></div>
+
+    <section class="controls">
+      <button id="btnOnce" class="primary">อ่านพิกัด 1 ครั้ง</button>
+      <button id="btnWatch">เริ่ม Tracking ต่อเนื่อง</button>
+      <button id="btnCopy" disabled>คัดลอก Lat, Lng</button>
+      <label class="option-toggle">
+        <input type="checkbox" id="chkHighAccuracy" checked />
+        High Accuracy (GPS)
+      </label>
+    </section>
+
+    <section class="grid">
+      <div class="metric">
+        <div class="label">Latitude</div>
+        <div class="value" id="valLat">—</div>
+        <div class="sub">ละติจูด</div>
+      </div>
+      <div class="metric">
+        <div class="label">Longitude</div>
+        <div class="value" id="valLng">—</div>
+        <div class="sub">ลองจิจูด</div>
+      </div>
+      <div class="metric">
+        <div class="label">Accuracy</div>
+        <div class="value" id="valAcc">—</div>
+        <div class="sub" id="subAcc">ความแม่นยำ (เมตร)</div>
+      </div>
+      <div class="metric">
+        <div class="label">Speed</div>
+        <div class="value" id="valSpeed">—</div>
+        <div class="sub" id="subHeading">Heading: —</div>
+      </div>
+      <div class="metric">
+        <div class="label">Altitude</div>
+        <div class="value" id="valAlt">—</div>
+        <div class="sub" id="subAltAcc">ความสูงเหนือระดับน้ำทะเล</div>
+      </div>
+      <div class="metric">
+        <div class="label">Updates</div>
+        <div class="value" id="valCount">0</div>
+        <div class="sub" id="valTime">ยังไม่เคยอัปเดต</div>
+      </div>
+    </section>
+
+    <section class="map-card">
+      <div id="map"></div>
+      <div class="map-footer">
+        <span id="permState">Permission: checking...</span>
+        <a id="gmapsLink" href="#" target="_blank" rel="noopener" style="display: none;">
+          เปิดใน Google Maps ↗
+        </a>
+      </div>
+    </section>
+
+    <section class="log-card">
+      <div class="log-header">
+        <h2>ประวัติพิกัดล่าสุด (<span id="logCount">0</span>)</h2>
+        <div class="log-actions">
+          <button id="btnExport" disabled>Export JSON</button>
+          <button id="btnClear" disabled>ล้าง Log</button>
+        </div>
+      </div>
+      <div id="logList" class="log-list">
+        <div style="color: var(--muted);">ยังไม่มีข้อมูลพิกัด — กดปุ่มด้านบนเพื่อเริ่มทดสอบ</div>
+      </div>
+    </section>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script>
+    const statusPill = document.getElementById('statusPill');
+    const statusText = document.getElementById('statusText');
+    const errorBanner = document.getElementById('errorBanner');
+    const btnOnce = document.getElementById('btnOnce');
+    const btnWatch = document.getElementById('btnWatch');
+    const btnCopy = document.getElementById('btnCopy');
+    const btnExport = document.getElementById('btnExport');
+    const btnClear = document.getElementById('btnClear');
+    const chkHighAccuracy = document.getElementById('chkHighAccuracy');
+
+    const valLat = document.getElementById('valLat');
+    const valLng = document.getElementById('valLng');
+    const valAcc = document.getElementById('valAcc');
+    const subAcc = document.getElementById('subAcc');
+    const valSpeed = document.getElementById('valSpeed');
+    const subHeading = document.getElementById('subHeading');
+    const valAlt = document.getElementById('valAlt');
+    const subAltAcc = document.getElementById('subAltAcc');
+    const valCount = document.getElementById('valCount');
+    const valTime = document.getElementById('valTime');
+    const permState = document.getElementById('permState');
+    const gmapsLink = document.getElementById('gmapsLink');
+    const logList = document.getElementById('logList');
+    const logCount = document.getElementById('logCount');
+
+    let watchId = null;
+    let updateCount = 0;
+    let lastCoords = null;
+    const historyLog = [];
+
+    // Initialize Leaflet map if available
+    let map = null;
+    let marker = null;
+    let accuracyCircle = null;
+    let pathLine = null;
+    const pathCoords = [];
+
+    if (typeof L !== 'undefined') {
+      map = L.map('map').setView([13.7563, 100.5018], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      pathLine = L.polyline([], { color: '#3ddc84', weight: 3 }).addTo(map);
+    } else {
+      document.getElementById('map').innerHTML =
+        '<div style="padding:24px;color:#8b9bb0;">ไม่สามารถโหลดแผนที่ Leaflet ได้ (ยังอ่านพิกัดตัวเลขได้ตามปกติ)</div>';
+    }
+
+    function setStatus(mode, text) {
+      statusPill.className = 'status-pill' + (mode ? ' ' + mode : '');
+      statusText.textContent = text;
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add('visible');
+      setStatus('error', 'เกิดข้อผิดพลาด');
+    }
+
+    function clearError() {
+      errorBanner.textContent = '';
+      errorBanner.classList.remove('visible');
+    }
+
+    function getGeoOptions() {
+      return {
+        enableHighAccuracy: chkHighAccuracy.checked,
+        timeout: 15000,
+        maximumAge: 0
+      };
+    }
+
+    function handlePosition(pos) {
+      clearError();
+      const c = pos.coords;
+      const ts = new Date(pos.timestamp);
+      updateCount += 1;
+      lastCoords = { lat: c.latitude, lng: c.longitude };
+
+      valLat.textContent = c.latitude.toFixed(6);
+      valLng.textContent = c.longitude.toFixed(6);
+      valAcc.textContent = `±${Math.round(c.accuracy)} m`;
+
+      if (c.accuracy <= 15) {
+        subAcc.textContent = 'ความแม่นยำ: ดีมาก';
+      } else if (c.accuracy <= 50) {
+        subAcc.textContent = 'ความแม่นยำ: ปานกลาง';
+      } else {
+        subAcc.textContent = 'ความแม่นยำ: ต่ำ (อาจใช้ Wi-Fi/Cell)';
+      }
+
+      if (c.speed !== null && !Number.isNaN(c.speed)) {
+        const kmh = (c.speed * 3.6).toFixed(1);
+        valSpeed.textContent = `${kmh} km/h`;
+      } else {
+        valSpeed.textContent = '—';
+      }
+
+      subHeading.textContent =
+        c.heading !== null && !Number.isNaN(c.heading)
+          ? `Heading: ${Math.round(c.heading)}°`
+          : 'Heading: —';
+
+      valAlt.textContent =
+        c.altitude !== null && !Number.isNaN(c.altitude)
+          ? `${c.altitude.toFixed(1)} m`
+          : '—';
+
+      subAltAcc.textContent =
+        c.altitudeAccuracy !== null && !Number.isNaN(c.altitudeAccuracy)
+          ? `ความแม่นยำความสูง ±${Math.round(c.altitudeAccuracy)} m`
+          : 'ความสูงเหนือระดับน้ำทะเล';
+
+      valCount.textContent = String(updateCount);
+      valTime.textContent = ts.toLocaleTimeString('th-TH');
+
+      btnCopy.disabled = false;
+      gmapsLink.href = `https://www.google.com/maps?q=${c.latitude},${c.longitude}`;
+      gmapsLink.style.display = 'inline';
+
+      if (watchId !== null) {
+        setStatus('active', 'กำลัง Track ต่อเนื่อง');
+      } else {
+        setStatus('active', 'อัปเดตพิกัดแล้ว');
+      }
+
+      // Update Map
+      if (map) {
+        const latLng = [c.latitude, c.longitude];
+        if (!marker) {
+          marker = L.marker(latLng).addTo(map);
+          accuracyCircle = L.circle(latLng, {
+            radius: c.accuracy,
+            color: '#3ddc84',
+            fillColor: '#3ddc84',
+            fillOpacity: 0.12,
+            weight: 1
+          }).addTo(map);
+          map.setView(latLng, 17);
+        } else {
+          marker.setLatLng(latLng);
+          accuracyCircle.setLatLng(latLng);
+          accuracyCircle.setRadius(c.accuracy);
+          map.panTo(latLng);
+        }
+        pathCoords.push(latLng);
+        pathLine.setLatLngs(pathCoords);
+      }
+
+      // Append Log
+      const entry = {
+        time: ts.toISOString(),
+        lat: Number(c.latitude.toFixed(6)),
+        lng: Number(c.longitude.toFixed(6)),
+        accuracy_m: Math.round(c.accuracy),
+        speed_mps: c.speed
+      };
+      historyLog.unshift(entry);
+      renderLogs();
+    }
+
+    function handleGeoError(err) {
+      const messages = {
+        1: 'ไม่ได้รับอนุญาตให้เข้าถึงตำแหน่ง (PERMISSION_DENIED) — กรุณาอนุญาต Location ในเบราว์เซอร์',
+        2: 'ไม่สามารถระบุตำแหน่งได้ในขณะนี้ (POSITION_UNAVAILABLE)',
+        3: 'หมดเวลาในการรอสัญญาณ GPS (TIMEOUT) — ลองขยับไปที่โล่งหรือกดอีกครั้ง'
+      };
+      showError(messages[err.code] || `Geolocation error: ${err.message}`);
+      if (watchId !== null) {
+        stopWatch();
+      }
+    }
+
+    function renderLogs() {
+      logCount.textContent = String(historyLog.length);
+      btnExport.disabled = historyLog.length === 0;
+      btnClear.disabled = historyLog.length === 0;
+
+      if (historyLog.length === 0) {
+        logList.innerHTML =
+          '<div style="color: var(--muted);">ยังไม่มีข้อมูลพิกัด — กดปุ่มด้านบนเพื่อเริ่มทดสอบ</div>';
+        return;
+      }
+
+      logList.innerHTML = historyLog
+        .slice(0, 30)
+        .map(
+          (item) => `
+          <div class="log-item">
+            <span>${new Date(item.time).toLocaleTimeString('th-TH')}</span>
+            <span>${item.lat}, ${item.lng}</span>
+            <span>±${item.accuracy_m}m</span>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function stopWatch() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      btnWatch.textContent = 'เริ่ม Tracking ต่อเนื่อง';
+      btnWatch.classList.remove('danger');
+      if (!errorBanner.classList.contains('visible')) {
+        setStatus('', 'หยุด Tracking แล้ว');
+      }
+    }
+
+    btnOnce.addEventListener('click', () => {
+      if (!('geolocation' in navigator)) {
+        showError('เบราว์เซอร์นี้ไม่รองรับ Geolocation API');
+        return;
+      }
+      clearError();
+      setStatus('', 'กำลังค้นหาพิกัด...');
+      navigator.geolocation.getCurrentPosition(handlePosition, handleGeoError, getGeoOptions());
+    });
+
+    btnWatch.addEventListener('click', () => {
+      if (!('geolocation' in navigator)) {
+        showError('เบราว์เซอร์นี้ไม่รองรับ Geolocation API');
+        return;
+      }
+      if (watchId !== null) {
+        stopWatch();
+        return;
+      }
+      clearError();
+      setStatus('active', 'กำลังเริ่ม Tracking...');
+      btnWatch.textContent = 'หยุด Tracking';
+      btnWatch.classList.add('danger');
+      watchId = navigator.geolocation.watchPosition(handlePosition, handleGeoError, getGeoOptions());
+    });
+
+    btnCopy.addEventListener('click', async () => {
+      if (!lastCoords) return;
+      const text = `${lastCoords.lat}, ${lastCoords.lng}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btnCopy.textContent;
+        btnCopy.textContent = 'คัดลอกแล้ว!';
+        setTimeout(() => (btnCopy.textContent = orig), 1500);
+      } catch {
+        prompt('คัดลอกพิกัด:', text);
+      }
+    });
+
+    btnExport.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(historyLog, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gps-log-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    btnClear.addEventListener('click', () => {
+      historyLog.length = 0;
+      pathCoords.length = 0;
+      if (pathLine) pathLine.setLatLngs([]);
+      renderLogs();
+    });
+
+    // Check permission status
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((res) => {
+          const updatePerm = () => {
+            permState.textContent = `Permission: ${res.state} | HTTPS: ${location.protocol === 'https:' ? 'OK' : location.protocol}`;
+          };
+          updatePerm();
+          res.onchange = updatePerm;
+        })
+        .catch(() => {
+          permState.textContent = `HTTPS: ${location.protocol === 'https:' ? 'OK' : location.protocol}`;
+        });
+    } else {
+      permState.textContent = `HTTPS: ${location.protocol === 'https:' ? 'OK' : location.protocol}`;
+    }
+  </script>
+</body>
+</html>
