@@ -125,6 +125,8 @@
       text-decoration: none;
       font-size: 0.82rem;
       font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .status-pill {
@@ -140,6 +142,16 @@
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      max-width: 65vw;
+    }
+
+    .status-pill span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .dot {
@@ -147,6 +159,7 @@
       height: 8px;
       border-radius: 50%;
       background: var(--muted);
+      flex-shrink: 0;
     }
 
     .status-pill.active {
@@ -177,10 +190,12 @@
     /* Heading Banner */
     .heading-card {
       align-self: center;
+      width: min(100%, 400px);
       display: flex;
       align-items: center;
-      gap: 14px;
-      padding: 8px 18px;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
       border-radius: 16px;
       background: var(--surface);
       backdrop-filter: blur(12px);
@@ -190,20 +205,23 @@
     }
 
     .heading-deg {
-      font-size: 1.75rem;
+      font-size: 1.7rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.02em;
       color: var(--text);
-      min-width: 72px;
+      min-width: 64px;
       text-align: right;
+      flex-shrink: 0;
     }
 
     .heading-dir {
       display: flex;
       flex-direction: column;
       border-left: 1px solid var(--border);
-      padding-left: 14px;
+      padding-left: 12px;
+      flex: 1;
+      min-width: 0;
     }
 
     .heading-code {
@@ -219,15 +237,19 @@
     .heading-thai {
       font-size: 0.75rem;
       color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .heading-pitch {
       border-left: 1px solid var(--border);
-      padding-left: 14px;
+      padding-left: 12px;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      min-width: 72px;
+      min-width: 68px;
+      flex-shrink: 0;
     }
 
     .pitch-val {
@@ -236,11 +258,13 @@
       font-variant-numeric: tabular-nums;
       color: var(--blue);
       line-height: 1.2;
+      white-space: nowrap;
     }
 
     .pitch-label {
       font-size: 0.7rem;
       color: var(--muted);
+      white-space: nowrap;
     }
 
     /* Bottom Telemetry & Controls */
@@ -906,8 +930,16 @@
           return;
         }
 
-        // Ignore relative events if we are already receiving absolute events or AbsoluteOrientationSensor
-        if (!isAbsoluteEvent && (state.sensorSource === 'absolute' || state.sensorSource === 'absolute-sensor')) {
+        // If AbsoluteOrientationSensor is active, keep alpha/beta/gamma for telemetry only
+        if (state.sensorSource === 'absolute-sensor') {
+          state.alpha = event.alpha;
+          state.beta = event.beta;
+          state.gamma = event.gamma;
+          return;
+        }
+
+        // Ignore relative events if we are already receiving absolute events
+        if (!isAbsoluteEvent && state.sensorSource === 'absolute') {
           return;
         }
 
@@ -1136,30 +1168,22 @@
         if (state.mode === 'sensor' && state.hasSensorData) {
           statusPill.classList.add(state.useManualNorth ? 'manual' : 'active');
           if (state.sensorSource === 'absolute-sensor') {
-            statusText.textContent = state.useManualNorth
-              ? 'Manual N (อ้างอิงจาก 3D Magnetometer)'
-              : 'เข็มทิศอัตโนมัติ (3D Magnetometer)';
+            statusText.textContent = state.useManualNorth ? 'Manual N (3D Sensor)' : 'เข็มทิศอัตโนมัติ (3D)';
             metaSource.textContent = 'แหล่งข้อมูล: AbsoluteOrientationSensor';
           } else if (state.sensorSource === 'absolute') {
-            statusText.textContent = state.useManualNorth
-              ? 'Manual N (อ้างอิงจาก Absolute)'
-              : 'เข็มทิศอัตโนมัติ (Absolute)';
+            statusText.textContent = state.useManualNorth ? 'Manual N (Absolute)' : 'เข็มทิศอัตโนมัติ';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientationabsolute';
           } else if (state.sensorSource === 'webkit') {
-            statusText.textContent = state.useManualNorth
-              ? 'Manual N (อ้างอิงจาก iOS Compass)'
-              : 'เข็มทิศอัตโนมัติ (iOS Compass)';
+            statusText.textContent = state.useManualNorth ? 'Manual N (iOS)' : 'เข็มทิศอัตโนมัติ (iOS)';
             const acc = state.webkitCompassAccuracy !== null ? ` (±${Math.round(state.webkitCompassAccuracy)}°)` : '';
             metaSource.textContent = `แหล่งข้อมูล: webkitCompassHeading${acc}`;
           } else {
-            statusText.textContent = state.useManualNorth
-              ? 'Manual N (Gyro Relative)'
-              : 'Sensor: Gyro เท่านั้น (ไม่มีเข็มทิศ)';
+            statusText.textContent = state.useManualNorth ? 'Manual N (Gyro)' : 'Gyro เท่านั้น';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientation (Relative)';
           }
         } else if (state.mode === 'manual') {
           statusPill.classList.add('manual');
-          statusText.textContent = 'โหมดทดสอบ: ลากนิ้ว / เมาส์';
+          statusText.textContent = 'โหมดลากนิ้ว / เมาส์';
           metaSource.textContent = 'แหล่งข้อมูล: Manual Drag';
         } else {
           statusPill.classList.add('warn');
