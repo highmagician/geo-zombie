@@ -304,6 +304,21 @@
       display: block;
     }
 
+    .warn-banner {
+      display: none;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+
+    .warn-banner.visible {
+      display: block;
+    }
+
     .back-link {
       font-size: 0.85rem;
       color: var(--muted);
@@ -330,6 +345,7 @@
     </header>
 
     <div id="errorBanner" class="error-banner"></div>
+    <div id="warnBanner" class="warn-banner"></div>
 
     <section class="controls">
       <button id="btnOnce" class="primary">อ่านพิกัด 1 ครั้ง</button>
@@ -406,6 +422,7 @@
     const statusPill = document.getElementById('statusPill');
     const statusText = document.getElementById('statusText');
     const errorBanner = document.getElementById('errorBanner');
+    const warnBanner = document.getElementById('warnBanner');
     const btnOnce = document.getElementById('btnOnce');
     const btnWatch = document.getElementById('btnWatch');
     const btnCopy = document.getElementById('btnCopy');
@@ -471,7 +488,7 @@
     function getGeoOptions() {
       return {
         enableHighAccuracy: chkHighAccuracy.checked,
-        timeout: 15000,
+        timeout: 30000,
         maximumAge: 0
       };
     }
@@ -486,6 +503,16 @@
       valLat.textContent = c.latitude.toFixed(6);
       valLng.textContent = c.longitude.toFixed(6);
       valAcc.textContent = `±${Math.round(c.accuracy)} m`;
+
+      if (c.accuracy >= 500) {
+        warnBanner.innerHTML =
+          `<strong>ได้รับตำแหน่งแบบโดยประมาณ (±${Math.round(c.accuracy)} m):</strong> ` +
+          `บน Android ให้ตรวจสอบที่ <code>Settings → Apps → Chrome → Permissions → Location</code> ` +
+          `แล้วเปิด <strong>Use precise location (ใช้ตำแหน่งที่แน่นอน)</strong> รวมถึงในสิทธิ์ของเว็บไซต์ Chrome ด้วย`;
+        warnBanner.classList.add('visible');
+      } else {
+        warnBanner.classList.remove('visible');
+      }
 
       if (c.accuracy <= 15) {
         subAcc.textContent = 'ความแม่นยำ: ดีมาก';
