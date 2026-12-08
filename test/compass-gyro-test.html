@@ -1004,17 +1004,30 @@
         if (state.mode !== 'sensor') {
           state.mode = 'sensor';
           state.currentQuat.copy(state.targetQuat);
+          updateStatusUI();
         }
-
-        updateStatusUI();
       }
 
       // =========================================================
-      // 5. Sensor Activation & Permissions (Auto-Compass First)
+      // 5. Sensor Activation & Permissions (Auto-Compass + Low Power)
       // =========================================================
       let listenersAttached = false;
       let absSensor = null;
+      let absSensorEnabled = false;
       const SENSOR_QUAT_TMP = new THREE.Quaternion();
+      const TELEMETRY_EULER = new THREE.Euler();
+
+      const onDeviceOrientationAbs = (e) => handleOrientationEvent(e, true);
+      const onDeviceOrientation = (e) => handleOrientationEvent(e, false);
+
+      function detachLegacyOrientationListeners() {
+        if (!listenersAttached) return;
+        if ('ondeviceorientationabsolute' in window) {
+          window.removeEventListener('deviceorientationabsolute', onDeviceOrientationAbs, true);
+        }
+        window.removeEventListener('deviceorientation', onDeviceOrientation, true);
+        listenersAttached = false;
+      }
 
       async function tryStartAbsoluteOrientationSensor() {
         if (!('AbsoluteOrientationSensor' in window)) return false;
@@ -1030,7 +1043,7 @@
             }
           }
 
-          absSensor = new AbsoluteOrientationSensor({ frequency: 60, referenceFrame: 'device' });
+          absSensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'device' });
           absSensor.addEventListener('reading', () => {
             if (!absSensor.quaternion) return;
             const [qx, qy, qz, qw] = absSensor.quaternion;
@@ -1049,36 +1062,47 @@
               state.targetQuat.copy(state.rawWorldQuat);
             }
 
+            const prevSource = state.sensorSource;
+            const prevMode = state.mode;
             state.sensorSource = 'absolute-sensor';
             state.hasSensorData = true;
+            absSensorEnabled = true;
+
+            // Remove duplicate legacy listeners once AbsoluteOrientationSensor is confirmed working
+            if (listenersAttached) {
+              detachLegacyOrientationListeners();
+            }
+
             if (state.mode !== 'sensor') {
               state.mode = 'sensor';
               state.currentQuat.copy(state.targetQuat);
             }
-            updateStatusUI();
+            if (prevSource !== state.sensorSource || prevMode !== state.mode) {
+              updateStatusUI();
+            }
           });
           absSensor.addEventListener('error', () => {
-            // Fallback to deviceorientationabsolute / deviceorientation
             absSensor = null;
+            absSensorEnabled = false;
           });
           absSensor.start();
           return true;
         } catch (_) {
           absSensor = null;
+          absSensorEnabled = false;
           return false;
         }
       }
 
       function attachOrientationListeners() {
+        tryStartAbsoluteOrientationSensor();
         if (listenersAttached) return;
         listenersAttached = true;
 
-        tryStartAbsoluteOrientationSensor();
-
         if ('ondeviceorientationabsolute' in window) {
-          window.addEventListener('deviceorientationabsolute', (e) => handleOrientationEvent(e, true), true);
+          window.addEventListener('deviceorientationabsolute', onDeviceOrientationAbs, true);
         }
-        window.addEventListener('deviceorientation', (e) => handleOrientationEvent(e, false), true);
+        window.addEventListener('deviceorientation', onDeviceOrientation, true);
       }
 
       async function requestSensorAccess() {
@@ -1245,18 +1269,26 @@
       });
 
       // =========================================================
-      // 8. Animation & HUD Render Loop
+      // 8. Animation & HUD Render Loop (2 fps HUD + Auto-Pause)
       // =========================================================
+      const HUD_INTERVAL_MS = 500; // 2 fps HUD refresh rate
+      let lastHudUpdate = -Infinity;
+      let rafId = null;
+
       function formatDeg(val) {
         return val === null || val === undefined ? '—' : `${val.toFixed(1)}°`;
       }
 
-      function animate() {
-        requestAnimationFrame(animate);
+      function animate(now = performance.now()) {
+        if (document.hidden) {
+          rafId = null;
+          return;
+        }
+        rafId = requestAnimationFrame(animate);
 
-        // Interpolate or snap camera quaternion
+        // Interpolate or snap camera quaternion (smooth 3D motion)
         if (state.smoothEnabled) {
-          state.currentQuat.slerp(state.targetQuat, 0.22);
+          state.currentQuat.slerp(state.targetQuat, 0.25);
         } else {
           state.currentQuat.copy(state.targetQuat);
         }
@@ -1269,24 +1301,6 @@
         const roundedHeading = Math.round(headingDeg) % 360;
         const dirInfo = getDirectionInfo(roundedHeading);
 
-        // Update HUD Heading & Pitch
-        const pitchDeg = Math.round(
-          THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(FORWARD_TMP.y, -1, 1)))
-        );
-        headingDegEl.textContent = `${roundedHeading}°`;
-        headingCodeEl.textContent = dirInfo.code;
-        headingCodeEl.classList.toggle('north', dirInfo.code === 'N');
-        headingThaiEl.textContent = dirInfo.thai;
-
-        pitchValEl.textContent = `${pitchDeg > 0 ? '+' : ''}${pitchDeg}°`;
-        if (pitchDeg > 5) {
-          pitchLabelEl.textContent = 'เงยขึ้น';
-        } else if (pitchDeg < -5) {
-          pitchLabelEl.textContent = 'ก้มลง';
-        } else {
-          pitchLabelEl.textContent = 'ระดับสายตา';
-        }
-
         // Highlight the closest 3D direction signboard
         directionMeshes.forEach((item) => {
           const isFocused = item.dir.code === dirInfo.code;
@@ -1295,17 +1309,66 @@
           item.mesh.scale.setScalar(item.baseScale);
         });
 
-        // Update Telemetry Readout
-        valAlpha.textContent = formatDeg(state.alpha);
-        valBeta.textContent = formatDeg(state.beta);
-        valGamma.textContent = formatDeg(state.gamma);
-        valCompass.textContent = state.webkitCompassHeading !== null
-          ? formatDeg(state.webkitCompassHeading)
-          : `${roundedHeading}°`;
-        metaScreen.textContent = `หน้าจอ: ${state.screenOrientDeg}°`;
+        // Update HUD & Telemetry DOM at 2 fps (every 500ms) to save battery
+        if (now - lastHudUpdate >= HUD_INTERVAL_MS) {
+          lastHudUpdate = now;
+
+          const pitchDeg = Math.round(
+            THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(FORWARD_TMP.y, -1, 1)))
+          );
+          headingDegEl.textContent = `${roundedHeading}°`;
+          headingCodeEl.textContent = dirInfo.code;
+          headingCodeEl.classList.toggle('north', dirInfo.code === 'N');
+          headingThaiEl.textContent = dirInfo.thai;
+
+          pitchValEl.textContent = `${pitchDeg > 0 ? '+' : ''}${pitchDeg}°`;
+          if (pitchDeg > 5) {
+            pitchLabelEl.textContent = 'เงยขึ้น';
+          } else if (pitchDeg < -5) {
+            pitchLabelEl.textContent = 'ก้มลง';
+          } else {
+            pitchLabelEl.textContent = 'ระดับสายตา';
+          }
+
+          if (state.sensorSource === 'absolute-sensor' && state.hasSensorData) {
+            TELEMETRY_EULER.setFromQuaternion(SENSOR_QUAT_TMP, 'ZXY');
+            state.alpha = (THREE.MathUtils.radToDeg(TELEMETRY_EULER.z) + 360) % 360;
+            state.beta = THREE.MathUtils.radToDeg(TELEMETRY_EULER.x);
+            state.gamma = THREE.MathUtils.radToDeg(TELEMETRY_EULER.y);
+          }
+
+          valAlpha.textContent = formatDeg(state.alpha);
+          valBeta.textContent = formatDeg(state.beta);
+          valGamma.textContent = formatDeg(state.gamma);
+          valCompass.textContent = state.webkitCompassHeading !== null
+            ? formatDeg(state.webkitCompassHeading)
+            : `${roundedHeading}°`;
+          metaScreen.textContent = `หน้าจอ: ${state.screenOrientDeg}°`;
+        }
 
         renderer.render(scene, camera);
       }
+
+      // Pause sensors & 3D rendering when tab/app is hidden to save battery
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+          if (absSensor && absSensorEnabled) {
+            try { absSensor.stop(); } catch (_) {}
+          }
+        } else {
+          if (absSensor && absSensorEnabled) {
+            try { absSensor.start(); } catch (_) {}
+          }
+          lastHudUpdate = -Infinity;
+          if (rafId === null) {
+            animate();
+          }
+        }
+      });
 
       // Initialize default camera view facing North (0°)
       updateManualTargetQuat();
