@@ -335,17 +335,30 @@
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ];
 
+    const CACHE_KEY = 'geo_zombie_osm_cache_v1';
+    const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
     const state = {
       originLat: SAMPLE_LOCATION.lat,
       originLon: SAMPLE_LOCATION.lon,
       playerX: 0,
       playerZ: 0,
       eyeHeight: 1.7,
-      yaw: 0, // radians; 0 = facing North (-Z)
-      pitch: 0,
+      manualYaw: 0, // degrees, 0 = North
+      manualPitch: 0, // degrees
+      targetQuat: null,
+      currentQuat: null,
+      rawWorldQuat: null,
+      sensorSource: 'none',
+      screenOrientDeg: 0,
+      compassOffsetDeg: 0,
+      hasCompassOffset: false,
+      hasSensorData: false,
       isDay: true,
       gyroEnabled: false,
-      gyroBaseAlpha: null,
+      isFetching: false,
+      lastLoadedCoords: null,
+      headingDeg: 0,
       buildings: [],
       roads: [],
       waters: [],
@@ -388,7 +401,9 @@
       0.2,
       650
     );
-    camera.rotation.order = 'YXZ';
+    state.targetQuat = new THREE.Quaternion();
+    state.currentQuat = new THREE.Quaternion();
+    state.rawWorldQuat = new THREE.Quaternion();
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -450,15 +465,82 @@
       return { x, z };
     }
 
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
     function pseudoRandom(seed) {
       const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
       return x - Math.floor(x);
     }
 
     // =========================================================
-    // 4. Overpass API Query & Low-Poly World Builder
+    // 4. Overpass API Query, Cache & Low-Poly World Builder
     // =========================================================
-    async function fetchOverpass(lat, lon, radius = 220) {
+    const memoryOsmCache = [];
+
+    function loadCacheEntries() {
+      if (memoryOsmCache.length > 0) return memoryOsmCache;
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const now = Date.now();
+            for (const entry of parsed) {
+              if (entry && entry.data && now - entry.ts < CACHE_TTL_MS) {
+                memoryOsmCache.push(entry);
+              }
+            }
+          }
+        }
+      } catch (_) {}
+      return memoryOsmCache;
+    }
+
+    function getCachedOSM(lat, lon, maxDistMeters = 70) {
+      const entries = loadCacheEntries();
+      const now = Date.now();
+      let best = null;
+      let bestDist = Infinity;
+      for (const entry of entries) {
+        if (now - entry.ts > CACHE_TTL_MS) continue;
+        const d = haversineMeters(lat, lon, entry.lat, entry.lon);
+        if (d <= maxDistMeters && d < bestDist) {
+          best = entry;
+          bestDist = d;
+        }
+      }
+      return best ? best.data : null;
+    }
+
+    function saveCachedOSM(lat, lon, data) {
+      const entries = loadCacheEntries();
+      // Replace nearby entry or append, keep max 8 tiles to fit localStorage quota
+      const idx = entries.findIndex(e => haversineMeters(lat, lon, e.lat, e.lon) < 40);
+      const record = { lat, lon, ts: Date.now(), data };
+      if (idx >= 0) entries[idx] = record;
+      else entries.unshift(record);
+      if (entries.length > 8) entries.length = 8;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+      } catch (_) {
+        // If quota exceeded, keep only the newest 2 tiles in localStorage
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(entries.slice(0, 2)));
+        } catch (__) {}
+      }
+    }
+
+    async function fetchOverpass(lat, lon, radius = 240) {
       const query = `
 [out:json][timeout:25];
 (
@@ -478,13 +560,18 @@ out geom;`;
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+              'Accept': 'application/json'
+            },
             body: 'data=' + encodeURIComponent(query)
           });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const text = await res.text();
-          if (!text.trim().startsWith('{')) throw new Error('Non-JSON response');
-          return JSON.parse(text);
+          if (!text.trim().startsWith('{')) throw new Error('Overpass returned non-JSON (busy)');
+          const json = JSON.parse(text);
+          if (!Array.isArray(json.elements)) throw new Error('Invalid Overpass payload');
+          return json;
         } catch (err) {
           lastErr = err;
         }
@@ -778,20 +865,40 @@ out geom;`;
       statRoads.textContent = state.roads.length;
     }
 
-    async function loadArea(lat, lon, label) {
-      state.originLat = lat;
-      state.originLon = lon;
-      state.playerX = 0;
-      state.playerZ = 0;
+    async function loadArea(lat, lon, label, forceRefresh = false) {
+      if (state.isFetching) return;
+
+      const cached = !forceRefresh ? getCachedOSM(lat, lon, 70) : null;
+      if (cached) {
+        state.originLat = lat;
+        state.originLon = lon;
+        state.playerX = 0;
+        state.playerZ = 0;
+        state.lastLoadedCoords = { lat, lon };
+        buildWorldFromOSM(cached);
+        snapPlayerToNearestRoad(true);
+        setStatus(`${label} • โหลดจาก Cache`, 'active');
+        return;
+      }
+
+      state.isFetching = true;
       setStatus(`กำลังโหลดข้อมูล 3D: ${label}...`, 'warn');
 
       try {
-        const data = await fetchOverpass(lat, lon, 220);
+        const data = await fetchOverpass(lat, lon, 240);
+        saveCachedOSM(lat, lon, data);
+        state.originLat = lat;
+        state.originLon = lon;
+        state.playerX = 0;
+        state.playerZ = 0;
+        state.lastLoadedCoords = { lat, lon };
         buildWorldFromOSM(data);
         snapPlayerToNearestRoad(true);
-        setStatus(`${label} • พร้อมสำรวจ`, 'active');
+        setStatus(`${label} • พร้อมสำรวจ (Cached)`, 'active');
       } catch (err) {
-        setStatus(`โหลดไม่สำเร็จ: ${err.message}`, 'warn');
+        setStatus(`โหลดไม่สำเร็จ (${err.message}) — ใช้ข้อมูลเดิม`, 'warn');
+      } finally {
+        state.isFetching = false;
       }
     }
 
@@ -836,7 +943,51 @@ out geom;`;
 
     // =========================================================
     // 6. Controls (Touch Drag, Mouse Drag, WASD, Joystick, Gyro)
+    //    Quaternion & 30Hz sensor logic matched to compass-gyro-test.html
     // =========================================================
+    const ZEE = new THREE.Vector3(0, 0, 1);
+    const Y_AXIS = new THREE.Vector3(0, 1, 0);
+    const Q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 around X
+    const Q0 = new THREE.Quaternion();
+    const EULER_TMP = new THREE.Euler();
+    const RAW_QUAT_TMP = new THREE.Quaternion();
+    const OFFSET_QUAT_TMP = new THREE.Quaternion();
+    const SENSOR_QUAT_TMP = new THREE.Quaternion();
+    const FORWARD_TMP = new THREE.Vector3();
+
+    function shortestAngleDiff(targetDeg, currentDeg) {
+      return ((targetDeg - currentDeg + 540) % 360) - 180;
+    }
+
+    function getScreenOrientationAngle() {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') {
+        return window.orientation;
+      }
+      return 0;
+    }
+
+    function computeDeviceQuaternion(alphaDeg, betaDeg, gammaDeg, orientDeg, outQuat) {
+      const alpha = THREE.MathUtils.degToRad(alphaDeg || 0);
+      const beta = THREE.MathUtils.degToRad(betaDeg || 0);
+      const gamma = THREE.MathUtils.degToRad(gammaDeg || 0);
+      const orient = THREE.MathUtils.degToRad(orientDeg || 0);
+
+      EULER_TMP.set(beta, alpha, -gamma, 'YXZ');
+      outQuat.setFromEuler(EULER_TMP);
+      outQuat.multiply(Q1);
+      outQuat.multiply(Q0.setFromAxisAngle(ZEE, -orient));
+    }
+
+    function updateManualTargetQuat() {
+      const yawRad = -THREE.MathUtils.degToRad(state.manualYaw);
+      const pitchRad = THREE.MathUtils.degToRad(state.manualPitch);
+      EULER_TMP.set(pitchRad, yawRad, 0, 'YXZ');
+      state.targetQuat.setFromEuler(EULER_TMP);
+    }
+
     let isDraggingLook = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
@@ -852,14 +1003,15 @@ out geom;`;
     });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
-      if (!isDraggingLook || e.pointerId !== lookPointerId) return;
+      if (!isDraggingLook || e.pointerId !== lookPointerId || state.gyroEnabled) return;
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
 
-      state.yaw -= dx * 0.0045;
-      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch - dy * 0.0038));
+      state.manualYaw = (state.manualYaw - dx * 0.25 + 360) % 360;
+      state.manualPitch = Math.max(-75, Math.min(75, state.manualPitch - dy * 0.2));
+      updateManualTargetQuat();
     });
 
     renderer.domElement.addEventListener('pointerup', (e) => {
@@ -919,30 +1071,132 @@ out geom;`;
     joystick.addEventListener('pointerup', resetJoy);
     joystick.addEventListener('pointercancel', resetJoy);
 
-    // Gyroscope / Compass
-    function handleOrientation(e) {
+    // Gyroscope / Compass (matched to compass-gyro-test.html)
+    let listenersAttached = false;
+    let absSensor = null;
+
+    function handleOrientationEvent(event, isAbsoluteEvent) {
       if (!state.gyroEnabled) return;
-      let headingDeg = null;
-      if (typeof e.webkitCompassHeading === 'number') {
-        headingDeg = e.webkitCompassHeading;
-      } else if (typeof e.alpha === 'number') {
-        headingDeg = (360 - e.alpha) % 360;
+      if (event.alpha === null && event.beta === null && event.gamma === null) return;
+      if (state.sensorSource === 'absolute-sensor') return;
+      if (!isAbsoluteEvent && state.sensorSource === 'absolute') return;
+
+      state.screenOrientDeg = getScreenOrientationAngle();
+      computeDeviceQuaternion(
+        event.alpha,
+        event.beta,
+        event.gamma,
+        state.screenOrientDeg,
+        RAW_QUAT_TMP
+      );
+
+      if (isAbsoluteEvent || event.absolute === true) {
+        state.sensorSource = 'absolute';
+        state.rawWorldQuat.copy(RAW_QUAT_TMP);
+      } else if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
+        state.sensorSource = 'webkit';
+        FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
+        const horizLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z);
+        if (horizLen > 0.25) {
+          const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+          const desiredOffset = event.webkitCompassHeading - localHeading;
+          if (!state.hasCompassOffset) {
+            state.compassOffsetDeg = ((desiredOffset % 360) + 360) % 360;
+            state.hasCompassOffset = true;
+          } else {
+            const delta = shortestAngleDiff(desiredOffset, state.compassOffsetDeg);
+            state.compassOffsetDeg = (state.compassOffsetDeg + delta * 0.15 + 360) % 360;
+          }
+        }
+        OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.compassOffsetDeg));
+        state.rawWorldQuat.copy(OFFSET_QUAT_TMP).multiply(RAW_QUAT_TMP);
+      } else {
+        if (state.sensorSource === 'none') state.sensorSource = 'relative';
+        state.rawWorldQuat.copy(RAW_QUAT_TMP);
       }
-      if (headingDeg !== null) {
-        state.yaw = -(headingDeg * Math.PI) / 180;
+
+      state.targetQuat.copy(state.rawWorldQuat);
+      if (!state.hasSensorData) {
+        state.hasSensorData = true;
+        state.currentQuat.copy(state.targetQuat);
       }
-      if (typeof e.beta === 'number') {
-        // Upright phone ~90 deg -> pitch 0
-        const p = ((e.beta - 90) * Math.PI) / 180;
-        state.pitch = Math.max(-1.0, Math.min(1.0, p));
+    }
+
+    const onDeviceOrientationAbs = (e) => handleOrientationEvent(e, true);
+    const onDeviceOrientation = (e) => handleOrientationEvent(e, false);
+
+    function detachOrientationListeners() {
+      if (listenersAttached) {
+        if ('ondeviceorientationabsolute' in window) {
+          window.removeEventListener('deviceorientationabsolute', onDeviceOrientationAbs, true);
+        }
+        window.removeEventListener('deviceorientation', onDeviceOrientation, true);
+        listenersAttached = false;
+      }
+      if (absSensor) {
+        try { absSensor.stop(); } catch (_) {}
+        absSensor = null;
+      }
+    }
+
+    async function tryStartAbsoluteOrientationSensor() {
+      if (!('AbsoluteOrientationSensor' in window)) return false;
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          const results = await Promise.all([
+            navigator.permissions.query({ name: 'accelerometer' }),
+            navigator.permissions.query({ name: 'magnetometer' }),
+            navigator.permissions.query({ name: 'gyroscope' })
+          ]);
+          if (results.some((r) => r.state === 'denied')) return false;
+        }
+
+        absSensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'device' });
+        absSensor.addEventListener('reading', () => {
+          if (!state.gyroEnabled || !absSensor || !absSensor.quaternion) return;
+          const [qx, qy, qz, qw] = absSensor.quaternion;
+          SENSOR_QUAT_TMP.set(qx, qy, qz, qw);
+          state.screenOrientDeg = getScreenOrientationAngle();
+          const orientRad = THREE.MathUtils.degToRad(state.screenOrientDeg || 0);
+
+          state.rawWorldQuat.copy(Q1).multiply(SENSOR_QUAT_TMP);
+          state.rawWorldQuat.multiply(Q0.setFromAxisAngle(ZEE, -orientRad));
+          state.targetQuat.copy(state.rawWorldQuat);
+
+          state.sensorSource = 'absolute-sensor';
+          if (!state.hasSensorData) {
+            state.hasSensorData = true;
+            state.currentQuat.copy(state.targetQuat);
+          }
+
+          if (listenersAttached) {
+            if ('ondeviceorientationabsolute' in window) {
+              window.removeEventListener('deviceorientationabsolute', onDeviceOrientationAbs, true);
+            }
+            window.removeEventListener('deviceorientation', onDeviceOrientation, true);
+            listenersAttached = false;
+          }
+        });
+        absSensor.addEventListener('error', () => {
+          absSensor = null;
+        });
+        absSensor.start();
+        return true;
+      } catch (_) {
+        absSensor = null;
+        return false;
       }
     }
 
     async function toggleGyro() {
       if (state.gyroEnabled) {
         state.gyroEnabled = false;
-        window.removeEventListener('deviceorientationabsolute', handleOrientation);
-        window.removeEventListener('deviceorientation', handleOrientation);
+        state.sensorSource = 'none';
+        state.hasSensorData = false;
+        detachOrientationListeners();
+        state.manualYaw = state.headingDeg;
+        state.manualPitch = 0;
+        updateManualTargetQuat();
         btnGyro.textContent = '🧭 Gyro: ปิด';
         btnGyro.classList.remove('active');
         return;
@@ -962,8 +1216,16 @@ out geom;`;
       }
 
       state.gyroEnabled = true;
-      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-      window.addEventListener('deviceorientation', handleOrientation, true);
+      state.sensorSource = 'none';
+      state.hasSensorData = false;
+      tryStartAbsoluteOrientationSensor();
+      if (!listenersAttached) {
+        listenersAttached = true;
+        if ('ondeviceorientationabsolute' in window) {
+          window.addEventListener('deviceorientationabsolute', onDeviceOrientationAbs, true);
+        }
+        window.addEventListener('deviceorientation', onDeviceOrientation, true);
+      }
       btnGyro.textContent = '🧭 Gyro: เปิด';
       btnGyro.classList.add('active');
     }
@@ -982,11 +1244,14 @@ out geom;`;
           if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
           state.gpsWatchId = navigator.geolocation.watchPosition(
             (p) => {
-              const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
-              // Only update if within current loaded tile, else reload
-              if (Math.hypot(xz.x, xz.z) > 180) {
+              const movedFromLoaded = state.lastLoadedCoords
+                ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, p.coords.latitude, p.coords.longitude)
+                : 999;
+
+              if (movedFromLoaded > 85 && !state.isFetching) {
                 loadArea(p.coords.latitude, p.coords.longitude, `GPS (±${Math.round(p.coords.accuracy)}m)`);
               } else {
+                const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
                 state.playerX = xz.x;
                 state.playerZ = xz.z;
               }
@@ -1062,9 +1327,8 @@ out geom;`;
         radarCtx.fill();
       }
 
-      // FOV Cone
-      // In world: yaw=0 -> -Z (up on radar). Positive yaw rotates counter-clockwise (left).
-      const radarAngle = -Math.PI / 2 - state.yaw;
+      // FOV Cone (0 deg = North = -PI/2 on canvas, clockwise)
+      const radarAngle = -Math.PI / 2 + THREE.MathUtils.degToRad(state.headingDeg);
       radarCtx.fillStyle = 'rgba(61, 220, 132, 0.25)';
       radarCtx.beginPath();
       radarCtx.moveTo(cx, cy);
@@ -1094,6 +1358,16 @@ out geom;`;
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
+      // Smooth quaternion slerp (matched to compass-gyro-test.html)
+      state.currentQuat.slerp(state.targetQuat, 0.38);
+      camera.quaternion.copy(state.currentQuat);
+
+      // Compute horizontal forward & heading from camera quaternion
+      FORWARD_TMP.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      let headingDeg = THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z));
+      headingDeg = (headingDeg + 360) % 360;
+      state.headingDeg = headingDeg;
+
       // Movement input
       let moveForward = 0;
       let moveRight = 0;
@@ -1114,23 +1388,22 @@ out geom;`;
         const nf = moveForward / len;
         const nr = moveRight / len;
 
-        // Forward vector when yaw=0 is (0, -1)
-        const fwdX = -Math.sin(state.yaw);
-        const fwdZ = -Math.cos(state.yaw);
-        const rightX = Math.cos(state.yaw);
-        const rightZ = -Math.sin(state.yaw);
+        // Horizontal forward vector from camera heading
+        const hLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z) || 1;
+        const fwdX = FORWARD_TMP.x / hLen;
+        const fwdZ = FORWARD_TMP.z / hLen;
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
 
         state.playerX += (fwdX * nf + rightX * nr) * speed * dt;
         state.playerZ += (fwdZ * nf + rightZ * nr) * speed * dt;
       }
 
       camera.position.set(state.playerX, state.eyeHeight, state.playerZ);
-      camera.rotation.y = state.yaw;
-      camera.rotation.x = state.pitch;
 
       // Update HUD
-      const headingDeg = (((-state.yaw * 180) / Math.PI) % 360 + 360) % 360;
-      statHeading.textContent = `${Math.round(headingDeg)}° ${getCardinal(headingDeg)}`;
+      const roundedHeading = Math.round(headingDeg) % 360;
+      statHeading.textContent = `${roundedHeading}° ${getCardinal(roundedHeading)}`;
       statPos.textContent = `${Math.round(state.playerX)}m, ${Math.round(-state.playerZ)}m`;
 
       drawRadar();
