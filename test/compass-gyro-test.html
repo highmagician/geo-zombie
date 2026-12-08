@@ -897,8 +897,8 @@
           return;
         }
 
-        // Ignore relative events if we are already receiving absolute events
-        if (!isAbsoluteEvent && state.sensorSource === 'absolute') {
+        // Ignore relative events if we are already receiving absolute events or AbsoluteOrientationSensor
+        if (!isAbsoluteEvent && (state.sensorSource === 'absolute' || state.sensorSource === 'absolute-sensor')) {
           return;
         }
 
@@ -919,7 +919,6 @@
         // Determine compass alignment
         if (isAbsoluteEvent || event.absolute === true) {
           state.sensorSource = 'absolute';
-          // In absolute mode, alpha is already referenced to North (offset = 0 unless user calibrated)
         } else if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
           state.sensorSource = 'webkit';
           state.webkitCompassHeading = event.webkitCompassHeading;
@@ -958,13 +957,63 @@
       }
 
       // =========================================================
-      // 5. Sensor Activation & Permissions
+      // 5. Sensor Activation & Permissions (Auto-Compass First)
       // =========================================================
       let listenersAttached = false;
+      let absSensor = null;
+      const SENSOR_QUAT_TMP = new THREE.Quaternion();
+
+      async function tryStartAbsoluteOrientationSensor() {
+        if (!('AbsoluteOrientationSensor' in window)) return false;
+        try {
+          if (navigator.permissions && navigator.permissions.query) {
+            const results = await Promise.all([
+              navigator.permissions.query({ name: 'accelerometer' }),
+              navigator.permissions.query({ name: 'magnetometer' }),
+              navigator.permissions.query({ name: 'gyroscope' })
+            ]);
+            if (results.some((r) => r.state === 'denied')) {
+              return false;
+            }
+          }
+
+          absSensor = new AbsoluteOrientationSensor({ frequency: 60, referenceFrame: 'device' });
+          absSensor.addEventListener('reading', () => {
+            if (!absSensor.quaternion) return;
+            const [qx, qy, qz, qw] = absSensor.quaternion;
+            SENSOR_QUAT_TMP.set(qx, qy, qz, qw);
+            state.screenOrientDeg = getScreenOrientationAngle();
+            const orientRad = THREE.MathUtils.degToRad(state.screenOrientDeg || 0);
+
+            // Convert W3C ENU world frame to Three.js world frame (-90 deg around X)
+            state.targetQuat.copy(Q1).multiply(SENSOR_QUAT_TMP);
+            state.targetQuat.multiply(Q0.setFromAxisAngle(ZEE, -orientRad));
+
+            state.sensorSource = 'absolute-sensor';
+            state.hasSensorData = true;
+            if (state.mode !== 'sensor') {
+              state.mode = 'sensor';
+              state.currentQuat.copy(state.targetQuat);
+            }
+            updateStatusUI();
+          });
+          absSensor.addEventListener('error', () => {
+            // Fallback to deviceorientationabsolute / deviceorientation
+            absSensor = null;
+          });
+          absSensor.start();
+          return true;
+        } catch (_) {
+          absSensor = null;
+          return false;
+        }
+      }
 
       function attachOrientationListeners() {
         if (listenersAttached) return;
         listenersAttached = true;
+
+        tryStartAbsoluteOrientationSensor();
 
         if ('ondeviceorientationabsolute' in window) {
           window.addEventListener('deviceorientationabsolute', (e) => handleOrientationEvent(e, true), true);
@@ -975,14 +1024,14 @@
       async function requestSensorAccess() {
         overlayError.style.display = 'none';
 
-        if (!('DeviceOrientationEvent' in window)) {
-          showSensorFallback('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับ DeviceOrientation API — เปลี่ยนเป็นโหมดลากนิ้ว/เมาส์แทน');
+        if (!('DeviceOrientationEvent' in window) && !('AbsoluteOrientationSensor' in window)) {
+          showSensorFallback('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับเซ็นเซอร์ทิศทาง — เปลี่ยนเป็นโหมดลากนิ้ว/เมาส์แทน');
           enableManualMode();
           return;
         }
 
         try {
-          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
             const permission = await DeviceOrientationEvent.requestPermission();
             if (permission !== 'granted') {
               showSensorFallback('ไม่ได้รับสิทธิ์เข้าถึง Sensor (กรุณาอนุญาต Motion & Orientation ใน Safari)');
@@ -996,13 +1045,13 @@
           state.mode = 'sensor';
           updateStatusUI();
 
-          // If no sensor events arrive within 1.2s (e.g. desktop browser), switch to manual drag
+          // If no sensor events arrive within 1.5s (e.g. desktop browser), switch to manual drag
           setTimeout(() => {
             if (!state.hasSensorData) {
               enableManualMode();
               statusText.textContent = 'ไม่พบข้อมูล Sensor (ใช้โหมดลากเมาส์/นิ้ว)';
             }
-          }, 1200);
+          }, 1500);
         } catch (err) {
           showSensorFallback('ไม่สามารถเปิดใช้งาน Sensor ได้: ' + (err && err.message ? err.message : String(err)));
         }
@@ -1058,24 +1107,33 @@
 
         if (state.mode === 'sensor' && state.hasSensorData) {
           statusPill.classList.add('active');
-          if (state.sensorSource === 'absolute') {
-            statusText.textContent = 'Sensor: เข็มทิศ + Gyro (Absolute)';
+          if (state.sensorSource === 'absolute-sensor') {
+            statusText.textContent = 'เข็มทิศอัตโนมัติ (3D Magnetometer)';
+            metaSource.textContent = 'แหล่งข้อมูล: AbsoluteOrientationSensor';
+            btnSetNorth.style.display = 'none';
+          } else if (state.sensorSource === 'absolute') {
+            statusText.textContent = 'เข็มทิศอัตโนมัติ (Absolute)';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientationabsolute';
+            btnSetNorth.style.display = 'none';
           } else if (state.sensorSource === 'webkit') {
-            statusText.textContent = 'Sensor: เข็มทิศ + Gyro (iOS)';
+            statusText.textContent = 'เข็มทิศอัตโนมัติ (iOS Compass)';
             const acc = state.webkitCompassAccuracy !== null ? ` (±${Math.round(state.webkitCompassAccuracy)}°)` : '';
             metaSource.textContent = `แหล่งข้อมูล: webkitCompassHeading${acc}`;
+            btnSetNorth.style.display = 'none';
           } else {
-            statusText.textContent = 'Sensor: Gyro เท่านั้น (Relative)';
+            statusText.textContent = 'Sensor: Gyro เท่านั้น (ไม่มีเข็มทิศ)';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientation (Relative)';
+            btnSetNorth.style.display = 'inline-flex';
           }
         } else if (state.mode === 'manual') {
           statusPill.classList.add('manual');
           statusText.textContent = 'โหมดทดสอบ: ลากนิ้ว / เมาส์';
           metaSource.textContent = 'แหล่งข้อมูล: Manual Drag';
+          btnSetNorth.style.display = 'inline-flex';
         } else {
           statusPill.classList.add('warn');
           statusText.textContent = 'รอเปิดใช้งาน Sensor';
+          btnSetNorth.style.display = 'none';
         }
       }
 
@@ -1176,6 +1234,14 @@
       updateManualTargetQuat();
       state.currentQuat.copy(state.targetQuat);
       animate();
+
+      // Auto-start sensors immediately if no iOS-style permission prompt is needed
+      const needsIOSPermission =
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function';
+      if (!needsIOSPermission) {
+        requestSensorAccess();
+      }
     })();
   </script>
 </body>
