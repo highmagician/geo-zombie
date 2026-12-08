@@ -1269,9 +1269,11 @@
       });
 
       // =========================================================
-      // 8. Animation & HUD Render Loop (2 fps HUD + Auto-Pause)
+      // 8. Animation & HUD Render Loop (30 fps 3D + 2 fps HUD)
       // =========================================================
-      const HUD_INTERVAL_MS = 500; // 2 fps HUD refresh rate
+      const RENDER_INTERVAL_MS = 1000 / 30; // 30 fps 3D render cap
+      const HUD_INTERVAL_MS = 500;          // 2 fps HUD refresh rate
+      let lastRenderTime = -Infinity;
       let lastHudUpdate = -Infinity;
       let rafId = null;
 
@@ -1286,9 +1288,15 @@
         }
         rafId = requestAnimationFrame(animate);
 
-        // Interpolate or snap camera quaternion (smooth 3D motion)
+        const elapsed = now - lastRenderTime;
+        if (elapsed < RENDER_INTERVAL_MS) {
+          return;
+        }
+        lastRenderTime = now - (elapsed % RENDER_INTERVAL_MS);
+
+        // Interpolate or snap camera quaternion (tuned for 30 fps)
         if (state.smoothEnabled) {
-          state.currentQuat.slerp(state.targetQuat, 0.25);
+          state.currentQuat.slerp(state.targetQuat, 0.38);
         } else {
           state.currentQuat.copy(state.targetQuat);
         }
