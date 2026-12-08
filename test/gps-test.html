@@ -766,12 +766,16 @@
       const name = tags['name:th'] || tags.name || tags['name:en'] || tags.brand || '';
       let category = 'สถานที่';
       if (tags.amenity) category = `amenity: ${tags.amenity}`;
+      else if (tags.healthcare) category = `healthcare: ${tags.healthcare}`;
       else if (tags.shop) category = `shop: ${tags.shop}`;
       else if (tags.tourism) category = `tourism: ${tags.tourism}`;
       else if (tags.leisure) category = `leisure: ${tags.leisure}`;
       else if (tags.office) category = `office: ${tags.office}`;
+      else if (tags.craft) category = `craft: ${tags.craft}`;
       else if (tags.historic) category = `historic: ${tags.historic}`;
-      else if (tags.building) {
+      else if (tags.highway === 'bus_stop' || tags.public_transport) {
+        category = tags.highway === 'bus_stop' ? 'ป้ายรถเมล์ (bus_stop)' : `transport: ${tags.public_transport}`;
+      } else if (tags.building) {
         category = tags.building === 'yes' ? 'อาคาร / สิ่งก่อสร้าง' : `building: ${tags.building}`;
       }
       return {
@@ -849,10 +853,11 @@
       btnNearby.disabled = true;
       nearbyStatus.textContent = 'กำลังค้นหาสถานที่และสิ่งก่อสร้างในระยะ 200 ม. จาก OpenStreetMap...';
 
-      const query = `[out:json][timeout:15];(nwr(around:200,${lat},${lng})["name"];nwr(around:200,${lat},${lng})["building"];nwr(around:200,${lat},${lng})["amenity"];nwr(around:200,${lat},${lng})["shop"];);out center tags;`;
+      const query = `[out:json][timeout:10];(nwr(around:200,${lat},${lng})[~"^(amenity|shop|healthcare|tourism|leisure|office|craft|historic|building|public_transport)$"~"."];node(around:200,${lat},${lng})["highway"="bus_stop"];nwr(around:200,${lat},${lng})["name"]["highway"!~"."];);out center tags;`;
       const endpoints = [
         'https://overpass-api.de/api/interpreter',
-        'https://overpass.kumi.systems/api/interpreter'
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
       ];
 
       let data = null;
@@ -861,11 +866,18 @@
         try {
           const res = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+              'Accept': 'application/json'
+            },
             body: 'data=' + encodeURIComponent(query)
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          data = await res.json();
+          const text = await res.text();
+          if (!text.trim().startsWith('{')) {
+            throw new Error('Overpass returned non-JSON (rate limit/busy)');
+          }
+          data = JSON.parse(text);
           break;
         } catch (err) {
           lastErr = err;
