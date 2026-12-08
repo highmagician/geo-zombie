@@ -1269,10 +1269,10 @@
       });
 
       // =========================================================
-      // 8. Animation & HUD Render Loop (30 fps 3D + 2 fps HUD)
+      // 8. Animation & HUD Render Loop (30 fps 3D + 4 fps HUD)
       // =========================================================
       const RENDER_INTERVAL_MS = 1000 / 30; // 30 fps 3D render cap
-      const HUD_INTERVAL_MS = 500;          // 2 fps HUD refresh rate
+      const HUD_INTERVAL_MS = 250;          // 4 fps HUD refresh rate
       let lastRenderTime = -Infinity;
       let lastHudUpdate = -Infinity;
       let rafId = null;
@@ -1317,7 +1317,7 @@
           item.mesh.scale.setScalar(item.baseScale);
         });
 
-        // Update HUD & Telemetry DOM at 2 fps (every 500ms) to save battery
+        // Update HUD & Telemetry DOM at 4 fps (every 250ms) to save battery
         if (now - lastHudUpdate >= HUD_INTERVAL_MS) {
           lastHudUpdate = now;
 
