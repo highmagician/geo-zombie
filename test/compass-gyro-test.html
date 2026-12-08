@@ -461,8 +461,11 @@
       <button id="btn-enable-sensor" class="btn primary" type="button">
         🧭 เปิดใช้งาน Gyroscope / เข็มทิศ
       </button>
-      <button id="btn-set-north" class="btn" type="button" title="ตั้งมุมปัจจุบันเป็นทิศเหนือ (สำหรับโหมด Relative หรือ Manual)">
-        🎯 ตั้งทิศปัจจุบันเป็น N
+      <button id="btn-reset-sensor" class="btn active-toggle" type="button" title="รีเซ็ตมุมมองกลับไปใช้ค่าจากเข็มทิศและ Sensor จริง">
+        🔄 รีเซ็ตตาม Sensor
+      </button>
+      <button id="btn-manual-north" class="btn" type="button" title="ตั้งทิศที่กำลังหันอยู่ตอนนี้ให้เป็นทิศเหนือ (N) แบบ Manual">
+        🎯 ตั้งทิศนี้เป็น N (Manual)
       </button>
       <button id="btn-toggle-smooth" class="btn active-toggle" type="button">
         ✨ Smooth: เปิด
@@ -564,7 +567,8 @@
       const metaScreen = document.getElementById('meta-screen');
 
       const btnEnableSensor = document.getElementById('btn-enable-sensor');
-      const btnSetNorth = document.getElementById('btn-set-north');
+      const btnResetSensor = document.getElementById('btn-reset-sensor');
+      const btnManualNorth = document.getElementById('btn-manual-north');
       const btnToggleSmooth = document.getElementById('btn-toggle-smooth');
 
       const startOverlay = document.getElementById('start-overlay');
@@ -845,6 +849,11 @@
         compassOffsetDeg: 0,
         hasCompassOffset: false,
 
+        // Manual North override
+        useManualNorth: false,
+        manualYawOffsetDeg: 0,
+        rawWorldQuat: new THREE.Quaternion(),
+
         // Manual drag fallback (deg)
         manualYaw: 0,   // 0 = North, 90 = East
         manualPitch: 0, // -85 .. +85
@@ -919,6 +928,7 @@
         // Determine compass alignment
         if (isAbsoluteEvent || event.absolute === true) {
           state.sensorSource = 'absolute';
+          state.rawWorldQuat.copy(RAW_QUAT_TMP);
         } else if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
           state.sensorSource = 'webkit';
           state.webkitCompassHeading = event.webkitCompassHeading;
@@ -926,27 +936,38 @@
             ? event.webkitCompassAccuracy
             : null;
 
-          // Align local gyro yaw to webkitCompassHeading
-          FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
-          const horizLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z);
-          if (horizLen > 0.25) {
-            const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
-            const desiredOffset = event.webkitCompassHeading - localHeading;
-            if (!state.hasCompassOffset) {
-              state.compassOffsetDeg = ((desiredOffset % 360) + 360) % 360;
-              state.hasCompassOffset = true;
-            } else {
-              const delta = shortestAngleDiff(desiredOffset, state.compassOffsetDeg);
-              state.compassOffsetDeg = (state.compassOffsetDeg + delta * 0.15 + 360) % 360;
+          // Align local gyro yaw to webkitCompassHeading when not in manual North override
+          if (!state.useManualNorth) {
+            FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
+            const horizLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z);
+            if (horizLen > 0.25) {
+              const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+              const desiredOffset = event.webkitCompassHeading - localHeading;
+              if (!state.hasCompassOffset) {
+                state.compassOffsetDeg = ((desiredOffset % 360) + 360) % 360;
+                state.hasCompassOffset = true;
+              } else {
+                const delta = shortestAngleDiff(desiredOffset, state.compassOffsetDeg);
+                state.compassOffsetDeg = (state.compassOffsetDeg + delta * 0.15 + 360) % 360;
+              }
             }
           }
-        } else if (state.sensorSource === 'none') {
-          state.sensorSource = 'relative';
+          OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.compassOffsetDeg));
+          state.rawWorldQuat.copy(OFFSET_QUAT_TMP).multiply(RAW_QUAT_TMP);
+        } else {
+          if (state.sensorSource === 'none') {
+            state.sensorSource = 'relative';
+          }
+          state.rawWorldQuat.copy(RAW_QUAT_TMP);
         }
 
-        // Apply compass offset around World Y axis
-        OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.compassOffsetDeg));
-        state.targetQuat.copy(OFFSET_QUAT_TMP).multiply(RAW_QUAT_TMP);
+        // Apply manual North override if active, otherwise use true sensor orientation
+        if (state.useManualNorth) {
+          OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.manualYawOffsetDeg));
+          state.targetQuat.copy(OFFSET_QUAT_TMP).multiply(state.rawWorldQuat);
+        } else {
+          state.targetQuat.copy(state.rawWorldQuat);
+        }
 
         if (state.mode !== 'sensor') {
           state.mode = 'sensor';
@@ -986,8 +1007,15 @@
             const orientRad = THREE.MathUtils.degToRad(state.screenOrientDeg || 0);
 
             // Convert W3C ENU world frame to Three.js world frame (-90 deg around X)
-            state.targetQuat.copy(Q1).multiply(SENSOR_QUAT_TMP);
-            state.targetQuat.multiply(Q0.setFromAxisAngle(ZEE, -orientRad));
+            state.rawWorldQuat.copy(Q1).multiply(SENSOR_QUAT_TMP);
+            state.rawWorldQuat.multiply(Q0.setFromAxisAngle(ZEE, -orientRad));
+
+            if (state.useManualNorth) {
+              OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.manualYawOffsetDeg));
+              state.targetQuat.copy(OFFSET_QUAT_TMP).multiply(state.rawWorldQuat);
+            } else {
+              state.targetQuat.copy(state.rawWorldQuat);
+            }
 
             state.sensorSource = 'absolute-sensor';
             state.hasSensorData = true;
@@ -1106,52 +1134,77 @@
         statusPill.classList.remove('active', 'warn', 'manual');
 
         if (state.mode === 'sensor' && state.hasSensorData) {
-          statusPill.classList.add('active');
+          statusPill.classList.add(state.useManualNorth ? 'manual' : 'active');
           if (state.sensorSource === 'absolute-sensor') {
-            statusText.textContent = 'เข็มทิศอัตโนมัติ (3D Magnetometer)';
+            statusText.textContent = state.useManualNorth
+              ? 'Manual N (อ้างอิงจาก 3D Magnetometer)'
+              : 'เข็มทิศอัตโนมัติ (3D Magnetometer)';
             metaSource.textContent = 'แหล่งข้อมูล: AbsoluteOrientationSensor';
-            btnSetNorth.style.display = 'none';
           } else if (state.sensorSource === 'absolute') {
-            statusText.textContent = 'เข็มทิศอัตโนมัติ (Absolute)';
+            statusText.textContent = state.useManualNorth
+              ? 'Manual N (อ้างอิงจาก Absolute)'
+              : 'เข็มทิศอัตโนมัติ (Absolute)';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientationabsolute';
-            btnSetNorth.style.display = 'none';
           } else if (state.sensorSource === 'webkit') {
-            statusText.textContent = 'เข็มทิศอัตโนมัติ (iOS Compass)';
+            statusText.textContent = state.useManualNorth
+              ? 'Manual N (อ้างอิงจาก iOS Compass)'
+              : 'เข็มทิศอัตโนมัติ (iOS Compass)';
             const acc = state.webkitCompassAccuracy !== null ? ` (±${Math.round(state.webkitCompassAccuracy)}°)` : '';
             metaSource.textContent = `แหล่งข้อมูล: webkitCompassHeading${acc}`;
-            btnSetNorth.style.display = 'none';
           } else {
-            statusText.textContent = 'Sensor: Gyro เท่านั้น (ไม่มีเข็มทิศ)';
+            statusText.textContent = state.useManualNorth
+              ? 'Manual N (Gyro Relative)'
+              : 'Sensor: Gyro เท่านั้น (ไม่มีเข็มทิศ)';
             metaSource.textContent = 'แหล่งข้อมูล: deviceorientation (Relative)';
-            btnSetNorth.style.display = 'inline-flex';
           }
         } else if (state.mode === 'manual') {
           statusPill.classList.add('manual');
           statusText.textContent = 'โหมดทดสอบ: ลากนิ้ว / เมาส์';
           metaSource.textContent = 'แหล่งข้อมูล: Manual Drag';
-          btnSetNorth.style.display = 'inline-flex';
         } else {
           statusPill.classList.add('warn');
           statusText.textContent = 'รอเปิดใช้งาน Sensor';
-          btnSetNorth.style.display = 'none';
         }
+
+        btnResetSensor.classList.toggle('active-toggle', state.mode === 'sensor' && !state.useManualNorth);
+        btnManualNorth.classList.toggle('active-toggle', state.useManualNorth || state.mode === 'manual');
       }
 
       btnEnableSensor.addEventListener('click', requestSensorAccess);
       overlayStartBtn.addEventListener('click', requestSensorAccess);
       overlayManualBtn.addEventListener('click', enableManualMode);
 
-      btnSetNorth.addEventListener('click', () => {
+      btnResetSensor.addEventListener('click', () => {
+        state.useManualNorth = false;
+        state.manualYawOffsetDeg = 0;
+        state.hasCompassOffset = false;
+
+        if (state.mode === 'manual') {
+          state.manualYaw = 0;
+          state.manualPitch = 0;
+          updateManualTargetQuat();
+          requestSensorAccess();
+        } else if (state.hasSensorData) {
+          state.targetQuat.copy(state.rawWorldQuat);
+        }
+        updateStatusUI();
+      });
+
+      btnManualNorth.addEventListener('click', () => {
         if (state.mode === 'manual') {
           state.manualYaw = 0;
           updateManualTargetQuat();
+          updateStatusUI();
           return;
         }
         if (state.hasSensorData) {
-          FORWARD_TMP.set(0, 0, -1).applyQuaternion(RAW_QUAT_TMP);
-          const localHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
-          state.compassOffsetDeg = (360 - localHeading) % 360;
-          state.hasCompassOffset = true;
+          FORWARD_TMP.set(0, 0, -1).applyQuaternion(state.rawWorldQuat);
+          const rawHeading = (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+          state.useManualNorth = true;
+          state.manualYawOffsetDeg = (360 - rawHeading) % 360;
+          OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.manualYawOffsetDeg));
+          state.targetQuat.copy(OFFSET_QUAT_TMP).multiply(state.rawWorldQuat);
+          updateStatusUI();
         }
       });
 
