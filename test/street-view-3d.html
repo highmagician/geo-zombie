@@ -465,6 +465,13 @@
       return { x, z };
     }
 
+    function xzToLatLon(x, z) {
+      const cosLat = Math.cos((state.originLat * Math.PI) / 180) || 1;
+      const lat = state.originLat - z / 110540;
+      const lon = state.originLon + x / (111320 * cosLat);
+      return { lat, lon };
+    }
+
     function haversineMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -865,19 +872,32 @@ out geom;`;
       statRoads.textContent = state.roads.length;
     }
 
-    async function loadArea(lat, lon, label, forceRefresh = false) {
+    async function loadArea(lat, lon, label, forceRefresh = false, seamless = false) {
       if (state.isFetching) return;
+
+      const applyLoadedData = (data, statusMsg) => {
+        const curGeo = seamless ? xzToLatLon(state.playerX, state.playerZ) : null;
+        state.originLat = lat;
+        state.originLon = lon;
+        if (curGeo) {
+          const nextXZ = latLonToXZ(curGeo.lat, curGeo.lon);
+          state.playerX = nextXZ.x;
+          state.playerZ = nextXZ.z;
+        } else {
+          state.playerX = 0;
+          state.playerZ = 0;
+        }
+        state.lastLoadedCoords = { lat, lon };
+        buildWorldFromOSM(data);
+        if (!seamless) {
+          snapPlayerToNearestRoad(true);
+        }
+        setStatus(statusMsg, 'active');
+      };
 
       const cached = !forceRefresh ? getCachedOSM(lat, lon, 70) : null;
       if (cached) {
-        state.originLat = lat;
-        state.originLon = lon;
-        state.playerX = 0;
-        state.playerZ = 0;
-        state.lastLoadedCoords = { lat, lon };
-        buildWorldFromOSM(cached);
-        snapPlayerToNearestRoad(true);
-        setStatus(`${label} • โหลดจาก Cache`, 'active');
+        applyLoadedData(cached, `${label} • โหลดจาก Cache`);
         return;
       }
 
@@ -887,14 +907,7 @@ out geom;`;
       try {
         const data = await fetchOverpass(lat, lon, 240);
         saveCachedOSM(lat, lon, data);
-        state.originLat = lat;
-        state.originLon = lon;
-        state.playerX = 0;
-        state.playerZ = 0;
-        state.lastLoadedCoords = { lat, lon };
-        buildWorldFromOSM(data);
-        snapPlayerToNearestRoad(true);
-        setStatus(`${label} • พร้อมสำรวจ (Cached)`, 'active');
+        applyLoadedData(data, `${label} • พร้อมสำรวจ (Cached)`);
       } catch (err) {
         setStatus(`โหลดไม่สำเร็จ (${err.message}) — ใช้ข้อมูลเดิม`, 'warn');
       } finally {
@@ -1393,7 +1406,8 @@ out geom;`;
 
       let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 18 : 8.5;
       if (useJoy) {
-        speed = 3 + 22 * Math.pow(joyMag, 1.25);
+        const normJoy = Math.max(0, (joyMag - 0.08) / 0.92);
+        speed = 25 * Math.pow(normJoy, 1.5);
       }
 
       if (moveForward !== 0 || moveRight !== 0) {
@@ -1410,6 +1424,12 @@ out geom;`;
 
         state.playerX += (fwdX * nf + rightX * nr) * speed * dt;
         state.playerZ += (fwdZ * nf + rightZ * nr) * speed * dt;
+
+        // Auto-load surrounding area seamlessly when walking near edge of loaded 240m radius
+        if (!state.isFetching && state.lastLoadedCoords && Math.hypot(state.playerX, state.playerZ) > 125) {
+          const cur = xzToLatLon(state.playerX, state.playerZ);
+          loadArea(cur.lat, cur.lon, 'พื้นที่ใหม่', false, true);
+        }
       }
 
       camera.position.set(state.playerX, state.eyeHeight, state.playerZ);
