@@ -1688,7 +1688,7 @@ out geom;`;
             worldGroup.add(sprite);
             state.pois.push({ x: p.x, z: p.z, label });
           } else if (tags.name || tags.amenity || tags.shop) {
-            osmPoiNodes.push({ x: p.x, z: p.z, tags });
+            osmPoiNodes.push({ id: el.id, x: p.x, z: p.z, tags });
           }
         }
       }
@@ -1708,6 +1708,16 @@ out geom;`;
         b.maxR = maxR;
         b.snappedPois = [];
       }
+
+      const buildingPoiAmenities = new Set([
+        'cafe', 'restaurant', 'fast_food', 'food_court', 'bar', 'pub',
+        'pharmacy', 'clinic', 'hospital', 'doctors', 'dentist', 'bank',
+        'school', 'university', 'college', 'kindergarten', 'place_of_worship',
+        'toilets', 'police', 'fire_station', 'post_office', 'library',
+        'community_centre', 'cinema', 'marketplace'
+      ]);
+      const buildingPoiTourism = new Set(['hotel', 'hostel', 'guest_house', 'museum']);
+      const generatedPoiBuildings = [];
 
       for (const poi of osmPoiNodes) {
         let bestB = null;
@@ -1735,19 +1745,103 @@ out geom;`;
         if (bestB) {
           bestB.snappedPois.push(poi);
         } else {
-          const baseLabel = poi.tags.name || poi.tags.amenity || poi.tags.shop;
-          const emoji = getOsmEmoji(poi.tags);
-          const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
-          const pillar = new THREE.Mesh(SHARED_GEOS.poiPillar, SHARED_MATS.poiPillar);
-          pillar.userData = { sharedGeo: true, sharedMat: true };
-          pillar.position.set(poi.x, 1.3, poi.z);
-          worldGroup.add(pillar);
+          const t = poi.tags;
+          const needsBuilding = Boolean(
+            t.shop ||
+            buildingPoiAmenities.has(t.amenity) ||
+            buildingPoiTourism.has(t.tourism) ||
+            t.healthcare
+          );
 
-          const sprite = createLabelSprite(label, 'rgba(6, 33, 18, 0.88)', '#3ddc84');
-          sprite.position.set(poi.x, 3.8, poi.z);
-          worldGroup.add(sprite);
-          state.pois.push({ x: poi.x, z: poi.z, label });
+          if (needsBuilding) {
+            let bw = 7.0, bd = 6.0;
+            if (t.amenity === 'toilets') { bw = 4.2; bd = 3.5; }
+            else if (t.amenity === 'place_of_worship') { bw = 10.0; bd = 14.0; }
+            else if (['school', 'hospital', 'hotel', 'university'].includes(t.amenity) || buildingPoiTourism.has(t.tourism)) {
+              bw = 11.0; bd = 8.5;
+            } else if (t.amenity === 'cafe' || t.amenity === 'restaurant' || t.shop) {
+              bw = 6.8; bd = 5.8;
+            }
+
+            // Orient toward nearest driveable road and keep clear of asphalt
+            let bx = poi.x;
+            let bz = poi.z;
+            let dirX = 1, dirZ = 0;
+            let minRoadDistSq = Infinity;
+            let nearestRoad = null;
+            let nearestCp = null;
+            for (const r of state.roads) {
+              if (!r.isDriveable || r.isBridge) continue;
+              for (let k = 0; k < r.pts.length - 1; k++) {
+                const ra = r.pts[k];
+                const rb = r.pts[k + 1];
+                const cp = closestPointOnSegment(bx, bz, ra.x, ra.z, rb.x, rb.z);
+                if (cp.distSq < minRoadDistSq) {
+                  minRoadDistSq = cp.distSq;
+                  nearestRoad = r;
+                  nearestCp = cp;
+                  const l = Math.hypot(rb.x - ra.x, rb.z - ra.z) || 1;
+                  dirX = (rb.x - ra.x) / l;
+                  dirZ = (rb.z - ra.z) / l;
+                }
+              }
+            }
+            if (nearestRoad && nearestCp) {
+              const d = Math.sqrt(minRoadDistSq);
+              const minClear = nearestRoad.width / 2 + bd / 2 + 1.2;
+              if (d < minClear) {
+                if (d > 0.05) {
+                  const push = (minClear - d) / d;
+                  bx += (bx - nearestCp.x) * push;
+                  bz += (bz - nearestCp.z) * push;
+                } else {
+                  bx += -dirZ * minClear;
+                  bz += dirX * minClear;
+                }
+              }
+            }
+
+            const nx = -dirZ;
+            const nz = dirX;
+            const hw = bw / 2;
+            const hd = bd / 2;
+            const pts = [
+              { x: bx - dirX * hw - nx * hd, z: bz - dirZ * hw - nz * hd },
+              { x: bx + dirX * hw - nx * hd, z: bz + dirZ * hw - nz * hd },
+              { x: bx + dirX * hw + nx * hd, z: bz + dirZ * hw + nz * hd },
+              { x: bx - dirX * hw + nx * hd, z: bz - dirZ * hw + nz * hd }
+            ];
+            const bTags = { building: t.amenity === 'place_of_worship' ? 'temple' : 'yes', ...t };
+            if (t.amenity === 'cafe' || t.amenity === 'restaurant' || t.shop) {
+              bTags['building:levels'] = bTags['building:levels'] || '2';
+            }
+            generatedPoiBuildings.push({
+              id: poi.id || 0,
+              tags: bTags,
+              pts,
+              cx: bx,
+              cz: bz,
+              maxR: Math.hypot(hw, hd),
+              snappedPois: [poi]
+            });
+          } else {
+            const baseLabel = t.name || t.amenity || t.shop;
+            const emoji = getOsmEmoji(t);
+            const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
+            const pillar = new THREE.Mesh(SHARED_GEOS.poiPillar, SHARED_MATS.poiPillar);
+            pillar.userData = { sharedGeo: true, sharedMat: true };
+            pillar.position.set(poi.x, 1.3, poi.z);
+            worldGroup.add(pillar);
+
+            const sprite = createLabelSprite(label, 'rgba(6, 33, 18, 0.88)', '#3ddc84');
+            sprite.position.set(poi.x, 3.8, poi.z);
+            worldGroup.add(sprite);
+            state.pois.push({ x: poi.x, z: poi.z, label });
+          }
         }
+      }
+      if (generatedPoiBuildings.length) {
+        osmBuildingWays.push(...generatedPoiBuildings);
       }
 
       // Pass 2: Build existing OSM Buildings with road-aware height context & snapped POI models
