@@ -412,8 +412,8 @@
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = false; // Keep fast for mobile low-poly
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // Optimal sharpness vs GPU load on Android
+    renderer.shadowMap.enabled = false;
     container.appendChild(renderer.domElement);
 
     // Lights
@@ -424,9 +424,181 @@
     dirLight.position.set(80, 140, 60);
     scene.add(dirLight);
 
+    // =========================================================
+    // 2b. Shared Procedural Textures & Geometries (Android-optimized)
+    // =========================================================
+    function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      drawFn(ctx, w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const asphaltTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#262d37';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 450; i++) {
+        const x = (Math.sin(i * 19.3) * 0.5 + 0.5) * w;
+        const y = (Math.cos(i * 31.7) * 0.5 + 0.5) * h;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    });
+
+    const sidewalkTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#737c89';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(40, 48, 58, 0.35)';
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= w; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+    });
+
+    const waterTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.22)';
+      for (let y = 8; y < h; y += 22) {
+        for (let x = (y % 44 === 8 ? 4 : 18); x < w; x += 36) {
+          ctx.fillRect(x, y, 18, 3);
+        }
+      }
+    }, 0.08, 0.08);
+
+    const grassTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#3f5a45';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 220; i++) {
+        const x = (Math.sin(i * 11.7) * 0.5 + 0.5) * w;
+        const y = (Math.cos(i * 23.1) * 0.5 + 0.5) * h;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(134, 239, 172, 0.14)' : 'rgba(20, 45, 25, 0.16)';
+        ctx.fillRect(x, y, 3, 4);
+      }
+    }, 0.12, 0.12);
+
+    const parkGrassTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 240; i++) {
+        const x = (Math.sin(i * 15.1) * 0.5 + 0.5) * w;
+        const y = (Math.cos(i * 27.9) * 0.5 + 0.5) * h;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(187, 247, 208, 0.22)' : 'rgba(21, 128, 61, 0.22)';
+        ctx.fillRect(x, y, 3, 4);
+      }
+    }, 0.1, 0.1);
+
+    const roofTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+    }, 0.15, 0.15);
+
+    function makeFacadeTex(baseColor, winColor, floors = 3, isShophouse = true, repeatX = 1, repeatY = 1) {
+      return makeCanvasTex(128, 256, (ctx, w, h) => {
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(0, 0, w, h);
+
+        const floorH = h / floors;
+        for (let f = 0; f < floors; f++) {
+          const y0 = f * floorH;
+          // Subtle floor slab line
+          ctx.fillStyle = 'rgba(0,0,0,0.12)';
+          ctx.fillRect(0, y0, w, 4);
+
+          if (isShophouse && f === floors - 1) {
+            // Ground floor shopfront shutter / glass
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
+            ctx.fillRect(10, y0 + 12, w - 20, floorH - 16);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.fillRect(10, y0 + 8, w - 20, 5);
+          } else {
+            // Upper story windows
+            const cols = 3;
+            const padX = 14;
+            const winW = (w - padX * (cols + 1)) / cols;
+            const winH = floorH * 0.48;
+            for (let c = 0; c < cols; c++) {
+              const wx = padX + c * (winW + padX);
+              const wy = y0 + floorH * 0.24;
+              ctx.fillStyle = winColor;
+              ctx.fillRect(wx, wy, winW, winH);
+              ctx.fillStyle = 'rgba(255,255,255,0.22)';
+              ctx.fillRect(wx + 2, wy + 2, winW - 4, 4);
+            }
+          }
+        }
+      }, repeatX, repeatY);
+    }
+
+    const SHARED_MATS = {
+      roadMain: new THREE.MeshLambertMaterial({ map: asphaltTex, side: THREE.DoubleSide }),
+      roadAlley: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0xd1d5db, side: THREE.DoubleSide }),
+      sidewalk: new THREE.MeshLambertMaterial({ map: sidewalkTex, side: THREE.DoubleSide }),
+      roadLine: new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }),
+      roadLineOneway: new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide }),
+      water: new THREE.MeshLambertMaterial({ map: waterTex, side: THREE.DoubleSide }),
+      park: new THREE.MeshLambertMaterial({ map: parkGrassTex, side: THREE.DoubleSide }),
+      pitch: new THREE.MeshLambertMaterial({ map: parkGrassTex, color: 0x6ee7b7, side: THREE.DoubleSide }),
+      courtyard: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xcbd5e1, side: THREE.DoubleSide }),
+      parking: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0x94a3b8, side: THREE.DoubleSide }),
+      roof: new THREE.MeshLambertMaterial({ map: roofTex }),
+      treeTrunk: new THREE.MeshLambertMaterial({ color: 0x78350f }),
+      treeLeaf: new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true }),
+      poiPillar: new THREE.MeshLambertMaterial({ color: 0x3ddc84 }),
+      bridgeDeck: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0xd1d5db, side: THREE.DoubleSide }),
+      bridgeRail: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
+      bridgePillar: new THREE.MeshLambertMaterial({ color: 0x64748b }),
+      overpassConcrete: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xe2e8f0, side: THREE.DoubleSide }),
+      overpassRoof: new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }),
+      overpassTruss: new THREE.LineBasicMaterial({ color: 0x94a3b8 }),
+      edgeLine: new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 }),
+      shophouses: [
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#334155', 3, true) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, true) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 3, true) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e5e7eb', '#334155', 3, true) })
+      ],
+      houses: [
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, false) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, false) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, false) }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, false) })
+      ],
+      osmWalls: {
+        main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, true, 0.16, 0.12), flatShading: true }),
+        alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, false, 0.18, 0.16), flatShading: true }),
+        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#78350f', 2, false, 0.14, 0.14), flatShading: true }),
+        commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, true, 0.15, 0.12), flatShading: true }),
+        other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, false, 0.15, 0.12), flatShading: true })
+      }
+    };
+
+    const SHARED_GEOS = {
+      unitBox: new THREE.BoxGeometry(1, 1, 1),
+      treeTrunk: new THREE.CylinderGeometry(0.18, 0.25, 1.8, 4),
+      treeCrown: new THREE.ConeGeometry(1.4, 3.2, 5),
+      poiPillar: new THREE.CylinderGeometry(0.15, 0.15, 2.6, 5)
+    };
+
     // Ground plane
+    const groundGrassTex = grassTex.clone();
+    groundGrassTex.repeat.set(90, 90);
+    groundGrassTex.needsUpdate = true;
     const groundGeo = new THREE.PlaneGeometry(900, 900);
-    const groundMat = new THREE.MeshLambertMaterial({ color: 0x3b4856 });
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundGrassTex, color: 0xffffff });
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = 0;
@@ -445,7 +617,7 @@
         hemiLight.groundColor.setHex(0x475569);
         hemiLight.intensity = 0.95;
         dirLight.intensity = 1.15;
-        groundMat.color.setHex(0x4a5b4e); // subtle urban ground
+        groundMat.color.setHex(0xffffff);
         btnTheme.textContent = '☀️ กลางวัน';
       } else {
         scene.background = new THREE.Color(0x0b1220);
@@ -454,7 +626,7 @@
         hemiLight.groundColor.setHex(0x0f172a);
         hemiLight.intensity = 0.55;
         dirLight.intensity = 0.45;
-        groundMat.color.setHex(0x1b2430);
+        groundMat.color.setHex(0x475569);
         btnTheme.textContent = '🌙 กลางคืน';
       }
     }
@@ -601,8 +773,8 @@ out geom;`;
       while (worldGroup.children.length > 0) {
         const obj = worldGroup.children[0];
         worldGroup.remove(obj);
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
+        if (obj.geometry && !obj.userData.sharedGeo) obj.geometry.dispose();
+        if (obj.material && !obj.userData.sharedMat) {
           if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
           else obj.material.dispose();
         }
@@ -692,11 +864,16 @@ out geom;`;
       if (pointsXZ.length < 2) return null;
       const halfW = width / 2;
       const positions = [];
+      const uvs = [];
       const indices = [];
       const isArr = Array.isArray(yOffset);
+      let cumLen = 0;
 
       for (let i = 0; i < pointsXZ.length; i++) {
         const p = pointsXZ[i];
+        if (i > 0) {
+          cumLen += Math.hypot(p.x - pointsXZ[i - 1].x, p.z - pointsXZ[i - 1].z);
+        }
         const y = isArr ? yOffset[i] : yOffset;
         let dx = 0;
         let dz = 0;
@@ -717,6 +894,10 @@ out geom;`;
         positions.push(p.x + nx * halfW, y, p.z + nz * halfW);
         positions.push(p.x - nx * halfW, y, p.z - nz * halfW);
 
+        const v = cumLen * 0.2;
+        const uMax = width * 0.2;
+        uvs.push(0, v, uMax, v);
+
         if (i < pointsXZ.length - 1) {
           const base = i * 2;
           indices.push(base, base + 1, base + 2);
@@ -726,6 +907,7 @@ out geom;`;
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setIndex(indices);
       geo.computeVertexNormals();
       return geo;
@@ -780,16 +962,16 @@ out geom;`;
         ['grass', 'meadow', 'recreation_ground', 'forest', 'orchard', 'village_green', 'cemetery'].includes(landuse) ||
         ['wood', 'scrub', 'grassland', 'heath'].includes(natural)
       ) {
-        return { color: 0x22c55e, y: 0.018, blockGen: true };
+        return { matKey: 'park', y: 0.018, blockGen: true };
       }
       if (leisure === 'pitch' || leisure === 'stadium') {
-        return { color: 0x10b981, y: 0.02, blockGen: true };
+        return { matKey: 'pitch', y: 0.02, blockGen: true };
       }
       if (landuse === 'religious' || tags.amenity === 'place_of_worship' || tags.place === 'square') {
-        return { color: 0x94a3b8, y: 0.015, blockGen: true };
+        return { matKey: 'courtyard', y: 0.015, blockGen: true };
       }
       if (tags.amenity === 'parking') {
-        return { color: 0x475569, y: 0.016, blockGen: true };
+        return { matKey: 'parking', y: 0.016, blockGen: true };
       }
       return null;
     }
@@ -906,14 +1088,14 @@ out geom;`;
     function buildWorldFromOSM(data) {
       clearWorld();
 
-      const roadMatMain = new THREE.MeshLambertMaterial({ color: 0x2a313b, side: THREE.DoubleSide });
-      const roadMatAlley = new THREE.MeshLambertMaterial({ color: 0x3b4452, side: THREE.DoubleSide });
-      const roadLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide });
-      const waterMat = new THREE.MeshLambertMaterial({ color: 0x0284c7, side: THREE.DoubleSide });
-      const roofMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-      const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
-      const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true });
-      const edgeLineMat = new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 });
+      const roadMatMain = SHARED_MATS.roadMain;
+      const roadMatAlley = SHARED_MATS.roadAlley;
+      const roadLineMat = SHARED_MATS.roadLine;
+      const waterMat = SHARED_MATS.water;
+      const roofMat = SHARED_MATS.roof;
+      const treeTrunkMat = SHARED_MATS.treeTrunk;
+      const treeLeafMat = SHARED_MATS.treeLeaf;
+      const edgeLineMat = SHARED_MATS.edgeLine;
 
       const roadNamesShown = new Set();
       const osmBuildingWays = [];
@@ -922,18 +1104,18 @@ out geom;`;
       const occupiedBuildings = []; // { cx, cz, radius }
       const landPolygons = []; // green parks, pitches, temple courtyards that block procedural houses
 
-      const bridgeDeckMat = new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide });
-      const bridgeRailMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-      const bridgePillarMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+      const bridgeDeckMat = SHARED_MATS.bridgeDeck;
+      const bridgeRailMat = SHARED_MATS.bridgeRail;
+      const bridgePillarMat = SHARED_MATS.bridgePillar;
 
-      function addAreaPolygon(pts, color, yPos, isWater = false, blockGen = true) {
+      function addAreaPolygon(pts, mat, yPos, isWater = false, blockGen = true) {
         if (pts.length < 3) return;
         const shape = new THREE.Shape();
         shape.moveTo(pts[0].x, -pts[0].z);
         for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i].x, -pts[i].z);
         const geo = new THREE.ShapeGeometry(shape);
-        const mat = isWater ? waterMat : new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
         const mesh = new THREE.Mesh(geo, mat);
+        mesh.userData.sharedMat = true;
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = yPos;
         worldGroup.add(mesh);
@@ -961,7 +1143,7 @@ out geom;`;
             let bridgeMaxH = 0;
             if (isBridge) {
               const isOverpass = !isDriveable; // Pedestrian overpass (สะพานลอย)
-              const subPts = subdividePolyline(pts, 14);
+              const subPts = subdividePolyline(pts, 8);
               const baseY = isMain ? 0.05 : 0.035;
               let totalLen = 0;
               const cumDist = [0];
@@ -984,19 +1166,25 @@ out geom;`;
                 });
               }
 
-              const overpassConcreteMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide });
-              const overpassRoofMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide });
-              const overpassTrussMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+              const overpassConcreteMat = SHARED_MATS.overpassConcrete;
+              const overpassRoofMat = SHARED_MATS.overpassRoof;
+              const overpassTrussMat = SHARED_MATS.overpassTruss;
 
               const geo = buildRibbonGeometry(subPts, w, ys);
               if (geo) {
-                worldGroup.add(new THREE.Mesh(geo, isOverpass ? overpassConcreteMat : bridgeDeckMat));
+                const deckMesh = new THREE.Mesh(geo, isOverpass ? overpassConcreteMat : bridgeDeckMat);
+                deckMesh.userData.sharedMat = true;
+                worldGroup.add(deckMesh);
 
                 if (isOverpass) {
                   // Roof canopy at +2.35m above deck
                   const roofYs = ys.map(y => y + 2.35);
                   const roofGeo = buildRibbonGeometry(subPts, w + 0.6, roofYs);
-                  if (roofGeo) worldGroup.add(new THREE.Mesh(roofGeo, overpassRoofMat));
+                  if (roofGeo) {
+                    const roofMesh = new THREE.Mesh(roofGeo, overpassRoofMat);
+                    roofMesh.userData.sharedMat = true;
+                    worldGroup.add(roofMesh);
+                  }
                 }
 
                 // Side railings & truss along bridge edges
@@ -1023,24 +1211,28 @@ out geom;`;
                   }
                 }
                 const railMat = isOverpass ? overpassConcreteMat : bridgeRailMat;
-                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length * 2, 0.11, 4, false);
-                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length * 2, 0.11, 4, false);
-                worldGroup.add(new THREE.Mesh(railGeoL, railMat));
-                worldGroup.add(new THREE.Mesh(railGeoR, railMat));
+                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length, 0.11, 3, false);
+                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length, 0.11, 3, false);
+                const rMeshL = new THREE.Mesh(railGeoL, railMat);
+                const rMeshR = new THREE.Mesh(railGeoR, railMat);
+                rMeshL.userData.sharedMat = true;
+                rMeshR.userData.sharedMat = true;
+                worldGroup.add(rMeshL, rMeshR);
 
                 if (isOverpass) {
                   // Top chord beams & V-truss diagonal struts between deck and roof
-                  const topGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftTopPts), subPts.length * 2, 0.09, 4, false);
-                  const topGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightTopPts), subPts.length * 2, 0.09, 4, false);
-                  worldGroup.add(new THREE.Mesh(topGeoL, overpassConcreteMat));
-                  worldGroup.add(new THREE.Mesh(topGeoR, overpassConcreteMat));
+                  const topGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftTopPts), subPts.length, 0.09, 3, false);
+                  const topGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightTopPts), subPts.length, 0.09, 3, false);
+                  const tMeshL = new THREE.Mesh(topGeoL, overpassConcreteMat);
+                  const tMeshR = new THREE.Mesh(topGeoR, overpassConcreteMat);
+                  tMeshL.userData.sharedMat = true;
+                  tMeshR.userData.sharedMat = true;
+                  worldGroup.add(tMeshL, tMeshR);
 
                   const trussVerts = [];
                   for (let i = 0; i < subPts.length - 1; i++) {
                     for (const [bot, top] of [[leftPts, leftTopPts], [rightPts, rightTopPts]]) {
-                      // Vertical post
                       trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i].x, top[i].y, top[i].z);
-                      // Diagonal V-strut
                       if (i % 2 === 0) {
                         trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i + 1].x, top[i + 1].y, top[i + 1].z);
                       } else {
@@ -1050,30 +1242,33 @@ out geom;`;
                   }
                   const trussGeo = new THREE.BufferGeometry();
                   trussGeo.setAttribute('position', new THREE.Float32BufferAttribute(trussVerts, 3));
-                  worldGroup.add(new THREE.LineSegments(trussGeo, overpassTrussMat));
+                  const trussLines = new THREE.LineSegments(trussGeo, overpassTrussMat);
+                  trussLines.userData.sharedMat = true;
+                  worldGroup.add(trussLines);
 
                   // End support columns & slanted sidewalk staircases
                   const dxSpan = subPts[subPts.length - 1].x - subPts[0].x;
                   const dzSpan = subPts[subPts.length - 1].z - subPts[0].z;
                   const spanLen = Math.hypot(dxSpan, dzSpan) || 1;
-                  const swDirX = -dzSpan / spanLen; // Parallel to sidewalk
+                  const swDirX = -dzSpan / spanLen;
                   const swDirZ = dxSpan / spanLen;
                   const swAngle = Math.atan2(swDirX, swDirZ);
 
                   for (const [idx, endIdx] of [0, subPts.length - 1].entries()) {
                     const ep = subPts[endIdx];
-                    const colGeo = new THREE.CylinderGeometry(0.32, 0.36, bridgeMaxH, 8);
+                    const colGeo = new THREE.CylinderGeometry(0.32, 0.36, bridgeMaxH, 6);
                     const colMesh = new THREE.Mesh(colGeo, overpassConcreteMat);
+                    colMesh.userData.sharedMat = true;
                     colMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
                     worldGroup.add(colMesh);
 
-                    // Slanted stair ramp running parallel to the sidewalk
                     const sideSign = idx === 0 ? 1 : -1;
                     const runLen = 6.5;
                     const slopeLen = Math.hypot(runLen, bridgeMaxH);
                     const pitchAngle = Math.atan2(bridgeMaxH, runLen);
                     const stairGeo = new THREE.BoxGeometry(1.3, 0.38, slopeLen);
                     const stairMesh = new THREE.Mesh(stairGeo, overpassConcreteMat);
+                    stairMesh.userData.sharedMat = true;
                     stairMesh.position.set(
                       ep.x + swDirX * sideSign * (runLen / 2),
                       bridgeMaxH / 2,
@@ -1085,14 +1280,14 @@ out geom;`;
                     worldGroup.add(stairMesh);
                   }
                 } else {
-                  // Support pillars along elevated road bridge span
                   const pillarFracs = totalLen > 45 ? [0.2, 0.4, 0.6, 0.8] : [0.3, 0.7];
                   for (const frac of pillarFracs) {
                     const idx = Math.floor((subPts.length - 1) * frac);
                     const hPillar = ys[idx];
                     if (hPillar > 0.6) {
-                      const pGeo = new THREE.CylinderGeometry(0.35, 0.45, hPillar, 6);
+                      const pGeo = new THREE.CylinderGeometry(0.35, 0.45, hPillar, 5);
                       const pMesh = new THREE.Mesh(pGeo, bridgePillarMat);
+                      pMesh.userData.sharedMat = true;
                       pMesh.position.set(subPts[idx].x, hPillar / 2, subPts[idx].z);
                       worldGroup.add(pMesh);
                     }
@@ -1102,24 +1297,27 @@ out geom;`;
               }
             } else {
               if (isMain) {
-                const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x6b7280, side: THREE.DoubleSide });
                 const swGeo = buildRibbonGeometry(pts, w + 5.2, 0.028);
-                if (swGeo) worldGroup.add(new THREE.Mesh(swGeo, sidewalkMat));
+                if (swGeo) {
+                  const swMesh = new THREE.Mesh(swGeo, SHARED_MATS.sidewalk);
+                  swMesh.userData.sharedMat = true;
+                  worldGroup.add(swMesh);
+                }
               }
 
               const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
               if (geo) {
                 const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
+                mesh.userData.sharedMat = true;
                 worldGroup.add(mesh);
 
                 if (isMain) {
                   const isOneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true';
                   const centerGeo = buildRibbonGeometry(pts, 0.12, 0.065);
                   if (centerGeo) {
-                    const lineMat = isOneway
-                      ? new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide })
-                      : roadLineMat;
-                    worldGroup.add(new THREE.Mesh(centerGeo, lineMat));
+                    const lineMesh = new THREE.Mesh(centerGeo, isOneway ? SHARED_MATS.roadLineOneway : roadLineMat);
+                    lineMesh.userData.sharedMat = true;
+                    worldGroup.add(lineMesh);
                   }
                 }
               }
@@ -1140,32 +1338,33 @@ out geom;`;
             }
           } else if (tags.waterway || tags.natural === 'water') {
             if (tags.natural === 'water' && pts.length >= 3) {
-              addAreaPolygon(pts, 0x0284c7, 0.025, true, true);
+              addAreaPolygon(pts, waterMat, 0.025, true, true);
             } else {
               const wWater = tags.waterway === 'river' ? 180.0 : 9.0;
               const geo = buildRibbonGeometry(pts, wWater, 0.025);
               if (geo) {
-                worldGroup.add(new THREE.Mesh(geo, waterMat));
+                const wMesh = new THREE.Mesh(geo, waterMat);
+                wMesh.userData.sharedMat = true;
+                worldGroup.add(wMesh);
                 state.waters.push({ pts });
               }
             }
           } else {
             const areaStyle = getAreaStyle(tags);
             if (areaStyle && pts.length >= 3) {
-              addAreaPolygon(pts, areaStyle.color, areaStyle.y, false, areaStyle.blockGen);
+              addAreaPolygon(pts, SHARED_MATS[areaStyle.matKey], areaStyle.y, false, areaStyle.blockGen);
             }
           }
         } else if (el.type === 'relation' && Array.isArray(el.members)) {
           const isWaterRel = tags.natural === 'water' || tags.waterway;
-          const areaStyle = isWaterRel ? { color: 0x0284c7, y: 0.025, isWater: true, blockGen: true } : getAreaStyle(tags);
+          const areaStyle = isWaterRel ? { matKey: 'water', y: 0.025, isWater: true, blockGen: true } : getAreaStyle(tags);
           if (areaStyle) {
-            // Stitch multi-segment outer ways into closed rings (essential for wide rivers like Chao Phraya)
             const segs = el.members
               .filter(m => m.role === 'outer' && Array.isArray(m.geometry) && m.geometry.length >= 2)
               .map(m => m.geometry.map(g => latLonToXZ(g.lat, g.lon)));
 
             const rings = [];
-            const epsSq = 9.0; // 3m endpoint match tolerance
+            const epsSq = 9.0;
             while (segs.length > 0) {
               const ring = [...segs.shift()];
               let merged = true;
@@ -1205,26 +1404,27 @@ out geom;`;
               if (ring.length >= 3) rings.push(ring);
             }
 
+            const mat = areaStyle.isWater ? waterMat : SHARED_MATS[areaStyle.matKey];
             for (const ring of rings) {
-              addAreaPolygon(ring, areaStyle.color, areaStyle.y, Boolean(areaStyle.isWater), areaStyle.blockGen);
+              addAreaPolygon(ring, mat, areaStyle.y, Boolean(areaStyle.isWater), areaStyle.blockGen);
             }
           }
         } else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
           const p = latLonToXZ(el.lat, el.lon);
           if (tags.natural === 'tree') {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.8, 5), treeTrunkMat);
+            const trunk = new THREE.Mesh(SHARED_GEOS.treeTrunk, treeTrunkMat);
+            trunk.userData = { sharedGeo: true, sharedMat: true };
             trunk.position.set(p.x, 0.9, p.z);
-            const crown = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.2, 6), treeLeafMat);
+            const crown = new THREE.Mesh(SHARED_GEOS.treeCrown, treeLeafMat);
+            crown.userData = { sharedGeo: true, sharedMat: true };
             crown.position.set(p.x, 3.1, p.z);
             worldGroup.add(trunk, crown);
           } else if (tags.name || tags.amenity || tags.shop || tags.highway === 'bus_stop') {
             const baseLabel = tags.name || tags.amenity || tags.shop || 'ป้ายรถเมล์';
             const emoji = getOsmEmoji(tags);
             const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
-            const pillar = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.15, 0.15, 2.6, 6),
-              new THREE.MeshLambertMaterial({ color: 0x3ddc84 })
-            );
+            const pillar = new THREE.Mesh(SHARED_GEOS.poiPillar, SHARED_MATS.poiPillar);
+            pillar.userData = { sharedGeo: true, sharedMat: true };
             pillar.position.set(p.x, 1.3, p.z);
             worldGroup.add(pillar);
 
@@ -1258,25 +1458,20 @@ out geom;`;
           shape.lineTo(pts[i].x, -pts[i].z);
         }
 
-        const { height, color } = getBuildingStyle(tags, id, context);
+        const { height } = getBuildingStyle(tags, id, context);
         const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
           depth: height,
           bevelEnabled: false
         });
 
-        const wallMat = new THREE.MeshLambertMaterial({
-          color,
-          flatShading: true
-        });
+        let wallMat = SHARED_MATS.osmWalls[context] || SHARED_MATS.osmWalls.other;
+        if (tags.building === 'temple' || tags.amenity === 'place_of_worship') wallMat = SHARED_MATS.osmWalls.temple;
+        else if (tags.building === 'commercial' || tags.building === 'retail') wallMat = SHARED_MATS.osmWalls.commercial;
 
         const mesh = new THREE.Mesh(extrudeGeo, [roofMat, wallMat]);
+        mesh.userData.sharedMat = true;
         mesh.rotation.x = -Math.PI / 2;
         worldGroup.add(mesh);
-
-        const edges = new THREE.EdgesGeometry(extrudeGeo, 25);
-        const line = new THREE.LineSegments(edges, edgeLineMat);
-        line.rotation.x = -Math.PI / 2;
-        worldGroup.add(line);
 
         state.buildings.push({ pts, height });
 
@@ -1289,10 +1484,7 @@ out geom;`;
         }
       }
 
-      // Pass 3: Procedurally infill roadside buildings where OSM lacks building footprints
-      const shophousePalette = [0xd1d5db, 0xe2e8f0, 0xbae6fd, 0xfde68a, 0xd6d3d1];
-      const housePalette = [0xe5e7eb, 0xfef3c7, 0xd1fae5, 0xe0e7ff, 0xfecdd3];
-
+      // Pass 3: Procedurally infill roadside buildings using shared unitBox & facade textures
       for (const road of state.roads) {
         if (!road.isDriveable) continue;
         const stepSize = road.isMain ? 5.1 : 10.0;
@@ -1323,24 +1515,21 @@ out geom;`;
               const r2 = pseudoRandom(seed + 17.3);
               const r3 = pseudoRandom(seed + 41.7);
 
-              // Main road: almost continuous shophouses; Alley: denser detached houses
               if (road.isMain && r1 > 0.95) continue;
               if (!road.isMain && r1 > 0.84) continue;
 
-              // bw = frontage width along road, bd = depth perpendicular to road
               const bw = road.isMain ? 5.0 : (5.5 + r2 * 2.5);
               const bd = road.isMain ? (8.0 + r3 * 1.5) : (6.0 + r3 * 2.4);
               const setback = road.isMain ? 2.6 : (4.6 + r1 * 2.2);
               const height = road.isMain
-                ? (7.2 + r2 * 2.4) // 2-3 story Thai shophouse
-                : (r3 < 0.4 ? (3.6 + r2 * 0.6) : (6.2 + r2 * 0.9)); // 1-2 story house
+                ? (7.2 + r2 * 2.4)
+                : (r3 < 0.4 ? (3.6 + r2 * 0.6) : (6.2 + r2 * 0.9));
 
               const offset = road.width / 2 + setback + bd / 2;
               const bx = baseX + nx * side * offset;
               const bz = baseZ + nz * side * offset;
               const bRadius = Math.hypot(bw, bd) / 2;
 
-              // Ensure it doesn't overlap any road
               let clear = true;
               for (const rCheck of state.roads) {
                 const minRoadClear = rCheck.width / 2 + bd / 2 + 0.8;
@@ -1356,12 +1545,10 @@ out geom;`;
               }
               if (!clear) continue;
 
-              // Ensure it doesn't overlap any canal/water
               if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 6.0) {
                 continue;
               }
 
-              // Ensure it doesn't spawn inside parks, lawns, pitches, or temple courtyards
               let insideLand = false;
               for (const poly of landPolygons) {
                 if (pointInPolygon(bx, bz, poly)) {
@@ -1371,7 +1558,6 @@ out geom;`;
               }
               if (insideLand) continue;
 
-              // Ensure it doesn't overlap existing OSM or generated buildings
               for (const ob of occupiedBuildings) {
                 const minDist = ob.isGen
                   ? (road.isMain ? (bw * 0.85) : ((ob.radius + bRadius) * 0.68))
@@ -1383,25 +1569,17 @@ out geom;`;
               }
               if (!clear) continue;
 
-              const palette = road.isMain ? shophousePalette : housePalette;
-              const color = palette[Math.floor(r3 * palette.length)];
-              // BoxGeometry(depth_perp, height, frontage_along_road)
-              const boxGeo = new THREE.BoxGeometry(bd, height, bw);
-              const mat = new THREE.MeshLambertMaterial({ color, flatShading: true });
-              const mesh = new THREE.Mesh(boxGeo, mat);
+              const matPool = road.isMain ? SHARED_MATS.shophouses : SHARED_MATS.houses;
+              const wallMat = matPool[Math.floor(r3 * matPool.length)];
+              const mesh = new THREE.Mesh(SHARED_GEOS.unitBox, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
+              mesh.userData = { sharedGeo: true, sharedMat: true };
+              mesh.scale.set(bd, height, bw);
               mesh.position.set(bx, height / 2, bz);
               mesh.rotation.y = angle;
               worldGroup.add(mesh);
 
-              const edges = new THREE.EdgesGeometry(boxGeo, 25);
-              const line = new THREE.LineSegments(edges, edgeLineMat);
-              line.position.copy(mesh.position);
-              line.rotation.y = angle;
-              worldGroup.add(line);
-
               occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius, isGen: true });
 
-              // Add footprint to state.buildings so it appears on mini-radar
               const hd = bd / 2;
               const hw = bw / 2;
               const cosA = Math.cos(angle);
