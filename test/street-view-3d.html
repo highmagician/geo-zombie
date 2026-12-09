@@ -524,6 +524,29 @@
             ctx.fillRect(10, y0 + 12, w - 20, floorH - 16);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
             ctx.fillRect(10, y0 + 8, w - 20, 5);
+          } else if (!isShophouse && f === floors - 1) {
+            // Residential ground floor: wooden front door + side window(s)
+            const doorW = Math.round(w * 0.28);
+            const doorH = Math.round(floorH * 0.78);
+            const doorX = Math.round((w - doorW) * 0.5);
+            const doorY = y0 + floorH - doorH;
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(doorX - 3, doorY - 3, doorW + 6, doorH + 3);
+            ctx.fillStyle = '#b45309';
+            ctx.fillRect(doorX, doorY, doorW, doorH);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillRect(doorX + doorW - 7, doorY + doorH * 0.48, 4, 5);
+
+            // Left & right residential ground windows
+            const winW = 24;
+            const winH = floorH * 0.44;
+            const wy = y0 + floorH * 0.25;
+            for (const wx of [12, w - 12 - winW]) {
+              ctx.fillStyle = winColor;
+              ctx.fillRect(wx, wy, winW, winH);
+              ctx.fillStyle = 'rgba(255,255,255,0.22)';
+              ctx.fillRect(wx + 2, wy + 2, winW - 4, 4);
+            }
           } else {
             // Upper story windows
             const cols = 3;
@@ -1560,6 +1583,48 @@ out geom;`;
         mesh.rotation.x = -Math.PI / 2;
         worldGroup.add(mesh);
 
+        // Add pitched gable roof on temple buildings aligned along their longest edge
+        if (bType === 'temple' || aType === 'place_of_worship') {
+          let bestLenSq = 0;
+          let bestDx = 1;
+          let bestDz = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const p1 = pts[i];
+            const p2 = pts[(i + 1) % pts.length];
+            const dx = p2.x - p1.x;
+            const dz = p2.z - p1.z;
+            const lSq = dx * dx + dz * dz;
+            if (lSq > bestLenSq) {
+              bestLenSq = lSq;
+              bestDx = dx;
+              bestDz = dz;
+            }
+          }
+          const angle = Math.atan2(bestDx, bestDz);
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+          for (const p of pts) {
+            const dx = p.x - cx;
+            const dz = p.z - cz;
+            const u = dx * cosA - dz * sinA;
+            const v = dx * sinA + dz * cosA;
+            if (u < minU) minU = u;
+            if (u > maxU) maxU = u;
+            if (v < minV) minV = v;
+            if (v > maxV) maxV = v;
+          }
+          const uSpan = Math.max(4, maxU - minU);
+          const vSpan = Math.max(4, maxV - minV);
+          const roofH = Math.min(5.0, Math.max(2.0, uSpan * 0.32));
+          const gableMesh = new THREE.Mesh(SHARED_GEOS.gableRoof, SHARED_MATS.templeRoof);
+          gableMesh.userData = { sharedGeo: true, sharedMat: true };
+          gableMesh.scale.set(uSpan, roofH, vSpan);
+          gableMesh.position.set(cx, height, cz);
+          gableMesh.rotation.y = angle;
+          worldGroup.add(gableMesh);
+        }
+
         state.buildings.push({ pts, height });
 
         if (tags.name) {
@@ -2224,37 +2289,51 @@ out geom;`;
         setStatus('เบราว์เซอร์ไม่รองรับ GPS', 'warn');
         return;
       }
+
       setStatus('กำลังค้นหาตำแหน่ง GPS...', 'warn');
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
+      let hasInitialFix = false;
+
+      const handlePos = async (p) => {
+        const { latitude, longitude, accuracy } = p.coords;
+        if (!hasInitialFix) {
+          hasInitialFix = true;
           await loadArea(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`);
-          if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
-          state.gpsWatchId = navigator.geolocation.watchPosition(
-            (p) => {
-              const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
-              state.playerX = xz.x;
-              state.playerZ = xz.z;
+          return;
+        }
+        const xz = latLonToXZ(latitude, longitude);
+        state.playerX = xz.x;
+        state.playerZ = xz.z;
 
-              const movedFromLoaded = state.lastLoadedCoords
-                ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, p.coords.latitude, p.coords.longitude)
-                : 999;
+        const movedFromLoaded = state.lastLoadedCoords
+          ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, latitude, longitude)
+          : 999;
 
-              if (movedFromLoaded >= 100 && !state.isFetching) {
-                loadArea(p.coords.latitude, p.coords.longitude, `GPS (±${Math.round(p.coords.accuracy)}m)`, false, true);
-              }
-            },
-            null,
-            { enableHighAccuracy: true, maximumAge: 3000 }
-          );
-          updateGpsButtonUI();
-        },
-        (err) => {
-          updateGpsButtonUI();
-          setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
+        if (movedFromLoaded >= 100 && !state.isFetching) {
+          loadArea(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`, false, true);
+        }
+      };
+
+      // 1) Fast initial fix from cached/Wi-Fi/cell (< 1-2s)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { if (!hasInitialFix) handlePos(pos); },
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 3000 }
       );
+
+      // 2) Continuous high-accuracy watch immediately in parallel
+      state.gpsWatchId = navigator.geolocation.watchPosition(
+        handlePos,
+        (err) => {
+          if (!hasInitialFix) {
+            navigator.geolocation.clearWatch(state.gpsWatchId);
+            state.gpsWatchId = null;
+            updateGpsButtonUI();
+            setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+      updateGpsButtonUI();
     }
 
     // Button Events
