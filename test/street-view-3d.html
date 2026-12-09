@@ -960,7 +960,7 @@ out geom;`;
 
             let bridgeMaxH = 0;
             if (isBridge) {
-              // Elevate bridge smoothly while capping maximum grade at ~9.5% (dy/dx = pi * H / L <= 0.095)
+              const isOverpass = !isDriveable; // Pedestrian overpass (สะพานลอย)
               const subPts = subdividePolyline(pts, 14);
               const baseY = isMain ? 0.05 : 0.035;
               let totalLen = 0;
@@ -969,13 +969,20 @@ out geom;`;
                 totalLen += Math.hypot(subPts[i + 1].x - subPts[i].x, subPts[i + 1].z - subPts[i].z);
                 cumDist.push(totalLen);
               }
-              const maxSlope = 0.095; // ~9.5% max grade at approaches
-              const slopeLimitedH = (maxSlope * totalLen) / Math.PI;
-              bridgeMaxH = Math.max(0.5, Math.min(7.5, slopeLimitedH));
-              const ys = cumDist.map(d => {
-                const t = totalLen > 0 ? d / totalLen : 0;
-                return baseY + bridgeMaxH * Math.sin(Math.PI * t);
-              });
+
+              let ys;
+              if (isOverpass) {
+                bridgeMaxH = 4.8;
+                ys = subPts.map(() => bridgeMaxH);
+              } else {
+                const maxSlope = 0.095; // ~9.5% max grade at approaches
+                const slopeLimitedH = (maxSlope * totalLen) / Math.PI;
+                bridgeMaxH = Math.max(0.5, Math.min(7.5, slopeLimitedH));
+                ys = cumDist.map(d => {
+                  const t = totalLen > 0 ? d / totalLen : 0;
+                  return baseY + bridgeMaxH * Math.sin(Math.PI * t);
+                });
+              }
 
               const geo = buildRibbonGeometry(subPts, w, ys);
               if (geo) {
@@ -994,34 +1001,50 @@ out geom;`;
                   const l = Math.hypot(dx, dz) || 1;
                   const nx = -dz / l;
                   const nz = dx / l;
-                  leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + 0.45, p.z + nz * halfW));
-                  rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + 0.45, p.z - nz * halfW));
+                  const railH = isOverpass ? 0.55 : 0.45;
+                  leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + railH, p.z + nz * halfW));
+                  rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + railH, p.z - nz * halfW));
                 }
-                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length * 2, 0.12, 4, false);
-                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length * 2, 0.12, 4, false);
+                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length * 2, 0.11, 4, false);
+                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length * 2, 0.11, 4, false);
                 worldGroup.add(new THREE.Mesh(railGeoL, bridgeRailMat));
                 worldGroup.add(new THREE.Mesh(railGeoR, bridgeRailMat));
 
-                // Support pillars along elevated span
-                const pillarFracs = totalLen > 45 ? [0.2, 0.4, 0.6, 0.8] : [0.3, 0.7];
-                for (const frac of pillarFracs) {
-                  const idx = Math.floor((subPts.length - 1) * frac);
-                  const hPillar = ys[idx];
-                  if (hPillar > 0.6) {
-                    const pGeo = new THREE.CylinderGeometry(0.35, 0.45, hPillar, 6);
+                if (isOverpass) {
+                  // End support pillars & stair blocks at both ends of overpass
+                  for (const endIdx of [0, subPts.length - 1]) {
+                    const ep = subPts[endIdx];
+                    const pGeo = new THREE.CylinderGeometry(0.28, 0.35, bridgeMaxH, 6);
                     const pMesh = new THREE.Mesh(pGeo, bridgePillarMat);
-                    pMesh.position.set(subPts[idx].x, hPillar / 2, subPts[idx].z);
+                    pMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
                     worldGroup.add(pMesh);
-                  }
-                }
 
-                state.bridges.push({ pts: subPts, ys, width: w });
+                    // Compact stair-tower block next to the pillar
+                    const stairGeo = new THREE.BoxGeometry(1.5, bridgeMaxH, 1.5);
+                    const stairMesh = new THREE.Mesh(stairGeo, bridgeDeckMat);
+                    stairMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
+                    worldGroup.add(stairMesh);
+                  }
+                } else {
+                  // Support pillars along elevated road bridge span
+                  const pillarFracs = totalLen > 45 ? [0.2, 0.4, 0.6, 0.8] : [0.3, 0.7];
+                  for (const frac of pillarFracs) {
+                    const idx = Math.floor((subPts.length - 1) * frac);
+                    const hPillar = ys[idx];
+                    if (hPillar > 0.6) {
+                      const pGeo = new THREE.CylinderGeometry(0.35, 0.45, hPillar, 6);
+                      const pMesh = new THREE.Mesh(pGeo, bridgePillarMat);
+                      pMesh.position.set(subPts[idx].x, hPillar / 2, subPts[idx].z);
+                      worldGroup.add(pMesh);
+                    }
+                  }
+                  state.bridges.push({ pts: subPts, ys, width: w });
+                }
               }
             } else {
-              if (isDriveable) {
+              if (isMain) {
                 const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x6b7280, side: THREE.DoubleSide });
-                const swWidth = isMain ? (w + 5.2) : (w + 2.0);
-                const swGeo = buildRibbonGeometry(pts, swWidth, isMain ? 0.028 : 0.022);
+                const swGeo = buildRibbonGeometry(pts, w + 5.2, 0.028);
                 if (swGeo) worldGroup.add(new THREE.Mesh(swGeo, sidewalkMat));
               }
 
