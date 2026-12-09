@@ -648,15 +648,17 @@
       for (let y = 10; y < 38; y += 5) ctx.fillRect(43, y, 14, 2);
     });
 
-    // Dynamic Sky Dome Canvas (continuously interpolated across 00:00 - 23:59)
+    // Dynamic Sky Dome Canvas (seamless 360-degree wrapped clouds across 00:00 - 23:59)
     const dynamicSkyCanvas = document.createElement('canvas');
-    dynamicSkyCanvas.width = 256;
-    dynamicSkyCanvas.height = 128;
+    dynamicSkyCanvas.width = 512;
+    dynamicSkyCanvas.height = 256;
     const dynamicSkyCtx = dynamicSkyCanvas.getContext('2d');
     const dynamicSkyTex = new THREE.CanvasTexture(dynamicSkyCanvas);
+    dynamicSkyTex.wrapS = THREE.RepeatWrapping;
+    dynamicSkyTex.wrapT = THREE.ClampToEdgeWrapping;
     dynamicSkyTex.colorSpace = THREE.SRGBColorSpace;
 
-    function renderDynamicSky(zenithHex, midHex, horizonHex, baseHex, cloudAlpha, cloudTint) {
+    function renderDynamicSky(zenithHex, midHex, horizonHex, baseHex, cloudAlpha, cloudTint, starAlpha = 0) {
       const w = dynamicSkyCanvas.width;
       const h = dynamicSkyCanvas.height;
       const ctx = dynamicSkyCtx;
@@ -669,23 +671,98 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
 
+      // Subtle night stars in upper hemisphere
+      if (starAlpha > 0.02) {
+        for (let i = 0; i < 95; i++) {
+          const sx = ((i * 73.1 + 19) % w);
+          const sy = 8 + ((i * 37.7) % (h * 0.38));
+          const r = (i % 4 === 0) ? 1.4 : 0.9;
+          ctx.fillStyle = `rgba(226, 238, 255, ${(starAlpha * (0.45 + (i % 5) * 0.11)).toFixed(3)})`;
+          ctx.fillRect(sx, sy, r, r);
+        }
+      }
+
+      // Seamlessly wrapped stratus clouds (drawn at cx - w, cx, cx + w so 0/360 edge has ZERO seam!)
       if (cloudAlpha > 0.02) {
-        for (let i = 0; i < 18; i++) {
-          const cx = ((i * 39) % w);
-          const cy = h * (0.26 + (i % 5) * 0.055);
-          const rx = 24 + (i % 4) * 14;
-          const ry = 3.5 + (i % 3) * 2.5;
-          const cg = ctx.createRadialGradient(cx, cy, 1, cx, cy, rx);
-          cg.addColorStop(0, `rgba(${cloudTint[0]},${cloudTint[1]},${cloudTint[2]},${cloudAlpha.toFixed(3)})`);
-          cg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = cg;
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-          ctx.fill();
+        for (let i = 0; i < 20; i++) {
+          const cxBase = ((i * 67 + 23) % w);
+          const cy = h * (0.24 + (i % 5) * 0.056);
+          const rx = 46 + (i % 4) * 26;
+          const ry = 7 + (i % 3) * 4.5;
+          for (const shift of [-w, 0, w]) {
+            const cx = cxBase + shift;
+            if (cx + rx < 0 || cx - rx > w) continue;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(1, ry / rx);
+            const cg = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+            cg.addColorStop(0, `rgba(${cloudTint[0]},${cloudTint[1]},${cloudTint[2]},${cloudAlpha.toFixed(3)})`);
+            cg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.arc(0, 0, rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
         }
       }
       dynamicSkyTex.needsUpdate = true;
     }
+
+    // Realistic Glowing Sun Texture (solar core + warm corona halo)
+    const sunTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      const cx = w / 2, cy = h / 2;
+      const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, w / 2);
+      halo.addColorStop(0.00, 'rgba(255, 253, 240, 1.0)');
+      halo.addColorStop(0.18, 'rgba(255, 242, 195, 0.95)');
+      halo.addColorStop(0.32, 'rgba(255, 200, 110, 0.45)');
+      halo.addColorStop(0.62, 'rgba(255, 145, 70, 0.12)');
+      halo.addColorStop(1.00, 'rgba(255, 120, 50, 0.0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+    }, 1, 1, true);
+
+    // Realistic Moon Texture (pale silver lunar disc with craters + soft moonlight glow)
+    const moonTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+      const cx = w / 2, cy = h / 2;
+      const halo = ctx.createRadialGradient(cx, cy, 14, cx, cy, w / 2);
+      halo.addColorStop(0.00, 'rgba(215, 232, 255, 0.42)');
+      halo.addColorStop(0.45, 'rgba(150, 185, 235, 0.14)');
+      halo.addColorStop(1.00, 'rgba(120, 160, 220, 0.0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+
+      // Moon disc
+      const r = 22;
+      const disc = ctx.createRadialGradient(cx - 5, cy - 5, 3, cx, cy, r);
+      disc.addColorStop(0, '#f8fafc');
+      disc.addColorStop(0.75, '#dbe4f0');
+      disc.addColorStop(1, '#b8c4d6');
+      ctx.fillStyle = disc;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle lunar maria / craters
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+      const craters = [
+        { x: -6, y: -4, r: 6.5, a: 0.14 },
+        { x: 5, y: 3, r: 8.0, a: 0.12 },
+        { x: -2, y: 9, r: 5.0, a: 0.11 },
+        { x: 8, y: -8, r: 4.5, a: 0.10 },
+        { x: -10, y: 5, r: 4.0, a: 0.10 }
+      ];
+      for (const c of craters) {
+        ctx.fillStyle = `rgba(71, 85, 105, ${c.a})`;
+        ctx.beginPath();
+        ctx.arc(cx + c.x, cy + c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }, 1, 1, true);
 
     const skylineTex = makeCanvasTex(1024, 256, (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
@@ -1833,12 +1910,41 @@
       signBoard: new THREE.PlaneGeometry(2.4, 1.15)
     };
 
-    // Sky Dome + Distant Bangkok Skyline Ring (follows player X/Z)
-    const skyDomeGeo = new THREE.SphereGeometry(480, 24, 16);
+    // Sky Dome + Sun & Moon Celestial Group + Distant Bangkok Skyline Ring (follows player X/Z)
+    const skyDomeGeo = new THREE.SphereGeometry(480, 32, 20);
     const skyDomeMat = new THREE.MeshBasicMaterial({ map: dynamicSkyTex, side: THREE.BackSide, fog: false, depthWrite: false });
     const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
-    skyDome.renderOrder = -2;
+    skyDome.renderOrder = -3;
     scene.add(skyDome);
+
+    const celestialGroup = new THREE.Group();
+    const sunMat = new THREE.SpriteMaterial({
+      map: sunTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+      depthWrite: false
+    });
+    const sunSprite = new THREE.Sprite(sunMat);
+    sunSprite.scale.set(95, 95, 1);
+    sunSprite.renderOrder = -2;
+    celestialGroup.add(sunSprite);
+
+    const moonMat = new THREE.SpriteMaterial({
+      map: moonTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      fog: false,
+      depthWrite: false
+    });
+    const moonSprite = new THREE.Sprite(moonMat);
+    moonSprite.scale.set(44, 44, 1);
+    moonSprite.renderOrder = -2;
+    celestialGroup.add(moonSprite);
+    scene.add(celestialGroup);
 
     const skylineGeo = new THREE.CylinderGeometry(310, 310, 115, 32, 1, true);
     const skylineMat = new THREE.MeshBasicMaterial({
@@ -1919,7 +2025,7 @@
       const t = Math.max(0, Math.min(1, (hours - k0.h) / span));
       const lerp = (a, b) => a + (b - a) * t;
 
-      // Sky Dome Gradient
+      // Sky Dome Gradient + Night Stars
       const zHex = lerpColorHex(k0.zenith, k1.zenith, t);
       const mHex = lerpColorHex(k0.mid, k1.mid, t);
       const hHex = lerpColorHex(k0.horizon, k1.horizon, t);
@@ -1929,7 +2035,9 @@
         Math.round(lerp(k0.cloudC[1], k1.cloudC[1])),
         Math.round(lerp(k0.cloudC[2], k1.cloudC[2]))
       ];
-      renderDynamicSky(zHex, mHex, hHex, bHex, lerp(k0.cloudA, k1.cloudA), cloudC);
+      const lampVal = lerp(k0.lamp, k1.lamp);
+      const starAlpha = Math.max(0, (lampVal - 0.65) / 0.35) * 0.72;
+      renderDynamicSky(zHex, mHex, hHex, bHex, lerp(k0.cloudA, k1.cloudA), cloudC, starAlpha);
 
       // Fog & Background
       C_TMP_A.setHex(k0.fog);
@@ -1949,14 +2057,37 @@
 
       dirLight.color.setHex(k0.dir).lerp(C_TMP_B.setHex(k1.dir), t);
       dirLight.intensity = lerp(k0.dirI, k1.dirI);
-      // Sun arc across sky (East at 06:00 -> Overhead at 12:00 -> West at 18:30; moon arc at night)
-      if (hours >= 5.5 && hours <= 19.0) {
-        const sunFrac = (hours - 5.5) / 13.5; // 0..1
-        const elev = Math.sin(sunFrac * Math.PI);
-        const az = (sunFrac - 0.5) * Math.PI * 0.92;
-        dirLight.position.set(Math.sin(az) * 120, Math.max(22, elev * 135), -Math.cos(az) * 85);
+
+      // Sun & Moon realistic East (+X) -> Overhead (+Y) -> West (-X) orbital arcs
+      const orbitR = 420;
+      const sunTheta = ((hours - 6.0) / 12.5) * Math.PI; // 0 = East horizon (06:00), PI/2 = Noon, PI = West horizon (18:30)
+      const sunY = Math.sin(sunTheta) * orbitR;
+      const sunX = Math.cos(sunTheta) * orbitR;
+      const sunZ = -95;
+      sunSprite.position.set(sunX, sunY, sunZ);
+      const sunVis = Math.max(0, Math.min(1, (sunY + 32) / 58));
+      sunSprite.visible = sunVis > 0.01;
+      sunMat.opacity = sunVis;
+      // Warm orange-amber near horizon, bright golden-white higher up
+      const sunElev = Math.max(0, Math.min(1, sunY / 200));
+      sunMat.color.setHex(0xff7838).lerp(C_TMP_B.setHex(0xfffbeb), Math.pow(sunElev, 0.55));
+      const sunSize = 115 - sunElev * 30;
+      sunSprite.scale.set(sunSize, sunSize, 1);
+
+      const moonTheta = sunTheta + Math.PI; // Opposite the sun: rises East around 18:30, peaks midnight, sets West ~06:00
+      const moonY = Math.sin(moonTheta) * orbitR;
+      const moonX = Math.cos(moonTheta) * orbitR;
+      const moonZ = -75;
+      moonSprite.position.set(moonX, moonY, moonZ);
+      const moonVis = Math.max(0, Math.min(1, (moonY + 24) / 55)) * Math.max(0.12, lampVal);
+      moonSprite.visible = moonVis > 0.02;
+      moonMat.opacity = moonVis;
+
+      // Align directional light with visible Sun (day) or Moon (night)
+      if (sunY > 15) {
+        dirLight.position.set(sunX * 0.35, Math.max(26, sunY * 0.35), sunZ * 0.6);
       } else {
-        dirLight.position.set(-55, 88, 70);
+        dirLight.position.set(moonX * 0.35, Math.max(45, moonY * 0.35), moonZ * 0.6);
       }
 
       fillLight.color.setHex(k0.fill).lerp(C_TMP_B.setHex(k1.fill), t);
@@ -1967,7 +2098,6 @@
       groundMat.color.setHex(k0.gnd).lerp(C_TMP_B.setHex(k1.gnd), t);
       skylineMat.opacity = lerp(k0.skyline, k1.skyline);
 
-      const lampVal = lerp(k0.lamp, k1.lamp);
       SHARED_MATS.lampGlow.opacity = lampVal;
       SHARED_MATS.roadGlowPool.opacity = lerp(k0.pool, k1.pool);
       SHARED_MATS.lampBulb.color.setHex(lampVal > 0.25 ? 0xffd28a : 0xdbe2ea);
@@ -5360,6 +5490,7 @@ out geom;`;
       const groundY = getBridgeGroundY(state.playerX, state.playerZ);
       camera.position.set(state.playerX, groundY + state.eyeHeight, state.playerZ);
       skyDome.position.set(state.playerX, 0, state.playerZ);
+      celestialGroup.position.set(state.playerX, 0, state.playerZ);
       skylineMesh.position.set(state.playerX, 44, state.playerZ);
 
       const roundedHeading = Math.round(headingDeg) % 360;
