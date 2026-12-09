@@ -343,7 +343,7 @@
       originLon: SAMPLE_LOCATION.lon,
       playerX: 0,
       playerZ: 0,
-      eyeHeight: 1.7,
+      eyeHeight: 1.2,
       manualYaw: 0, // degrees, 0 = North
       manualPitch: 0, // degrees
       targetQuat: null,
@@ -396,7 +396,7 @@
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(
-      68,
+      75,
       window.innerWidth / window.innerHeight,
       0.2,
       650
@@ -615,8 +615,8 @@ out geom;`;
         if (!Number.isNaN(levels) && levels > 0) height = levels * 3.2;
       }
       if (!height) {
-        // Low-poly varied heights for Thai shophouses / houses
-        height = 5.5 + Math.floor(r * 4) * 3.0;
+        // Low-poly varied heights for Thai shophouses / buildings
+        height = 7.5 + Math.floor(r * 5) * 3.5;
       }
 
       const bType = tags.building || 'yes';
@@ -638,23 +638,23 @@ out geom;`;
         case 'motorway':
         case 'trunk':
         case 'primary':
-          return 11.0;
+          return 14.5;
         case 'secondary':
-          return 9.0;
+          return 12.0;
         case 'tertiary':
-          return 7.5;
+          return 9.5;
         case 'residential':
         case 'unclassified':
-          return 5.5;
+          return 7.5;
         case 'service':
         case 'living_street':
-          return 3.8;
+          return 5.2;
         case 'footway':
         case 'path':
         case 'cycleway':
-          return 2.0;
+          return 2.6;
         default:
-          return 4.5;
+          return 6.0;
       }
     }
 
@@ -727,7 +727,7 @@ out geom;`;
       const tex = new THREE.CanvasTexture(canvas);
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
       const sprite = new THREE.Sprite(mat);
-      sprite.scale.set((w / h) * 2.2, 2.2, 1);
+      sprite.scale.set((w / h) * 1.35, 1.35, 1);
       return sprite;
     }
 
@@ -1404,10 +1404,10 @@ out geom;`;
         moveForward -= state.joyY;
       }
 
-      let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 18 : 8.5;
+      let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 11 : 5;
       if (useJoy) {
         const normJoy = Math.max(0, (joyMag - 0.08) / 0.92);
-        speed = 25 * Math.pow(normJoy, 1.5);
+        speed = 11 * Math.pow(normJoy, 1.5);
       }
 
       if (moveForward !== 0 || moveRight !== 0) {
