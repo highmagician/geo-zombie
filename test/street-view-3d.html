@@ -518,12 +518,16 @@
           ctx.fillStyle = 'rgba(0,0,0,0.12)';
           ctx.fillRect(0, y0, w, 4);
 
-          if (mode === 'shophouse' && f === floors - 1) {
-            // Ground floor shopfront shutter / glass
-            ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
-            ctx.fillRect(10, y0 + 12, w - 20, floorH - 16);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-            ctx.fillRect(10, y0 + 8, w - 20, 5);
+          if ((mode === 'shophouse' || mode === 'cafe' || mode === 'restaurant' || mode === 'shop') && f === floors - 1) {
+            // Ground floor shopfront glass / signage band
+            const bandColor = mode === 'cafe' ? '#78350f' : (mode === 'restaurant' ? '#c2410c' : (mode === 'shop' ? '#0284c7' : 'rgba(30, 41, 59, 0.45)'));
+            const glassColor = mode === 'cafe' ? '#fde68a' : (mode === 'restaurant' ? '#fed7aa' : (mode === 'shop' ? '#bae6fd' : 'rgba(30, 41, 59, 0.45)'));
+            ctx.fillStyle = bandColor;
+            ctx.fillRect(4, y0 + 6, w - 8, 12);
+            ctx.fillStyle = glassColor;
+            ctx.fillRect(10, y0 + 20, w - 20, floorH - 24);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fillRect(10, y0 + 20, w - 20, 6);
           } else if (mode === 'houseFront' && f === floors - 1) {
             // Residential ground floor: single wooden front door + side windows
             const doorW = Math.round(w * 0.28);
@@ -755,8 +759,23 @@
         apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, 'side', 0.14, 0.10), flatShading: true }),
         industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, 'side', 0.16, 0.16), flatShading: true }),
         commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'shophouse', 0.15, 0.12), flatShading: true }),
+        cafe: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#78350f', 2, 'cafe', 0.16, 0.15), flatShading: true }),
+        restaurant: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffedd5', '#9a3412', 2, 'restaurant', 0.16, 0.15), flatShading: true }),
+        shop: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 2, 'shop', 0.16, 0.15), flatShading: true }),
+        toilets: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e0f2fe', '#0284c7', 1, 'side', 0.2, 0.25), flatShading: true }),
         other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, 'side', 0.15, 0.12), flatShading: true })
-      }
+      },
+      awning: new THREE.MeshLambertMaterial({
+        map: makeCanvasTex(64, 32, (ctx, w, h) => {
+          for (let x = 0; x < w; x += 16) {
+            ctx.fillStyle = (x / 16) % 2 === 0 ? '#b45309' : '#fef3c7';
+            ctx.fillRect(x, 0, 16, h);
+          }
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          ctx.fillRect(0, h - 5, w, 5);
+        }),
+        side: THREE.DoubleSide
+      })
     };
 
     function createHipRoofGeo() {
@@ -1356,6 +1375,7 @@ out geom;`;
 
       const roadNamesShown = new Set();
       const osmBuildingWays = [];
+      const osmPoiNodes = [];
       const mainRoads = [];
       const alleyRoads = [];
       const occupiedBuildings = []; // { cx, cz, radius }
@@ -1654,8 +1674,8 @@ out geom;`;
             crown.userData = { sharedGeo: true, sharedMat: true };
             crown.position.set(p.x, 3.1, p.z);
             worldGroup.add(trunk, crown);
-          } else if (tags.name || tags.amenity || tags.shop || tags.highway === 'bus_stop') {
-            const baseLabel = tags.name || tags.amenity || tags.shop || 'ป้ายรถเมล์';
+          } else if (tags.highway === 'bus_stop') {
+            const baseLabel = tags.name || 'ป้ายรถเมล์';
             const emoji = getOsmEmoji(tags);
             const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
             const pillar = new THREE.Mesh(SHARED_GEOS.poiPillar, SHARED_MATS.poiPillar);
@@ -1667,13 +1687,15 @@ out geom;`;
             sprite.position.set(p.x, 3.8, p.z);
             worldGroup.add(sprite);
             state.pois.push({ x: p.x, z: p.z, label });
+          } else if (tags.name || tags.amenity || tags.shop) {
+            osmPoiNodes.push({ x: p.x, z: p.z, tags });
           }
         }
       }
 
-      // Pass 2: Build existing OSM Buildings with road-aware height context
+      // Precompute building centers & snap nearby POI nodes to nearest OSM building
       for (const b of osmBuildingWays) {
-        const { id, tags, pts } = b;
+        const pts = b.pts;
         const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
         const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
         let maxR = 0;
@@ -1681,7 +1703,66 @@ out geom;`;
           const d = Math.hypot(p.x - cx, p.z - cz);
           if (d > maxR) maxR = d;
         }
+        b.cx = cx;
+        b.cz = cz;
+        b.maxR = maxR;
+        b.snappedPois = [];
+      }
+
+      for (const poi of osmPoiNodes) {
+        let bestB = null;
+        let bestDistSq = 14 * 14; // snap within 14m of building edge or inside polygon
+        for (const b of osmBuildingWays) {
+          if (pointInPolygon(poi.x, poi.z, b.pts)) {
+            bestB = b;
+            bestDistSq = 0;
+            break;
+          }
+          // Quick bounding-sphere reject
+          const rough = Math.hypot(poi.x - b.cx, poi.z - b.cz) - b.maxR;
+          if (rough > 14) continue;
+          for (let i = 0; i < b.pts.length; i++) {
+            const p1 = b.pts[i];
+            const p2 = b.pts[(i + 1) % b.pts.length];
+            const cp = closestPointOnSegment(poi.x, poi.z, p1.x, p1.z, p2.x, p2.z);
+            if (cp.distSq < bestDistSq) {
+              bestDistSq = cp.distSq;
+              bestB = b;
+            }
+          }
+        }
+
+        if (bestB) {
+          bestB.snappedPois.push(poi);
+        } else {
+          const baseLabel = poi.tags.name || poi.tags.amenity || poi.tags.shop;
+          const emoji = getOsmEmoji(poi.tags);
+          const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
+          const pillar = new THREE.Mesh(SHARED_GEOS.poiPillar, SHARED_MATS.poiPillar);
+          pillar.userData = { sharedGeo: true, sharedMat: true };
+          pillar.position.set(poi.x, 1.3, poi.z);
+          worldGroup.add(pillar);
+
+          const sprite = createLabelSprite(label, 'rgba(6, 33, 18, 0.88)', '#3ddc84');
+          sprite.position.set(poi.x, 3.8, poi.z);
+          worldGroup.add(sprite);
+          state.pois.push({ x: poi.x, z: poi.z, label });
+        }
+      }
+
+      // Pass 2: Build existing OSM Buildings with road-aware height context & snapped POI models
+      for (const b of osmBuildingWays) {
+        const { id, tags, pts, cx, cz, maxR, snappedPois } = b;
         occupiedBuildings.push({ cx, cz, radius: maxR });
+
+        const primaryPoi = snappedPois.length > 0 ? snappedPois[0] : null;
+        const effTags = primaryPoi ? {
+          ...tags,
+          amenity: tags.amenity || primaryPoi.tags.amenity,
+          shop: tags.shop || primaryPoi.tags.shop,
+          tourism: tags.tourism || primaryPoi.tags.tourism,
+          healthcare: tags.healthcare || primaryPoi.tags.healthcare
+        } : tags;
 
         const distMain = mainRoads.length ? minDistToSegments(cx, cz, mainRoads) : Infinity;
         const distAlley = alleyRoads.length ? minDistToSegments(cx, cz, alleyRoads) : Infinity;
@@ -1693,29 +1774,42 @@ out geom;`;
           shape.lineTo(pts[i].x, -pts[i].z);
         }
 
-        const { height } = getBuildingStyle(tags, id, context);
+        let { height } = getBuildingStyle(effTags, id, context);
+        const bType = effTags.building;
+        const aType = effTags.amenity;
+        const sType = effTags.shop;
+        if (aType === 'toilets' && !tags.height && !tags['building:levels']) {
+          height = 3.4;
+        }
+
         const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
           depth: height,
           bevelEnabled: false
         });
 
-        const bType = tags.building;
-        const aType = tags.amenity;
         let wallMat = SHARED_MATS.osmWalls[context] || SHARED_MATS.osmWalls.other;
         let bRoofMat = roofMat;
 
         if (bType === 'temple' || aType === 'place_of_worship') {
           wallMat = SHARED_MATS.osmWalls.temple;
           bRoofMat = SHARED_MATS.templeRoof;
+        } else if (aType === 'cafe' || sType === 'coffee') {
+          wallMat = SHARED_MATS.osmWalls.cafe;
+        } else if (['restaurant', 'fast_food', 'food_court'].includes(aType)) {
+          wallMat = SHARED_MATS.osmWalls.restaurant;
+        } else if (aType === 'toilets') {
+          wallMat = SHARED_MATS.osmWalls.toilets;
         } else if (['school', 'university', 'college', 'kindergarten'].includes(bType) || ['school', 'university', 'college'].includes(aType)) {
           wallMat = SHARED_MATS.osmWalls.school;
-        } else if (['hospital', 'clinic'].includes(bType) || ['hospital', 'clinic', 'doctors'].includes(aType) || tags.healthcare) {
+        } else if (['hospital', 'clinic', 'pharmacy'].includes(bType) || ['hospital', 'clinic', 'doctors', 'pharmacy'].includes(aType) || effTags.healthcare) {
           wallMat = SHARED_MATS.osmWalls.hospital;
-        } else if (['apartments', 'dormitory', 'hotel'].includes(bType) || ['hotel', 'hostel'].includes(tags.tourism)) {
+        } else if (['apartments', 'dormitory', 'hotel'].includes(bType) || ['hotel', 'hostel'].includes(effTags.tourism)) {
           wallMat = SHARED_MATS.osmWalls.apartments;
         } else if (['industrial', 'warehouse', 'factory', 'garage'].includes(bType)) {
           wallMat = SHARED_MATS.osmWalls.industrial;
-        } else if (['commercial', 'retail', 'office', 'supermarket'].includes(bType) || tags.shop || ['bank', 'restaurant', 'cafe'].includes(aType)) {
+        } else if (sType) {
+          wallMat = SHARED_MATS.osmWalls.shop;
+        } else if (['commercial', 'retail', 'office', 'supermarket'].includes(bType) || ['bank', 'atm'].includes(aType)) {
           wallMat = SHARED_MATS.osmWalls.commercial;
         } else if (['house', 'detached', 'residential', 'bungalow'].includes(bType)) {
           wallMat = SHARED_MATS.osmWalls.alley;
@@ -1725,6 +1819,48 @@ out geom;`;
         mesh.userData.sharedMat = true;
         mesh.rotation.x = -Math.PI / 2;
         worldGroup.add(mesh);
+
+        // Add 3D striped storefront awning on cafe / restaurant / shop buildings facing snapped POI
+        if (aType === 'cafe' || sType === 'coffee' || ['restaurant', 'fast_food', 'food_court'].includes(aType) || sType) {
+          const targetX = primaryPoi ? primaryPoi.x : cx;
+          const targetZ = primaryPoi ? primaryPoi.z : cz;
+          let bestEdge = null;
+          let bestEdgeDistSq = Infinity;
+          for (let i = 0; i < pts.length; i++) {
+            const p1 = pts[i];
+            const p2 = pts[(i + 1) % pts.length];
+            const edgeLen = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+            if (edgeLen < 2.2) continue;
+            const cp = closestPointOnSegment(targetX, targetZ, p1.x, p1.z, p2.x, p2.z);
+            if (cp.distSq < bestEdgeDistSq) {
+              bestEdgeDistSq = cp.distSq;
+              bestEdge = { p1, p2, edgeLen };
+            }
+          }
+          if (bestEdge) {
+            const { p1, p2, edgeLen } = bestEdge;
+            const edx = p2.x - p1.x;
+            const edz = p2.z - p1.z;
+            const mx = (p1.x + p2.x) / 2;
+            const mz = (p1.z + p2.z) / 2;
+            // Outward normal pointing away from building center (cx, cz)
+            let onx = -edz / edgeLen;
+            let onz = edx / edgeLen;
+            if (onx * (mx - cx) + onz * (mz - cz) < 0) {
+              onx = -onx;
+              onz = -onz;
+            }
+            const awningW = Math.min(edgeLen * 0.72, 6.0);
+            const awningMesh = new THREE.Mesh(SHARED_GEOS.unitBox, SHARED_MATS.awning);
+            awningMesh.userData = { sharedGeo: true, sharedMat: true };
+            awningMesh.scale.set(awningW, 0.14, 1.35);
+            awningMesh.position.set(mx + onx * 0.65, Math.min(height - 0.35, 2.85), mz + onz * 0.65);
+            awningMesh.rotation.order = 'YXZ';
+            awningMesh.rotation.y = Math.atan2(onx, onz);
+            awningMesh.rotation.x = 0.28;
+            worldGroup.add(awningMesh);
+          }
+        }
 
         // Add pitched gable roof on temple buildings aligned along their longest edge
         if (bType === 'temple' || aType === 'place_of_worship') {
@@ -1774,7 +1910,17 @@ out geom;`;
 
         state.buildings.push({ pts, height });
 
-        if (tags.name) {
+        if (snappedPois.length > 0) {
+          const pLabel = snappedPois.map(sp => {
+            const base = sp.tags.name || sp.tags.amenity || sp.tags.shop;
+            const em = getOsmEmoji(sp.tags);
+            return em ? `${em} ${base}` : base;
+          }).slice(0, 2).join(' · ');
+          const sprite = createLabelSprite(pLabel, 'rgba(6, 33, 18, 0.88)', '#3ddc84');
+          sprite.position.set(cx, height + 2.5, cz);
+          worldGroup.add(sprite);
+          state.pois.push({ x: cx, z: cz, label: pLabel });
+        } else if (tags.name) {
           const emoji = getOsmEmoji(tags);
           const bLabel = emoji ? `${emoji} ${tags.name}` : tags.name;
           const sprite = createLabelSprite(bLabel, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
