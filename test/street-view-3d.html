@@ -1459,21 +1459,57 @@ out geom;`;
       state.targetQuat.setFromEuler(EULER_TMP);
     }
 
+    function setCameraFov(newFov) {
+      camera.fov = Math.max(25, Math.min(95, newFov));
+      camera.updateProjectionMatrix();
+    }
+
+    const activePointers = new Map();
     let isDraggingLook = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
     let lookPointerId = null;
+    let lastPinchDist = null;
+
+    function getPinchDistance() {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return null;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (e.target !== renderer.domElement) return;
-      isDraggingLook = true;
-      lookPointerId = e.pointerId;
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       renderer.domElement.setPointerCapture(e.pointerId);
+
+      if (activePointers.size === 1) {
+        isDraggingLook = true;
+        lookPointerId = e.pointerId;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        lastPinchDist = null;
+      } else if (activePointers.size === 2) {
+        isDraggingLook = false;
+        lookPointerId = null;
+        lastPinchDist = getPinchDistance();
+      }
     });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (activePointers.size === 2) {
+        const dist = getPinchDistance();
+        if (dist !== null && lastPinchDist !== null) {
+          const delta = dist - lastPinchDist;
+          setCameraFov(camera.fov - delta * 0.14);
+        }
+        lastPinchDist = dist;
+        return;
+      }
+
       if (!isDraggingLook || e.pointerId !== lookPointerId || state.gyroEnabled) return;
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
@@ -1485,12 +1521,30 @@ out geom;`;
       updateManualTargetQuat();
     });
 
-    renderer.domElement.addEventListener('pointerup', (e) => {
-      if (e.pointerId === lookPointerId) {
+    const handlePointerEnd = (e) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+      }
+      if (activePointers.size === 1) {
+        const [remId, remPos] = activePointers.entries().next().value;
+        isDraggingLook = true;
+        lookPointerId = remId;
+        lastPointerX = remPos.x;
+        lastPointerY = remPos.y;
+      } else if (activePointers.size === 0) {
         isDraggingLook = false;
         lookPointerId = null;
       }
-    });
+    };
+
+    renderer.domElement.addEventListener('pointerup', handlePointerEnd);
+    renderer.domElement.addEventListener('pointercancel', handlePointerEnd);
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      setCameraFov(camera.fov + e.deltaY * 0.035);
+    }, { passive: false });
 
     // Keyboard WASD
     window.addEventListener('keydown', (e) => {
