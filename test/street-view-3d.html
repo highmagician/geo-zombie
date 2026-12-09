@@ -621,6 +621,59 @@
       ctx.fillRect(gx + gw, 0, 6, h);
     });
 
+    const overpassStairTex = makeCanvasTex(64, 128, (ctx, w, h) => {
+      // 18 concrete stair steps with riser shadow and subtle safety nosing
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, w, h);
+      const steps = 18;
+      const stepH = h / steps;
+      for (let i = 0; i < steps; i++) {
+        const y = Math.round(i * stepH);
+        // Riser shadow
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, y, w, Math.max(2, Math.round(stepH * 0.28)));
+        // Tread highlight
+        ctx.fillStyle = i % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
+        ctx.fillRect(0, y + Math.max(2, Math.round(stepH * 0.28)), w, Math.max(1, Math.round(stepH * 0.55)));
+        // Subtle yellow anti-slip strip at step edge
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(2, y + Math.max(2, Math.round(stepH * 0.28)), w - 4, 1);
+      }
+      // Side stringer border
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, 0, 3, h);
+      ctx.fillRect(w - 3, 0, 3, h);
+    });
+
+    const zebraTex = makeCanvasTex(128, 64, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const stripes = 7;
+      const period = w / stripes;
+      ctx.fillStyle = '#f8fafc';
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillRect(Math.round(i * period + period * 0.16), 2, Math.round(period * 0.62), h - 4);
+      }
+    });
+
+    const trafficLightTex = makeCanvasTex(32, 96, (ctx, w, h) => {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, w - 2, h - 2);
+      const lights = [
+        { y: 18, color: '#ef4444' },
+        { y: 48, color: '#f59e0b' },
+        { y: 78, color: '#22c55e' }
+      ];
+      for (const l of lights) {
+        ctx.fillStyle = l.color;
+        ctx.beginPath();
+        ctx.arc(w / 2, l.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
     const SHARED_MATS = {
       roadMain: new THREE.MeshLambertMaterial({ map: asphaltTex, side: THREE.DoubleSide }),
       roadAlley: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0xd1d5db, side: THREE.DoubleSide }),
@@ -641,7 +694,14 @@
       bridgeRail: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
       bridgePillar: new THREE.MeshLambertMaterial({ color: 0x64748b }),
       overpassConcrete: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xe2e8f0, side: THREE.DoubleSide }),
+      overpassStair: new THREE.MeshLambertMaterial({ map: overpassStairTex, side: THREE.DoubleSide }),
       overpassRailPanel: new THREE.MeshLambertMaterial({ map: overpassRailTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }),
+      zebra: new THREE.MeshLambertMaterial({ map: zebraTex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
+      lampPole: new THREE.MeshLambertMaterial({ color: 0x64748b }),
+      lampBulb: new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
+      trafficHousing: new THREE.MeshLambertMaterial({ color: 0x1e293b }),
+      trafficLightFace: new THREE.MeshBasicMaterial({ map: trafficLightTex }),
+      signPole: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
       fenceWall: new THREE.MeshLambertMaterial({ map: fenceWallTex }),
       fenceGate: new THREE.MeshLambertMaterial({ map: fenceGateTex }),
       houseRoofs: [
@@ -733,7 +793,15 @@
       gableRoof: createGableRoofGeo(),
       treeTrunk: new THREE.CylinderGeometry(0.18, 0.25, 1.8, 4),
       treeCrown: new THREE.ConeGeometry(1.4, 3.2, 5),
-      poiPillar: new THREE.CylinderGeometry(0.15, 0.15, 2.6, 5)
+      poiPillar: new THREE.CylinderGeometry(0.15, 0.15, 2.6, 5),
+      lampPole: new THREE.CylinderGeometry(0.07, 0.1, 6.2, 5),
+      lampArm: new THREE.BoxGeometry(1.5, 0.08, 0.08),
+      lampHead: new THREE.BoxGeometry(0.55, 0.1, 0.24),
+      zebraPlane: (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; })(),
+      trafficPole: new THREE.CylinderGeometry(0.09, 0.13, 5.4, 5),
+      trafficArm: new THREE.BoxGeometry(3.6, 0.12, 0.12),
+      trafficBox: new THREE.BoxGeometry(0.36, 0.95, 0.32),
+      signBoard: new THREE.PlaneGeometry(2.4, 1.15)
     };
 
     // Ground plane
@@ -761,6 +829,7 @@
         hemiLight.intensity = 0.95;
         dirLight.intensity = 1.15;
         groundMat.color.setHex(0xffffff);
+        SHARED_MATS.lampBulb.color.setHex(0xe2e8f0);
         btnTheme.textContent = '☀️ กลางวัน';
       } else {
         scene.background = new THREE.Color(0x0b1220);
@@ -770,6 +839,7 @@
         hemiLight.intensity = 0.55;
         dirLight.intensity = 0.45;
         groundMat.color.setHex(0x475569);
+        SHARED_MATS.lampBulb.color.setHex(0xfef08a);
         btnTheme.textContent = '🌙 กลางคืน';
       }
     }
@@ -885,6 +955,8 @@
   node["amenity"](around:${radius},${lat},${lon});
   node["shop"](around:${radius},${lat},${lon});
   node["highway"="bus_stop"](around:${radius},${lat},${lon});
+  node["highway"="traffic_signals"](around:${radius},${lat},${lon});
+  node["highway"="crossing"](around:${radius},${lat},${lon});
 );
 out geom;`;
 
@@ -1288,6 +1360,9 @@ out geom;`;
       const alleyRoads = [];
       const occupiedBuildings = []; // { cx, cz, radius }
       const landPolygons = []; // green parks, pitches, temple courtyards that block procedural houses
+      const overpassCenters = []; // footbridge positions to avoid redundant zebra crossings
+      const osmTrafficSignals = [];
+      const osmCrossings = [];
 
       const bridgeDeckMat = SHARED_MATS.bridgeDeck;
       const bridgeRailMat = SHARED_MATS.bridgeRail;
@@ -1380,8 +1455,13 @@ out geom;`;
                   const swDirZ = dxSpan / spanLen;
                   const swAngle = Math.atan2(swDirX, swDirZ);
 
+                  const stairMats = [
+                    overpassConcreteMat, overpassConcreteMat, SHARED_MATS.overpassStair,
+                    overpassConcreteMat, overpassConcreteMat, overpassConcreteMat
+                  ];
                   for (const [idx, endIdx] of [0, subPts.length - 1].entries()) {
                     const ep = subPts[endIdx];
+                    overpassCenters.push({ x: ep.x, z: ep.z });
                     const colGeo = new THREE.CylinderGeometry(0.32, 0.36, bridgeMaxH, 6);
                     const colMesh = new THREE.Mesh(colGeo, overpassConcreteMat);
                     colMesh.userData.sharedMat = true;
@@ -1393,7 +1473,7 @@ out geom;`;
                     const slopeLen = Math.hypot(runLen, bridgeMaxH);
                     const pitchAngle = Math.atan2(bridgeMaxH, runLen);
                     const stairGeo = new THREE.BoxGeometry(1.3, 0.38, slopeLen);
-                    const stairMesh = new THREE.Mesh(stairGeo, overpassConcreteMat);
+                    const stairMesh = new THREE.Mesh(stairGeo, stairMats);
                     stairMesh.userData.sharedMat = true;
                     stairMesh.position.set(
                       ep.x + swDirX * sideSign * (runLen / 2),
@@ -1405,6 +1485,8 @@ out geom;`;
                     stairMesh.rotation.x = pitchAngle;
                     worldGroup.add(stairMesh);
                   }
+                  const midOp = subPts[Math.floor(subPts.length / 2)];
+                  if (midOp) overpassCenters.push({ x: midOp.x, z: midOp.z });
                 } else {
                   const leftPts = [];
                   const rightPts = [];
@@ -1471,7 +1553,7 @@ out geom;`;
               }
             }
 
-            const roadObj = { id: el.id, pts, width: w, name: tags.name || tags.highway, isMain, isDriveable };
+            const roadObj = { id: el.id, pts, width: w, name: tags.name || tags.highway, isMain, isDriveable, isBridge };
             state.roads.push(roadObj);
             if (isMain) mainRoads.push(roadObj);
             else if (isDriveable) alleyRoads.push(roadObj);
@@ -1559,6 +1641,11 @@ out geom;`;
           }
         } else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
           const p = latLonToXZ(el.lat, el.lon);
+          if (tags.highway === 'traffic_signals') {
+            osmTrafficSignals.push({ x: p.x, z: p.z });
+          } else if (tags.highway === 'crossing') {
+            osmCrossings.push({ x: p.x, z: p.z });
+          }
           if (tags.natural === 'tree') {
             const trunk = new THREE.Mesh(SHARED_GEOS.treeTrunk, treeTrunkMat);
             trunk.userData = { sharedGeo: true, sharedMat: true };
@@ -1914,6 +2001,337 @@ out geom;`;
             }
           }
         }
+      }
+
+      // Pass 4: Street Furniture (Traffic Signals, Direction Signs, Street Lamps, Zebra Crossings)
+      // 4A. Detect 4-way / major intersections
+      const rawIntersections = osmTrafficSignals.map(s => ({ x: s.x, z: s.z, fromOsm: true }));
+      for (const mr of mainRoads) {
+        if (mr.isBridge) continue;
+        for (const other of state.roads) {
+          if (other === mr || !other.isDriveable || other.isBridge) continue;
+          for (const pt of mr.pts) {
+            for (let k = 0; k < other.pts.length - 1; k++) {
+              const ra = other.pts[k];
+              const rb = other.pts[k + 1];
+              if (closestPointOnSegment(pt.x, pt.z, ra.x, ra.z, rb.x, rb.z).distSq < 6.25) {
+                rawIntersections.push({ x: pt.x, z: pt.z, fromOsm: false });
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      const intersections = [];
+      for (const cand of rawIntersections) {
+        let merged = false;
+        for (const inter of intersections) {
+          if ((cand.x - inter.x) ** 2 + (cand.z - inter.z) ** 2 < 256) {
+            if (cand.fromOsm) inter.fromOsm = true;
+            merged = true;
+            break;
+          }
+        }
+        if (!merged) intersections.push({ x: cand.x, z: cand.z, fromOsm: cand.fromOsm });
+      }
+
+      const majorIntersections = [];
+      const genericRoadTypes = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'service', 'living_street']);
+      for (const inter of intersections) {
+        const dirBins = new Set();
+        const roadNames = [];
+        let maxW = 7.0;
+        let mainCount = 0;
+        for (const r of state.roads) {
+          if (!r.isDriveable || r.isBridge) continue;
+          let touches = false;
+          for (let k = 0; k < r.pts.length - 1; k++) {
+            const ra = r.pts[k];
+            const rb = r.pts[k + 1];
+            const cp = closestPointOnSegment(inter.x, inter.z, ra.x, ra.z, rb.x, rb.z);
+            if (cp.distSq < 196) {
+              touches = true;
+              const dA = Math.hypot(ra.x - inter.x, ra.z - inter.z);
+              const dB = Math.hypot(rb.x - inter.x, rb.z - inter.z);
+              if (dA > 3.5) {
+                const bin = Math.round(((Math.atan2(ra.z - inter.z, ra.x - inter.x) + Math.PI) / (Math.PI * 2)) * 8) % 8;
+                dirBins.add(bin);
+              }
+              if (dB > 3.5) {
+                const bin = Math.round(((Math.atan2(rb.z - inter.z, rb.x - inter.x) + Math.PI) / (Math.PI * 2)) * 8) % 8;
+                dirBins.add(bin);
+              }
+            }
+          }
+          if (touches) {
+            if (r.width > maxW) maxW = r.width;
+            if (r.isMain) mainCount++;
+            if (r.name && !genericRoadTypes.has(r.name) && !roadNames.includes(r.name)) {
+              roadNames.push(r.name);
+            }
+          }
+        }
+        if (inter.fromOsm || dirBins.size >= 4 || (dirBins.size >= 3 && mainCount >= 2)) {
+          majorIntersections.push({
+            x: inter.x,
+            z: inter.z,
+            maxW,
+            isFourWay: dirBins.size >= 4 || inter.fromOsm,
+            roadNames
+          });
+        }
+      }
+
+      // 4B. Traffic Signals & Green Direction Signs at 4-way intersections
+      const signalHousingMat = SHARED_MATS.trafficHousing;
+      const signalMats = [
+        signalHousingMat, signalHousingMat, signalHousingMat, signalHousingMat,
+        SHARED_MATS.trafficLightFace, SHARED_MATS.trafficLightFace
+      ];
+      for (const inter of majorIntersections) {
+        const cornerDist = inter.maxW / 2 + 1.5;
+        const cornerAngles = inter.isFourWay
+          ? [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]
+          : [Math.PI * 0.25, Math.PI * 1.25];
+
+        for (const cAng of cornerAngles) {
+          const px = inter.x + Math.cos(cAng) * cornerDist;
+          const pz = inter.z + Math.sin(cAng) * cornerDist;
+          const pole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
+          pole.userData = { sharedGeo: true, sharedMat: true };
+          pole.position.set(px, 2.7, pz);
+          worldGroup.add(pole);
+
+          const toCenterAngle = Math.atan2(inter.x - px, inter.z - pz);
+          const arm = new THREE.Mesh(SHARED_GEOS.trafficArm, SHARED_MATS.signPole);
+          arm.userData = { sharedGeo: true, sharedMat: true };
+          arm.position.set(
+            px + Math.sin(toCenterAngle) * 1.65,
+            5.25,
+            pz + Math.cos(toCenterAngle) * 1.65
+          );
+          arm.rotation.y = toCenterAngle + Math.PI / 2;
+          worldGroup.add(arm);
+
+          const lightBox = new THREE.Mesh(SHARED_GEOS.trafficBox, signalMats);
+          lightBox.userData = { sharedGeo: true, sharedMat: true };
+          lightBox.position.set(
+            px + Math.sin(toCenterAngle) * 2.9,
+            4.85,
+            pz + Math.cos(toCenterAngle) * 2.9
+          );
+          lightBox.rotation.y = toCenterAngle;
+          worldGroup.add(lightBox);
+        }
+
+        // Highway green direction sign (ป้ายบอกทาง) on the first corner
+        const signAng = Math.PI * 0.25;
+        const sx = inter.x + Math.cos(signAng) * (cornerDist + 0.6);
+        const sz = inter.z + Math.sin(signAng) * (cornerDist + 0.6);
+        const signPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
+        signPole.userData = { sharedGeo: true, sharedMat: true };
+        signPole.scale.set(0.85, 0.78, 0.85);
+        signPole.position.set(sx, 2.1, sz);
+        worldGroup.add(signPole);
+
+        const signCanvas = document.createElement('canvas');
+        signCanvas.width = 256;
+        signCanvas.height = 128;
+        const sctx = signCanvas.getContext('2d');
+        sctx.fillStyle = '#15803d';
+        sctx.fillRect(0, 0, 256, 128);
+        sctx.strokeStyle = '#ffffff';
+        sctx.lineWidth = 6;
+        sctx.strokeRect(5, 5, 246, 118);
+        sctx.fillStyle = '#ffffff';
+        sctx.font = 'bold 22px system-ui, sans-serif';
+        sctx.textAlign = 'left';
+        sctx.textBaseline = 'middle';
+        const line1 = `↑ ${inter.roadNames[0] || 'ทางตรง'}`.slice(0, 18);
+        const line2 = `↔ ${inter.roadNames[1] || 'แยกขวาง'}`.slice(0, 18);
+        sctx.fillText(line1, 18, 42);
+        sctx.fillStyle = '#fde047';
+        sctx.fillText(line2, 18, 86);
+        const signTex = new THREE.CanvasTexture(signCanvas);
+        const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
+        const signMesh = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
+        signMesh.userData.sharedGeo = true;
+        signMesh.position.set(sx, 3.85, sz);
+        signMesh.rotation.y = Math.atan2(inter.x - sx, inter.z - sz);
+        worldGroup.add(signMesh);
+      }
+
+      // 4C. Roadside Street Lamps (InstancedMesh for Android performance)
+      const lampPlacements = [];
+      for (const road of mainRoads) {
+        if (road.isBridge) continue;
+        const lampStep = 26;
+        let lampIdx = 0;
+        for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
+          const a = road.pts[segIdx];
+          const b = road.pts[segIdx + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen < 12) continue;
+          const dirX = dx / segLen;
+          const dirZ = dz / segLen;
+          const nx = -dirZ;
+          const nz = dirX;
+          const yaw = Math.atan2(dx, dz);
+          const count = Math.floor(segLen / lampStep);
+          for (let s = 0; s < count; s++) {
+            const along = (s + 0.5) * lampStep;
+            const cx = a.x + dirX * along;
+            const cz = a.z + dirZ * along;
+            let nearInter = false;
+            for (const inter of majorIntersections) {
+              if ((cx - inter.x) ** 2 + (cz - inter.z) ** 2 < 144) {
+                nearInter = true;
+                break;
+              }
+            }
+            if (nearInter) continue;
+            const sides = road.width >= 9 ? [-1, 1] : [(lampIdx % 2 === 0 ? 1 : -1)];
+            lampIdx++;
+            for (const side of sides) {
+              const offset = road.width / 2 + 0.55;
+              lampPlacements.push({
+                x: cx + nx * side * offset,
+                z: cz + nz * side * offset,
+                nx: -nx * side,
+                nz: -nz * side,
+                yaw
+              });
+            }
+          }
+        }
+      }
+
+      if (lampPlacements.length > 0) {
+        const nLamps = lampPlacements.length;
+        const poleInst = new THREE.InstancedMesh(SHARED_GEOS.lampPole, SHARED_MATS.lampPole, nLamps);
+        const armInst = new THREE.InstancedMesh(SHARED_GEOS.lampArm, SHARED_MATS.lampPole, nLamps);
+        const headInst = new THREE.InstancedMesh(SHARED_GEOS.lampHead, SHARED_MATS.lampBulb, nLamps);
+        poleInst.userData = { sharedGeo: true, sharedMat: true };
+        armInst.userData = { sharedGeo: true, sharedMat: true };
+        headInst.userData = { sharedGeo: true, sharedMat: true };
+
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < nLamps; i++) {
+          const lp = lampPlacements[i];
+          dummy.position.set(lp.x, 3.1, lp.z);
+          dummy.rotation.set(0, lp.yaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          poleInst.setMatrixAt(i, dummy.matrix);
+
+          const armYaw = Math.atan2(lp.nx, lp.nz) + Math.PI / 2;
+          dummy.position.set(lp.x + lp.nx * 0.65, 6.15, lp.z + lp.nz * 0.65);
+          dummy.rotation.set(0, armYaw, 0);
+          dummy.updateMatrix();
+          armInst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(lp.x + lp.nx * 1.35, 6.08, lp.z + lp.nz * 1.35);
+          dummy.rotation.set(0, armYaw, 0);
+          dummy.updateMatrix();
+          headInst.setMatrixAt(i, dummy.matrix);
+        }
+        poleInst.instanceMatrix.needsUpdate = true;
+        armInst.instanceMatrix.needsUpdate = true;
+        headInst.instanceMatrix.needsUpdate = true;
+        worldGroup.add(poleInst, armInst, headInst);
+      }
+
+      // 4D. Zebra Crossings (ทางม้าลาย) at intervals & intersections where no footbridge exists
+      const zebraPlacements = [];
+      const tryAddZebra = (zx, zz, width, yaw) => {
+        for (const op of overpassCenters) {
+          if ((zx - op.x) ** 2 + (zz - op.z) ** 2 < 38 * 38) return;
+        }
+        for (const inter of majorIntersections) {
+          if ((zx - inter.x) ** 2 + (zz - inter.z) ** 2 < 5.5 * 5.5) return;
+        }
+        for (const zExisting of zebraPlacements) {
+          if ((zx - zExisting.x) ** 2 + (zz - zExisting.z) ** 2 < 22 * 22) return;
+        }
+        zebraPlacements.push({ x: zx, z: zz, width, yaw });
+      };
+
+      // Crossings near major intersections
+      for (const inter of majorIntersections) {
+        for (const road of mainRoads) {
+          if (road.isBridge) continue;
+          for (let k = 0; k < road.pts.length - 1; k++) {
+            const a = road.pts[k];
+            const b = road.pts[k + 1];
+            const cp = closestPointOnSegment(inter.x, inter.z, a.x, a.z, b.x, b.z);
+            if (cp.distSq < 100) {
+              const dx = b.x - a.x;
+              const dz = b.z - a.z;
+              const len = Math.hypot(dx, dz) || 1;
+              const dirX = dx / len;
+              const dirZ = dz / len;
+              const yaw = Math.atan2(dx, dz);
+              const shift = road.width / 2 + 3.2;
+              tryAddZebra(cp.x + dirX * shift, cp.z + dirZ * shift, road.width * 0.88, yaw);
+              tryAddZebra(cp.x - dirX * shift, cp.z - dirZ * shift, road.width * 0.88, yaw);
+            }
+          }
+        }
+      }
+
+      // OSM-mapped crossing nodes snapped to mainRoads
+      for (const cr of osmCrossings) {
+        for (const road of mainRoads) {
+          if (road.isBridge) continue;
+          for (let k = 0; k < road.pts.length - 1; k++) {
+            const a = road.pts[k];
+            const b = road.pts[k + 1];
+            const cp = closestPointOnSegment(cr.x, cr.z, a.x, a.z, b.x, b.z);
+            if (cp.distSq < 36) {
+              tryAddZebra(cp.x, cp.z, road.width * 0.88, Math.atan2(b.x - a.x, b.z - a.z));
+              break;
+            }
+          }
+        }
+      }
+
+      // Periodic crossings along mainRoads where there is no footbridge
+      for (const road of mainRoads) {
+        if (road.isBridge) continue;
+        const zStep = 68;
+        for (let k = 0; k < road.pts.length - 1; k++) {
+          const a = road.pts[k];
+          const b = road.pts[k + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen < 24) continue;
+          const yaw = Math.atan2(dx, dz);
+          const count = Math.floor(segLen / zStep);
+          for (let s = 0; s < count; s++) {
+            const t = (s + 0.5) / Math.max(1, count);
+            tryAddZebra(a.x + dx * t, a.z + dz * t, road.width * 0.88, yaw);
+          }
+        }
+      }
+
+      if (zebraPlacements.length > 0) {
+        const zebraInst = new THREE.InstancedMesh(SHARED_GEOS.zebraPlane, SHARED_MATS.zebra, zebraPlacements.length);
+        zebraInst.userData = { sharedGeo: true, sharedMat: true };
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < zebraPlacements.length; i++) {
+          const zp = zebraPlacements[i];
+          dummy.position.set(zp.x, 0.062, zp.z);
+          dummy.rotation.set(0, zp.yaw, 0);
+          dummy.scale.set(zp.width, 1, 3.2);
+          dummy.updateMatrix();
+          zebraInst.setMatrixAt(i, dummy.matrix);
+        }
+        zebraInst.instanceMatrix.needsUpdate = true;
+        worldGroup.add(zebraInst);
       }
 
       statBuildings.textContent = state.buildings.length;
