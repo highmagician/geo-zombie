@@ -633,28 +633,38 @@ out geom;`;
       return { height, color };
     }
 
-    function getRoadWidth(highway) {
+    function getRoadWidth(tags) {
+      const highway = tags.highway;
+      const isOneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true';
+
+      if (tags.lanes) {
+        const lanes = parseFloat(tags.lanes);
+        if (!Number.isNaN(lanes) && lanes > 0) {
+          return Math.min(13.0, Math.max(2.6, lanes * 3.0));
+        }
+      }
+
       switch (highway) {
         case 'motorway':
         case 'trunk':
         case 'primary':
-          return 14.5;
+          return isOneway ? 6.2 : 10.0;
         case 'secondary':
-          return 12.0;
+          return isOneway ? 5.5 : 8.5;
         case 'tertiary':
-          return 9.5;
+          return isOneway ? 5.0 : 7.2;
         case 'residential':
         case 'unclassified':
-          return 7.5;
+          return isOneway ? 4.5 : 5.8;
         case 'service':
         case 'living_street':
-          return 5.2;
+          return 4.0;
         case 'footway':
         case 'path':
         case 'cycleway':
-          return 2.6;
+          return 2.2;
         default:
-          return 6.0;
+          return 4.8;
       }
     }
 
@@ -801,7 +811,7 @@ out geom;`;
           }
           // 2. Highway / Road
           else if (tags.highway) {
-            const w = getRoadWidth(tags.highway);
+            const w = getRoadWidth(tags);
             const isMain = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(tags.highway);
             const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
             if (geo) {
