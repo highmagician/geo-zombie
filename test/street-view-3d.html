@@ -335,7 +335,7 @@
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ];
 
-    const CACHE_KEY = 'geo_zombie_osm_cache_v1';
+    const CACHE_KEY = 'geo_zombie_osm_cache_v2';
     const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     const state = {
@@ -361,6 +361,7 @@
       headingDeg: 0,
       buildings: [],
       roads: [],
+      bridges: [],
       waters: [],
       pois: [],
       keys: {},
@@ -554,7 +555,13 @@
   way["building"](around:${radius},${lat},${lon});
   way["highway"](around:${radius},${lat},${lon});
   way["waterway"](around:${radius},${lat},${lon});
-  way["natural"="water"](around:${radius},${lat},${lon});
+  way["natural"](around:${radius},${lat},${lon});
+  way["leisure"](around:${radius},${lat},${lon});
+  way["landuse"](around:${radius},${lat},${lon});
+  way["amenity"="parking"](around:${radius},${lat},${lon});
+  way["amenity"="place_of_worship"](around:${radius},${lat},${lon});
+  relation["natural"="water"](around:${radius},${lat},${lon});
+  relation["leisure"](around:${radius},${lat},${lon});
   node["natural"="tree"](around:${radius},${lat},${lon});
   node["amenity"](around:${radius},${lat},${lon});
   node["shop"](around:${radius},${lat},${lon});
@@ -598,6 +605,7 @@ out geom;`;
       }
       state.buildings = [];
       state.roads = [];
+      state.bridges = [];
       state.waters = [];
       state.pois = [];
     }
@@ -680,9 +688,11 @@ out geom;`;
       const halfW = width / 2;
       const positions = [];
       const indices = [];
+      const isArr = Array.isArray(yOffset);
 
       for (let i = 0; i < pointsXZ.length; i++) {
         const p = pointsXZ[i];
+        const y = isArr ? yOffset[i] : yOffset;
         let dx = 0;
         let dz = 0;
         if (i === 0) {
@@ -699,8 +709,8 @@ out geom;`;
         const nx = -dz / len;
         const nz = dx / len;
 
-        positions.push(p.x + nx * halfW, yOffset, p.z + nz * halfW);
-        positions.push(p.x - nx * halfW, yOffset, p.z - nz * halfW);
+        positions.push(p.x + nx * halfW, y, p.z + nz * halfW);
+        positions.push(p.x - nx * halfW, y, p.z - nz * halfW);
 
         if (i < pointsXZ.length - 1) {
           const base = i * 2;
@@ -714,6 +724,91 @@ out geom;`;
       geo.setIndex(indices);
       geo.computeVertexNormals();
       return geo;
+    }
+
+    function subdividePolyline(pts, minSegments = 10) {
+      if (pts.length < 2) return pts;
+      let totalLen = 0;
+      const segLens = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+        segLens.push(l);
+        totalLen += l;
+      }
+      if (totalLen < 1) return pts;
+      const out = [{ x: pts[0].x, z: pts[0].z }];
+      const targetStep = Math.max(2.0, totalLen / minSegments);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const l = segLens[i];
+        const steps = Math.max(1, Math.ceil(l / targetStep));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          out.push({
+            x: pts[i].x + (pts[i + 1].x - pts[i].x) * t,
+            z: pts[i].z + (pts[i + 1].z - pts[i].z) * t
+          });
+        }
+      }
+      return out;
+    }
+
+    function pointInPolygon(px, pz, pts) {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, zi = pts[i].z;
+        const xj = pts[j].x, zj = pts[j].z;
+        const intersect = ((zi > pz) !== (zj > pz)) &&
+          (px < ((xj - xi) * (pz - zi)) / (zj - zi + 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function getAreaStyle(tags) {
+      if (tags.building || tags.natural === 'water' || tags.waterway) return null;
+      const leisure = tags.leisure;
+      const landuse = tags.landuse;
+      const natural = tags.natural;
+
+      if (
+        ['park', 'garden', 'playground', 'nature_reserve', 'recreation_ground'].includes(leisure) ||
+        ['grass', 'meadow', 'recreation_ground', 'forest', 'orchard', 'village_green', 'cemetery'].includes(landuse) ||
+        ['wood', 'scrub', 'grassland', 'heath'].includes(natural)
+      ) {
+        return { color: 0x22c55e, y: 0.018, blockGen: true };
+      }
+      if (leisure === 'pitch' || leisure === 'stadium') {
+        return { color: 0x10b981, y: 0.02, blockGen: true };
+      }
+      if (landuse === 'religious' || tags.amenity === 'place_of_worship' || tags.place === 'square') {
+        return { color: 0x94a3b8, y: 0.015, blockGen: true };
+      }
+      if (tags.amenity === 'parking') {
+        return { color: 0x475569, y: 0.016, blockGen: true };
+      }
+      return null;
+    }
+
+    function getBridgeGroundY(px, pz) {
+      for (const br of state.bridges) {
+        const halfW = br.width / 2 + 0.5;
+        for (let i = 0; i < br.pts.length - 1; i++) {
+          const a = br.pts[i];
+          const b = br.pts[i + 1];
+          const abx = b.x - a.x;
+          const abz = b.z - a.z;
+          const lenSq = abx * abx + abz * abz;
+          if (lenSq === 0) continue;
+          let t = ((px - a.x) * abx + (pz - a.z) * abz) / lenSq;
+          t = Math.max(0, Math.min(1, t));
+          const cx = a.x + t * abx;
+          const cz = a.z + t * abz;
+          if ((px - cx) ** 2 + (pz - cz) ** 2 <= halfW * halfW) {
+            return br.ys[i] + (br.ys[i + 1] - br.ys[i]) * t;
+          }
+        }
+      }
+      return 0;
     }
 
     function createLabelSprite(text, bgColor = 'rgba(15, 23, 42, 0.85)', borderColor = '#3ddc84') {
@@ -784,8 +879,28 @@ out geom;`;
       const mainRoads = [];
       const alleyRoads = [];
       const occupiedBuildings = []; // { cx, cz, radius }
+      const landPolygons = []; // green parks, pitches, temple courtyards that block procedural houses
 
-      // Pass 1: Roads, Waters, Nodes, and collect Building ways
+      const bridgeDeckMat = new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide });
+      const bridgeRailMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      const bridgePillarMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+
+      function addAreaPolygon(pts, color, yPos, isWater = false, blockGen = true) {
+        if (pts.length < 3) return;
+        const shape = new THREE.Shape();
+        shape.moveTo(pts[0].x, -pts[0].z);
+        for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i].x, -pts[i].z);
+        const geo = new THREE.ShapeGeometry(shape);
+        const mat = isWater ? waterMat : new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = yPos;
+        worldGroup.add(mesh);
+        if (isWater) state.waters.push({ pts });
+        else if (blockGen) landPolygons.push(pts);
+      }
+
+      // Pass 1: Roads, Bridges, Waters, Landuse/Parks, Relations, Nodes, and collect Building ways
       for (const el of data.elements || []) {
         const tags = el.tags || {};
 
@@ -800,51 +915,119 @@ out geom;`;
             const w = getRoadWidth(tags);
             const isMain = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(tags.highway);
             const isDriveable = !['footway', 'path', 'cycleway', 'steps', 'pedestrian'].includes(tags.highway);
-            const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
-            if (geo) {
-              const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
-              worldGroup.add(mesh);
+            const isBridge = Boolean(tags.bridge && tags.bridge !== 'no');
 
-              if (isMain) {
-                const isOneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true';
-                const centerGeo = buildRibbonGeometry(pts, 0.12, 0.065);
-                if (centerGeo) {
-                  const lineMat = isOneway
-                    ? new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide })
-                    : roadLineMat;
-                  worldGroup.add(new THREE.Mesh(centerGeo, lineMat));
+            if (isBridge) {
+              // Elevate bridge smoothly from ground level at both ends up to +2.3m in the middle
+              const subPts = subdividePolyline(pts, 12);
+              const baseY = isMain ? 0.05 : 0.035;
+              let totalLen = 0;
+              const cumDist = [0];
+              for (let i = 0; i < subPts.length - 1; i++) {
+                totalLen += Math.hypot(subPts[i + 1].x - subPts[i].x, subPts[i + 1].z - subPts[i].z);
+                cumDist.push(totalLen);
+              }
+              const maxH = 2.3;
+              const ys = cumDist.map(d => {
+                const t = totalLen > 0 ? d / totalLen : 0;
+                return baseY + maxH * Math.sin(Math.PI * t);
+              });
+
+              const geo = buildRibbonGeometry(subPts, w, ys);
+              if (geo) {
+                worldGroup.add(new THREE.Mesh(geo, bridgeDeckMat));
+
+                // Side railings along bridge edges
+                const halfW = w / 2;
+                const leftPts = [];
+                const rightPts = [];
+                for (let i = 0; i < subPts.length; i++) {
+                  const p = subPts[i];
+                  const prev = subPts[Math.max(0, i - 1)];
+                  const next = subPts[Math.min(subPts.length - 1, i + 1)];
+                  const dx = next.x - prev.x;
+                  const dz = next.z - prev.z;
+                  const l = Math.hypot(dx, dz) || 1;
+                  const nx = -dz / l;
+                  const nz = dx / l;
+                  leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + 0.45, p.z + nz * halfW));
+                  rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + 0.45, p.z - nz * halfW));
+                }
+                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length * 2, 0.12, 4, false);
+                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length * 2, 0.12, 4, false);
+                worldGroup.add(new THREE.Mesh(railGeoL, bridgeRailMat));
+                worldGroup.add(new THREE.Mesh(railGeoR, bridgeRailMat));
+
+                // Support pillars at 30% and 70% span
+                for (const frac of [0.3, 0.7]) {
+                  const idx = Math.floor((subPts.length - 1) * frac);
+                  const hPillar = ys[idx];
+                  if (hPillar > 0.6) {
+                    const pGeo = new THREE.CylinderGeometry(0.35, 0.45, hPillar, 6);
+                    const pMesh = new THREE.Mesh(pGeo, bridgePillarMat);
+                    pMesh.position.set(subPts[idx].x, hPillar / 2, subPts[idx].z);
+                    worldGroup.add(pMesh);
+                  }
+                }
+
+                state.bridges.push({ pts: subPts, ys, width: w });
+              }
+            } else {
+              const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
+              if (geo) {
+                const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
+                worldGroup.add(mesh);
+
+                if (isMain) {
+                  const isOneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === 'true';
+                  const centerGeo = buildRibbonGeometry(pts, 0.12, 0.065);
+                  if (centerGeo) {
+                    const lineMat = isOneway
+                      ? new THREE.MeshBasicMaterial({ color: 0x94a3b8, side: THREE.DoubleSide })
+                      : roadLineMat;
+                    worldGroup.add(new THREE.Mesh(centerGeo, lineMat));
+                  }
                 }
               }
+            }
 
-              const roadObj = { id: el.id, pts, width: w, name: tags.name || tags.highway, isMain, isDriveable };
-              state.roads.push(roadObj);
-              if (isMain) mainRoads.push(roadObj);
-              else if (isDriveable) alleyRoads.push(roadObj);
+            const roadObj = { id: el.id, pts, width: w, name: tags.name || tags.highway, isMain, isDriveable };
+            state.roads.push(roadObj);
+            if (isMain) mainRoads.push(roadObj);
+            else if (isDriveable) alleyRoads.push(roadObj);
 
-              if (tags.name && !roadNamesShown.has(tags.name)) {
-                roadNamesShown.add(tags.name);
-                const mid = pts[Math.floor(pts.length / 2)];
-                const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
-                sprite.position.set(mid.x, 4.2, mid.z);
-                worldGroup.add(sprite);
-              }
+            if (tags.name && !roadNamesShown.has(tags.name)) {
+              roadNamesShown.add(tags.name);
+              const mid = pts[Math.floor(pts.length / 2)];
+              const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
+              sprite.position.set(mid.x, isBridge ? 5.8 : 4.2, mid.z);
+              worldGroup.add(sprite);
             }
           } else if (tags.waterway || tags.natural === 'water') {
             if (tags.natural === 'water' && pts.length >= 3) {
-              const shape = new THREE.Shape();
-              shape.moveTo(pts[0].x, -pts[0].z);
-              for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i].x, -pts[i].z);
-              const geo = new THREE.ShapeGeometry(shape);
-              const mesh = new THREE.Mesh(geo, waterMat);
-              mesh.rotation.x = -Math.PI / 2;
-              mesh.position.y = 0.025;
-              worldGroup.add(mesh);
-              state.waters.push({ pts });
+              addAreaPolygon(pts, 0x0284c7, 0.025, true, true);
             } else {
-              const geo = buildRibbonGeometry(pts, 9.0, 0.025);
+              const wWater = tags.waterway === 'river' ? 35.0 : 9.0;
+              const geo = buildRibbonGeometry(pts, wWater, 0.025);
               if (geo) {
                 worldGroup.add(new THREE.Mesh(geo, waterMat));
                 state.waters.push({ pts });
+              }
+            }
+          } else {
+            const areaStyle = getAreaStyle(tags);
+            if (areaStyle && pts.length >= 3) {
+              addAreaPolygon(pts, areaStyle.color, areaStyle.y, false, areaStyle.blockGen);
+            }
+          }
+        } else if (el.type === 'relation' && Array.isArray(el.members)) {
+          const isWaterRel = tags.natural === 'water' || tags.waterway;
+          const areaStyle = isWaterRel ? { color: 0x0284c7, y: 0.025, isWater: true, blockGen: true } : getAreaStyle(tags);
+          if (areaStyle) {
+            for (const m of el.members) {
+              if (m.role === 'outer' && Array.isArray(m.geometry) && m.geometry.length >= 3) {
+                const pts = m.geometry.map(g => latLonToXZ(g.lat, g.lon));
+                addAreaPolygon(pts, areaStyle.color, areaStyle.y, Boolean(areaStyle.isWater), areaStyle.blockGen);
               }
             }
           }
@@ -995,6 +1178,16 @@ out geom;`;
               if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 6.0) {
                 continue;
               }
+
+              // Ensure it doesn't spawn inside parks, lawns, pitches, or temple courtyards
+              let insideLand = false;
+              for (const poly of landPolygons) {
+                if (pointInPolygon(bx, bz, poly)) {
+                  insideLand = true;
+                  break;
+                }
+              }
+              if (insideLand) continue;
 
               // Ensure it doesn't overlap existing OSM or generated buildings
               for (const ob of occupiedBuildings) {
@@ -1614,7 +1807,8 @@ out geom;`;
         }
       }
 
-      camera.position.set(state.playerX, state.eyeHeight, state.playerZ);
+      const groundY = getBridgeGroundY(state.playerX, state.playerZ);
+      camera.position.set(state.playerX, groundY + state.eyeHeight, state.playerZ);
 
       // Update HUD
       const roundedHeading = Math.round(headingDeg) % 360;
