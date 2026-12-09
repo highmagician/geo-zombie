@@ -957,8 +957,7 @@ out geom;`;
 
             let bridgeMaxH = 0;
             if (isBridge) {
-              // Elevate bridge smoothly based on length:
-              // small canal bridge (<=15m): 0.5-1.0m, medium (15-45m): 1-3m, large river bridge (>45m): up to 9.5m (2-3 stories)
+              // Elevate bridge smoothly while capping maximum grade at ~9.5% (dy/dx = pi * H / L <= 0.095)
               const subPts = subdividePolyline(pts, 14);
               const baseY = isMain ? 0.05 : 0.035;
               let totalLen = 0;
@@ -967,13 +966,9 @@ out geom;`;
                 totalLen += Math.hypot(subPts[i + 1].x - subPts[i].x, subPts[i + 1].z - subPts[i].z);
                 cumDist.push(totalLen);
               }
-              if (totalLen <= 15) {
-                bridgeMaxH = 0.5 + (totalLen / 15) * 0.5;
-              } else if (totalLen <= 45) {
-                bridgeMaxH = 1.0 + ((totalLen - 15) / 30) * 2.0;
-              } else {
-                bridgeMaxH = Math.min(9.5, 3.0 + ((totalLen - 45) / 75) * 6.5);
-              }
+              const maxSlope = 0.095; // ~9.5% max grade at approaches
+              const slopeLimitedH = (maxSlope * totalLen) / Math.PI;
+              bridgeMaxH = Math.max(0.5, Math.min(7.5, slopeLimitedH));
               const ys = cumDist.map(d => {
                 const t = totalLen > 0 ? d / totalLen : 0;
                 return baseY + bridgeMaxH * Math.sin(Math.PI * t);
