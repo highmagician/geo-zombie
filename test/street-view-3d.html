@@ -811,6 +811,41 @@ out geom;`;
       return 0;
     }
 
+    function getOsmEmoji(tags = {}) {
+      const a = tags.amenity;
+      const s = tags.shop;
+      const t = tags.tourism;
+      const l = tags.leisure;
+      const b = tags.building;
+
+      if (a === 'cafe') return '☕';
+      if (a === 'restaurant' || a === 'fast_food' || a === 'food_court') return '🍽️';
+      if (a === 'bar' || a === 'pub') return '🍻';
+      if (a === 'place_of_worship' || b === 'temple') return '🛕';
+      if (a === 'pharmacy') return '💊';
+      if (a === 'hospital' || a === 'clinic' || a === 'doctors' || a === 'dentist' || tags.healthcare) return '🏥';
+      if (a === 'school' || a === 'university' || a === 'college' || a === 'kindergarten' || b === 'school') return '🏫';
+      if (a === 'fuel') return '⛽';
+      if (a === 'bank' || a === 'atm') return '🏦';
+      if (a === 'police') return '👮';
+      if (a === 'parking') return '🅿️';
+      if (a === 'toilets') return '🚻';
+      if (a === 'ferry_terminal') return '⛴️';
+      if (tags.highway === 'bus_stop') return '🚌';
+      if (tags.bridge && tags.bridge !== 'no') return '🌉';
+      if (tags.highway) return '🛣️';
+      if (s === 'convenience' || s === 'supermarket' || s === 'mall') return '🏪';
+      if (s === 'hairdresser' || s === 'beauty') return '💈';
+      if (s) return '🛍️';
+      if (t === 'hotel' || t === 'hostel' || t === 'guest_house') return '🏨';
+      if (t === 'attraction' || t === 'museum' || t === 'viewpoint') return '📸';
+      if (l === 'park' || l === 'garden') return '🌳';
+      if (l === 'pitch' || l === 'sports_centre' || l === 'fitness_centre') return '⚽';
+      if (b === 'apartments' || b === 'residential') return '🏢';
+      if (b) return '🏠';
+      return '';
+    }
+
     function createLabelSprite(text, bgColor = 'rgba(15, 23, 42, 0.85)', borderColor = '#3ddc84') {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
@@ -999,7 +1034,8 @@ out geom;`;
             if (tags.name && !roadNamesShown.has(tags.name)) {
               roadNamesShown.add(tags.name);
               const mid = pts[Math.floor(pts.length / 2)];
-              const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
+              const emoji = isBridge ? '🌉' : '🛣️';
+              const sprite = createLabelSprite(`${emoji} ${tags.name}`, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
               sprite.position.set(mid.x, isBridge ? 5.8 : 4.2, mid.z);
               worldGroup.add(sprite);
             }
@@ -1040,7 +1076,9 @@ out geom;`;
             crown.position.set(p.x, 3.1, p.z);
             worldGroup.add(trunk, crown);
           } else if (tags.name || tags.amenity || tags.shop || tags.highway === 'bus_stop') {
-            const label = tags.name || tags.amenity || tags.shop || 'ป้ายรถเมล์';
+            const baseLabel = tags.name || tags.amenity || tags.shop || 'ป้ายรถเมล์';
+            const emoji = getOsmEmoji(tags);
+            const label = emoji ? `${emoji} ${baseLabel}` : baseLabel;
             const pillar = new THREE.Mesh(
               new THREE.CylinderGeometry(0.15, 0.15, 2.6, 6),
               new THREE.MeshLambertMaterial({ color: 0x3ddc84 })
@@ -1101,7 +1139,9 @@ out geom;`;
         state.buildings.push({ pts, height });
 
         if (tags.name) {
-          const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
+          const emoji = getOsmEmoji(tags);
+          const bLabel = emoji ? `${emoji} ${tags.name}` : tags.name;
+          const sprite = createLabelSprite(bLabel, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
           sprite.position.set(cx, height + 2.5, cz);
           worldGroup.add(sprite);
         }
