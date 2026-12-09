@@ -1840,9 +1840,10 @@ out geom;`;
                   addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.96, 1.4, bw * 0.94, -bd * 0.05 * side, height, 0);
                 }
 
-                // Per-house 1.8m front fence + gate and side property divider walls
+                // Per-house 1.8m perimeter fence (front gate facing road + back + both side walls)
                 const fenceH = 1.85;
-                const fenceLocalX = -side * (bd / 2 + setback - 1.25);
+                const fenceLocalX = side * (bd / 2 + setback - 1.25);
+                const backFenceLocalX = -side * (bd / 2 + 1.0);
                 const fWorldX = baseX + nx * side * (road.width / 2 + 1.25);
                 const fWorldZ = baseZ + nz * side * (road.width / 2 + 1.25);
                 const halfSpan = stepSize * 0.48;
@@ -1874,17 +1875,21 @@ out geom;`;
                   const fg = SHARED_MATS.fenceGate;
                   const frontFenceMats = [fw, fw, fw, fw, fw, fw];
                   frontFenceMats[frontFaceIdx] = fg;
+                  // Front fence with gate facing the road
                   addPart(SHARED_GEOS.unitBox, frontFenceMats, 0.22, fenceH, stepSize, fenceLocalX, fenceH / 2, 0);
+                  // Back fence behind the house
+                  addPart(SHARED_GEOS.unitBox, fw, 0.22, fenceH, stepSize, backFenceLocalX, fenceH / 2, 0);
 
-                  // Side divider wall separating each house plot
-                  const divLen = bd + setback - 1.25;
-                  const divCenterX = (fenceLocalX + side * (bd / 2)) / 2;
+                  // Left and right side walls enclosing the house lot
+                  const divLen = Math.abs(fenceLocalX - backFenceLocalX);
+                  const divCenterX = (fenceLocalX + backFenceLocalX) / 2;
                   addPart(SHARED_GEOS.unitBox, fw, divLen, fenceH, 0.2, divCenterX, fenceH / 2, stepSize / 2);
+                  addPart(SHARED_GEOS.unitBox, fw, divLen, fenceH, 0.2, divCenterX, fenceH / 2, -stepSize / 2);
                 }
 
                 // Front-yard tree (~50% of houses)
                 if (r3 > 0.48) {
-                  const tx = -side * (bd / 2 + 0.7);
+                  const tx = side * (bd / 2 + 0.8);
                   const tz = (r2 > 0.5 ? 1 : -1) * (bw * 0.38);
                   addPart(SHARED_GEOS.treeTrunk, treeTrunkMat, 0.85, 0.85, 0.85, tx, 0.75, tz);
                   addPart(SHARED_GEOS.treeCrown, treeLeafMat, 0.9, 0.9, 0.9, tx, 2.5, tz);
