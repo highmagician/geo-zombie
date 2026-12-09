@@ -1974,6 +1974,7 @@
         x, z, yaw, width, height,
         thickness = 0.48,
         facadeMat,
+        sideMat = null,
         placeType = 'shophouse',
         isFront = true,
         addRoofCap = false,
@@ -1985,9 +1986,10 @@
       panelGroup.position.set(x, 0, z);
       panelGroup.rotation.y = yaw; // +Z faces outward toward the street
 
-      // 1. Main Bas-Relief Slab (+Z face = textured PBR facade; sides & back = architectural backing)
+      // 1. Main Bas-Relief Slab (+Z face = textured PBR facade; sides/back = sideMat or architectural backing)
       const backMat = SHARED_MATS.slabBacking;
-      const slabMats = [backMat, backMat, SHARED_MATS.slabRoofCap, backMat, facadeMat, backMat];
+      const wallSideMat = sideMat || backMat;
+      const slabMats = [wallSideMat, wallSideMat, SHARED_MATS.slabRoofCap, backMat, facadeMat, wallSideMat];
       const slab = new THREE.Mesh(SHARED_GEOS.unitBox, slabMats);
       slab.userData = { sharedGeo: true, sharedMat: true };
       slab.scale.set(width, height, thickness);
@@ -2853,16 +2855,6 @@ out geom;`;
                   swMesh.userData.sharedMat = true;
                   worldGroup.add(swMesh);
                 }
-                // Iconic Bangkok Red-and-White concrete curb along both sides of main roads
-                const curbYs = pts.map(() => 0.03);
-                for (const sideSign of [-1, 1]) {
-                  const curbGeo = buildVerticalRailGeometry(pts, sideSign, w / 2 + 0.04, curbYs, 0.17);
-                  if (curbGeo) {
-                    const curbMesh = new THREE.Mesh(curbGeo, SHARED_MATS.curbRedWhite);
-                    curbMesh.userData.sharedMat = true;
-                    worldGroup.add(curbMesh);
-                  }
-                }
               }
 
               const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
@@ -3154,7 +3146,92 @@ out geom;`;
       }
 
       // =========================================================
-      // Pass 2: Render OSM Buildings as 3D Bas-Relief Facade Panels
+      // Pass 1b: Intersection-Aware Bangkok Red-and-White Curbs (1 draw call)
+      // =========================================================
+      {
+        const curbPos = [];
+        const curbUvs = [];
+        const curbIdx = [];
+        let vCount = 0;
+        const y0 = 0.03;
+        const y1 = 0.20;
+
+        for (const road of mainRoads) {
+          if (road.isBridge) continue;
+          const sub = subdividePolyline(road.pts, Math.max(4, Math.ceil(road.pts.length * 2)));
+          const halfW = road.width / 2 + 0.04;
+
+          for (const sideSign of [-1, 1]) {
+            let uAccum = 0;
+            for (let i = 0; i < sub.length - 1; i++) {
+              const pA = sub[i];
+              const pB = sub[i + 1];
+              const dx = pB.x - pA.x;
+              const dz = pB.z - pA.z;
+              const segLen = Math.hypot(dx, dz);
+              if (segLen < 0.2) continue;
+              const nx = -dz / segLen;
+              const nz = dx / segLen;
+
+              const ax = pA.x + nx * sideSign * halfW;
+              const az = pA.z + nz * sideSign * halfW;
+              const bx = pB.x + nx * sideSign * halfW;
+              const bz = pB.z + nz * sideSign * halfW;
+              const mx = (ax + bx) * 0.5;
+              const mz = (az + bz) * 0.5;
+
+              // Skip curb segments that cross another driveable road (clean intersections!)
+              let crossesRoad = false;
+              for (const other of state.roads) {
+                if (other === road || !other.isDriveable || other.isBridge) continue;
+                const clearR = other.width / 2 + 0.75;
+                const clearSq = clearR * clearR;
+                for (let k = 0; k < other.pts.length - 1; k++) {
+                  const ra = other.pts[k];
+                  const rb = other.pts[k + 1];
+                  if (closestPointOnSegment(mx, mz, ra.x, ra.z, rb.x, rb.z).distSq < clearSq) {
+                    crossesRoad = true;
+                    break;
+                  }
+                }
+                if (crossesRoad) break;
+              }
+              if (crossesRoad) {
+                uAccum = 0;
+                continue;
+              }
+
+              const u0 = uAccum * 0.45;
+              uAccum += segLen;
+              const u1 = uAccum * 0.45;
+
+              curbPos.push(
+                ax, y0, az,
+                ax, y1, az,
+                bx, y0, bz,
+                bx, y1, bz
+              );
+              curbUvs.push(u0, 0, u0, 1, u1, 0, u1, 1);
+              curbIdx.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
+              vCount += 4;
+            }
+          }
+        }
+
+        if (curbIdx.length > 0) {
+          const curbGeo = new THREE.BufferGeometry();
+          curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
+          curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(curbUvs, 2));
+          curbGeo.setIndex(curbIdx);
+          curbGeo.computeVertexNormals();
+          const curbMesh = new THREE.Mesh(curbGeo, SHARED_MATS.curbRedWhite);
+          curbMesh.userData.sharedMat = true;
+          worldGroup.add(curbMesh);
+        }
+      }
+
+      // =========================================================
+      // Pass 2: Render OSM Buildings as Solid 3D Bas-Relief Facade Volumes
       // =========================================================
       for (const b of osmBuildingWays) {
         const { id, tags, pts, cx, cz, maxR, snappedPois } = b;
@@ -3214,7 +3291,20 @@ out geom;`;
           }
         }
 
-        // Build thin 3D Bas-Relief Facade Panels along exterior edges of the building footprint
+        // Solid roof slab capping the OSM footprint so building never looks hollow
+        if (ring.length >= 3) {
+          const roofShape = new THREE.Shape();
+          roofShape.moveTo(ring[0].x, -ring[0].z);
+          for (let i = 1; i < ring.length; i++) roofShape.lineTo(ring[i].x, -ring[i].z);
+          const roofGeo = new THREE.ShapeGeometry(roofShape);
+          const roofMesh = new THREE.Mesh(roofGeo, SHARED_MATS.slabRoofCap);
+          roofMesh.userData.sharedMat = true;
+          roofMesh.rotation.x = -Math.PI / 2;
+          roofMesh.position.y = height - 0.04;
+          worldGroup.add(roofMesh);
+        }
+
+        // Build 3D Bas-Relief Facade Panels along every exterior edge with guaranteed outward normals
         const panelThickness = 0.44;
         for (let i = 0; i < ring.length; i++) {
           const p1 = ring[i];
@@ -3224,13 +3314,16 @@ out geom;`;
           const edgeLen = Math.hypot(edx, edz);
           if (edgeLen < 1.2) continue;
 
-          // Outward normal from signed winding
+          // Outward normal from signed winding, verified with pointInPolygon so walls NEVER face inward!
           let onx = signedArea >= 0 ? edz / edgeLen : -edz / edgeLen;
           let onz = signedArea >= 0 ? -edx / edgeLen : edx / edgeLen;
           const mx = (p1.x + p2.x) / 2;
           const mz = (p1.z + p2.z) / 2;
+          if (pointInPolygon(mx + onx * 0.25, mz + onz * 0.25, ring)) {
+            onx = -onx;
+            onz = -onz;
+          }
 
-          // If POI-generated facade-only building, render front + side wings cleanly
           const isFrontEdge = i === frontEdgeIdx;
           const yaw = Math.atan2(onx, onz);
 
@@ -3245,10 +3338,11 @@ out geom;`;
               x: bx,
               z: bz,
               yaw,
-              width: bayW + 0.04,
+              width: bayW + 0.08,
               height,
               thickness: panelThickness,
               facadeMat: isFrontEdge ? cls.set.front : cls.set.side,
+              sideMat: cls.set.side,
               placeType: cls.placeType,
               isFront: isFrontEdge,
               addRoofCap: cls.hasRoof && isFrontEdge,
@@ -3280,60 +3374,72 @@ out geom;`;
       }
 
       // =========================================================
-      // Pass 3: Procedural Roadside Bas-Relief Facade Panels (แผ่นนูนต่ำข้างถนน)
+      // Pass 3: Continuous Roadside Bas-Relief Shophouse Rows & Alley Houses
+      //         Full 3D building depth behind bas-relief facades (no floating thin sheets!)
       // =========================================================
       for (const road of state.roads) {
-        if (!road.isDriveable) continue;
-        const stepSize = road.isMain ? 5.4 : 9.6;
+        if (!road.isDriveable || road.isBridge) continue;
+        const stepSize = road.isMain ? 5.2 : 9.4;
 
+        // Walk continuously along the entire road polyline so short OSM segments never create gaps
+        let carryDist = 0;
+        let lotIdx = 0;
         for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
           const a = road.pts[segIdx];
           const b = road.pts[segIdx + 1];
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const segLen = Math.hypot(dx, dz);
-          if (segLen < 7) continue;
+          if (segLen < 0.5) continue;
 
           const dirX = dx / segLen;
           const dirZ = dz / segLen;
           const nx = -dirZ;
           const nz = dirX;
-          const steps = Math.floor(segLen / stepSize);
 
-          for (let s = 0; s < steps; s++) {
-            const along = (s + 0.5) * stepSize;
+          let along = stepSize * 0.5 - carryDist;
+          if (along < 0) along += stepSize;
+          while (along <= segLen) {
             const baseX = a.x + dirX * along;
             const baseZ = a.z + dirZ * along;
+            lotIdx++;
 
             for (const side of [-1, 1]) {
-              const seed = (road.id || 1) * 0.001 + segIdx * 13.7 + s * 3.1 + (side > 0 ? 0.5 : 0.9);
+              const seed = (road.id || 1) * 0.001 + lotIdx * 3.17 + (side > 0 ? 0.5 : 0.9);
               const r1 = pseudoRandom(seed);
               const r2 = pseudoRandom(seed + 17.3);
               const r3 = pseudoRandom(seed + 41.7);
 
-              if (road.isMain && r1 > 0.94) continue;
+              // Main roads form continuous shophouse rows (no random teeth gaps); alleys have natural yards
               if (!road.isMain && r1 > 0.82) continue;
 
-              const bw = road.isMain ? 5.2 : (5.8 + r2 * 2.2);
-              const thickness = road.isMain ? 0.54 : 0.48;
-              const setback = road.isMain ? 2.6 : (4.2 + r1 * 1.8);
+              const bw = road.isMain ? (stepSize + 0.14) : (6.0 + r2 * 2.0);
+              const depth = road.isMain ? (6.8 + r3 * 1.4) : (5.4 + r3 * 1.6);
+              const setback = road.isMain ? 2.6 : (4.2 + r1 * 1.6);
               const height = road.isMain
-                ? (7.5 + r2 * 2.6)
+                ? (7.8 + Math.floor(r2 * 3) * 1.2)
                 : (r3 < 0.38 ? (3.8 + r2 * 0.6) : (6.4 + r2 * 0.9));
 
-              const offset = road.width / 2 + setback + thickness / 2;
+              const offset = road.width / 2 + setback + depth / 2;
               const bx = baseX + nx * side * offset;
               const bz = baseZ + nz * side * offset;
-              const bRadius = bw * 0.52;
+              const frontX = baseX + nx * side * (road.width / 2 + setback);
+              const frontZ = baseZ + nz * side * (road.width / 2 + setback);
+              const bRadius = Math.hypot(bw, depth) * 0.5;
 
-              // Keep clear of all roads
+              // Keep clear of all roads (check both center and front facade)
               let clear = true;
               for (const rCheck of state.roads) {
-                const minRoadClear = rCheck.width / 2 + 1.5;
+                const minCenterClear = rCheck.width / 2 + depth / 2 + 0.5;
+                const minFrontClear = rCheck.width / 2 + 1.1;
                 for (let k = 0; k < rCheck.pts.length - 1; k++) {
                   const ra = rCheck.pts[k];
                   const rb = rCheck.pts[k + 1];
-                  if (closestPointOnSegment(bx, bz, ra.x, ra.z, rb.x, rb.z).distSq < minRoadClear * minRoadClear) {
+                  if (closestPointOnSegment(bx, bz, ra.x, ra.z, rb.x, rb.z).distSq < minCenterClear * minCenterClear) {
+                    clear = false;
+                    break;
+                  }
+                  if (rCheck !== road && closestPointOnSegment(frontX, frontZ, ra.x, ra.z, rb.x, rb.z).distSq < minFrontClear * minFrontClear) {
                     clear = false;
                     break;
                   }
@@ -3342,7 +3448,7 @@ out geom;`;
               }
               if (!clear) continue;
 
-              if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 5.0) continue;
+              if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 4.5) continue;
 
               let insideLand = false;
               for (const poly of landPolygons) {
@@ -3351,7 +3457,9 @@ out geom;`;
               if (insideLand) continue;
 
               for (const ob of occupiedBuildings) {
-                const minDist = ob.isGen ? (bw * 0.85) : (ob.radius + bRadius * 0.68);
+                const minDist = ob.isGen
+                  ? (road.isMain ? (stepSize * 0.82) : ((ob.radius + bRadius) * 0.68))
+                  : (ob.radius + bRadius * 0.68);
                 if ((bx - ob.cx) ** 2 + (bz - ob.cz) ** 2 < minDist * minDist) {
                   clear = false;
                   break;
@@ -3365,21 +3473,27 @@ out geom;`;
               const faceYaw = Math.atan2(faceNx, faceNz);
 
               if (road.isMain) {
-                // Mix of realistic Thai main-road shophouses, cafes, restaurants, and shops
+                // Continuous Bangkok main-road shophouses, cafes, restaurants, and shops
                 let placeType = 'shophouse';
-                let facadeMat = FACADE_LIB.shophouses[Math.floor(r3 * FACADE_LIB.shophouses.length)].front;
+                const shSet = FACADE_LIB.shophouses[Math.floor(r3 * FACADE_LIB.shophouses.length)];
+                let facadeMat = shSet.front;
+                let sideMat = shSet.side;
                 if (r1 < 0.10) {
                   placeType = 'cafe';
                   facadeMat = FACADE_LIB.cafe.front;
+                  sideMat = FACADE_LIB.cafe.side;
                 } else if (r1 < 0.22) {
                   placeType = 'restaurant';
                   facadeMat = FACADE_LIB.restaurant.front;
+                  sideMat = FACADE_LIB.restaurant.side;
                 } else if (r1 < 0.34) {
                   placeType = 'shop';
                   facadeMat = FACADE_LIB.shop.front;
+                  sideMat = FACADE_LIB.shop.side;
                 } else if (r1 < 0.42) {
                   placeType = 'commercial';
                   facadeMat = FACADE_LIB.commercial.front;
+                  sideMat = FACADE_LIB.commercial.side;
                 }
 
                 addReliefFacadePanel(worldGroup, {
@@ -3388,15 +3502,16 @@ out geom;`;
                   yaw: faceYaw,
                   width: bw,
                   height,
-                  thickness,
+                  thickness: depth,
                   facadeMat,
+                  sideMat,
                   placeType,
                   isFront: true,
                   addRoofCap: false,
                   seed: r2
                 });
               } else {
-                // Alley / Soi: Residential bas-relief house panel + pitched roof relief + front gate fence relief
+                // Alley / Soi: Solid 3D residential house with bas-relief front + pitched roof + gate fence
                 const houseSet = FACADE_LIB.houses[Math.floor(r3 * FACADE_LIB.houses.length)];
                 const roofMat = r2 > 0.5 ? SHARED_MATS.reliefRoofTile : SHARED_MATS.reliefRoofNavy;
                 addReliefFacadePanel(worldGroup, {
@@ -3405,8 +3520,9 @@ out geom;`;
                   yaw: faceYaw,
                   width: bw,
                   height,
-                  thickness,
+                  thickness: depth,
                   facadeMat: houseSet.front,
+                  sideMat: houseSet.side,
                   placeType: 'house',
                   isFront: true,
                   addRoofCap: true,
@@ -3444,8 +3560,8 @@ out geom;`;
 
                 // Front-yard tree (~45% of alley houses)
                 if (r3 > 0.55) {
-                  const tx = bx + faceNx * 1.4 + dirX * (r2 > 0.5 ? 1 : -1) * (bw * 0.34);
-                  const tz = bz + faceNz * 1.4 + dirZ * (r2 > 0.5 ? 1 : -1) * (bw * 0.34);
+                  const tx = frontX + faceNx * 1.1 + dirX * (r2 > 0.5 ? 1 : -1) * (bw * 0.34);
+                  const tz = frontZ + faceNz * 1.1 + dirZ * (r2 > 0.5 ? 1 : -1) * (bw * 0.34);
                   const trunk = new THREE.Mesh(SHARED_GEOS.treeTrunk, treeTrunkMat);
                   trunk.userData = { sharedGeo: true, sharedMat: true };
                   trunk.scale.set(0.85, 0.85, 0.85);
@@ -3461,16 +3577,19 @@ out geom;`;
               occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius, isGen: true });
 
               const hw = bw / 2;
-              const ht = Math.max(0.6, thickness / 2);
+              const hd = depth / 2;
               const corners = [
-                { x: bx - dirX * hw - nx * ht, z: bz - dirZ * hw - nz * ht },
-                { x: bx + dirX * hw - nx * ht, z: bz + dirZ * hw - nz * ht },
-                { x: bx + dirX * hw + nx * ht, z: bz + dirZ * hw + nz * ht },
-                { x: bx - dirX * hw + nx * ht, z: bz - dirZ * hw + nz * ht }
+                { x: bx - dirX * hw - nx * hd, z: bz - dirZ * hw - nz * hd },
+                { x: bx + dirX * hw - nx * hd, z: bz + dirZ * hw - nz * hd },
+                { x: bx + dirX * hw + nx * hd, z: bz + dirZ * hw + nz * hd },
+                { x: bx - dirX * hw + nx * hd, z: bz - dirZ * hw + nz * hd }
               ];
               state.buildings.push({ pts: corners, height });
             }
+
+            along += stepSize;
           }
+          carryDist = (carryDist + segLen) % stepSize;
         }
       }
 
