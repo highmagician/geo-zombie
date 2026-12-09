@@ -751,25 +751,25 @@
         }
       ],
       osmWalls: {
-        main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, 'shophouse', 0.16, 0.12), flatShading: true }),
-        alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, 'side', 0.18, 0.16), flatShading: true }),
-        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#b45309', 2, 'side', 0.14, 0.14), flatShading: true }),
-        school: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#475569', 3, 'side', 0.14, 0.12), flatShading: true }),
-        hospital: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 4, 'side', 0.14, 0.11), flatShading: true }),
-        apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, 'side', 0.14, 0.10), flatShading: true }),
-        industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, 'side', 0.16, 0.16), flatShading: true }),
-        commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'shophouse', 0.15, 0.12), flatShading: true }),
-        cafe: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#78350f', 2, 'side', 0.16, 0.16), flatShading: true }),
-        restaurant: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffedd5', '#9a3412', 2, 'side', 0.16, 0.16), flatShading: true }),
-        shop: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 2, 'side', 0.16, 0.16), flatShading: true }),
-        toilets: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e0f2fe', '#0284c7', 1, 'side', 0.2, 0.25), flatShading: true }),
-        other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, 'side', 0.15, 0.12), flatShading: true })
+        main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, 'shophouse'), flatShading: true }),
+        alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, 'side'), flatShading: true }),
+        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#b45309', 2, 'side'), flatShading: true }),
+        school: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#475569', 3, 'side'), flatShading: true }),
+        hospital: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 4, 'side'), flatShading: true }),
+        apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, 'side'), flatShading: true }),
+        industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, 'side'), flatShading: true }),
+        commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'shophouse'), flatShading: true }),
+        cafe: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#78350f', 2, 'side'), flatShading: true }),
+        restaurant: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffedd5', '#9a3412', 2, 'side'), flatShading: true }),
+        shop: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 2, 'side'), flatShading: true }),
+        toilets: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e0f2fe', '#0284c7', 1, 'side'), flatShading: true }),
+        other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, 'side'), flatShading: true })
       },
       osmAlleyHouses: [
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, 'side', 0.18, 0.16), flatShading: true }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, 'side', 0.18, 0.16), flatShading: true }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, 'side', 0.18, 0.16), flatShading: true }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, 'side', 0.18, 0.16), flatShading: true })
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, 'side'), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, 'side'), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, 'side'), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, 'side'), flatShading: true })
       ],
       houseDoor: new THREE.MeshLambertMaterial({
         map: makeCanvasTex(32, 64, (ctx, w, h) => {
@@ -1899,6 +1899,38 @@ out geom;`;
           depth: height,
           bevelEnabled: false
         });
+
+        // Remap side-wall UVs per wall edge so windows never wrap around corners or slice at ground/roof
+        const sideGroup = extrudeGeo.groups && extrudeGeo.groups.find(g => g.materialIndex === 1);
+        if (sideGroup) {
+          const posAttr = extrudeGeo.attributes.position;
+          const uvAttr = extrudeGeo.attributes.uv;
+          const endIdx = sideGroup.start + sideGroup.count;
+          for (let i = sideGroup.start; i + 5 < endIdx; i += 6) {
+            const xA = posAttr.getX(i);
+            const yA = posAttr.getY(i);
+            let xB = xA, yB = yA;
+            for (let k = 1; k < 6; k++) {
+              const xk = posAttr.getX(i + k);
+              const yk = posAttr.getY(i + k);
+              if (Math.hypot(xk - xA, yk - yA) > 0.001) {
+                xB = xk;
+                yB = yk;
+                break;
+              }
+            }
+            const wallLen = Math.hypot(xB - xA, yB - yA);
+            const uCols = Math.max(1, Math.round(wallLen / 4.2));
+            for (let k = 0; k < 6; k++) {
+              const vx = posAttr.getX(i + k);
+              const vy = posAttr.getY(i + k);
+              const vz = posAttr.getZ(i + k);
+              const isB = Math.hypot(vx - xB, vy - yB) < 0.001;
+              uvAttr.setXY(i + k, isB ? uCols : 0, vz / height);
+            }
+          }
+          uvAttr.needsUpdate = true;
+        }
 
         let wallMat = SHARED_MATS.osmWalls[context] || SHARED_MATS.osmWalls.other;
         let bRoofMat = roofMat;
