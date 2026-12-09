@@ -926,7 +926,7 @@ out geom;`;
 
       for (const road of state.roads) {
         if (!road.isDriveable) continue;
-        const stepSize = road.isMain ? 10.5 : 13.5;
+        const stepSize = road.isMain ? 7.6 : 10.0;
 
         for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
           const a = road.pts[segIdx];
@@ -934,7 +934,7 @@ out geom;`;
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const segLen = Math.hypot(dx, dz);
-          if (segLen < 8) continue;
+          if (segLen < 7) continue;
 
           const dirX = dx / segLen;
           const dirZ = dz / segLen;
@@ -954,13 +954,14 @@ out geom;`;
               const r2 = pseudoRandom(seed + 17.3);
               const r3 = pseudoRandom(seed + 41.7);
 
-              // Leave natural gaps (higher density on main roads, lower in alleys)
-              if (road.isMain && r1 > 0.78) continue;
-              if (!road.isMain && r1 > 0.55) continue;
+              // Main road: almost continuous shophouses; Alley: denser detached houses
+              if (road.isMain && r1 > 0.95) continue;
+              if (!road.isMain && r1 > 0.84) continue;
 
-              const bw = road.isMain ? (6.5 + r2 * 2.2) : (5.8 + r2 * 2.8);
-              const bd = road.isMain ? (8.5 + r3 * 2.2) : (6.0 + r3 * 2.5);
-              const setback = road.isMain ? 2.2 : (2.6 + r1 * 1.4);
+              // bw = frontage width along road (Z-axis when rotated by angle), bd = depth perpendicular to road (X-axis)
+              const bw = road.isMain ? 7.5 : (5.5 + r2 * 2.5);
+              const bd = road.isMain ? (9.0 + r3 * 2.0) : (6.0 + r3 * 2.4);
+              const setback = road.isMain ? 2.0 : (4.6 + r1 * 2.2);
               const height = road.isMain
                 ? (9.2 + r2 * 1.4) // 3-story shophouse
                 : (r3 < 0.4 ? (3.6 + r2 * 0.6) : (6.2 + r2 * 0.9)); // 1-2 story house
@@ -973,7 +974,7 @@ out geom;`;
               // Ensure it doesn't overlap any road
               let clear = true;
               for (const rCheck of state.roads) {
-                const minRoadClear = rCheck.width / 2 + Math.max(bw, bd) / 2 + 0.8;
+                const minRoadClear = rCheck.width / 2 + bd / 2 + 0.8;
                 for (let k = 0; k < rCheck.pts.length - 1; k++) {
                   const ra = rCheck.pts[k];
                   const rb = rCheck.pts[k + 1];
@@ -993,7 +994,9 @@ out geom;`;
 
               // Ensure it doesn't overlap existing OSM or generated buildings
               for (const ob of occupiedBuildings) {
-                const minDist = ob.radius + bRadius * 0.85;
+                const minDist = ob.isGen
+                  ? (road.isMain ? (bw * 0.85) : ((ob.radius + bRadius) * 0.68))
+                  : (ob.radius + bRadius * 0.72);
                 if ((bx - ob.cx) ** 2 + (bz - ob.cz) ** 2 < minDist * minDist) {
                   clear = false;
                   break;
@@ -1003,7 +1006,8 @@ out geom;`;
 
               const palette = road.isMain ? shophousePalette : housePalette;
               const color = palette[Math.floor(r3 * palette.length)];
-              const boxGeo = new THREE.BoxGeometry(bw, height, bd);
+              // BoxGeometry(depth_perp, height, frontage_along_road)
+              const boxGeo = new THREE.BoxGeometry(bd, height, bw);
               const mat = new THREE.MeshLambertMaterial({ color, flatShading: true });
               const mesh = new THREE.Mesh(boxGeo, mat);
               mesh.position.set(bx, height / 2, bz);
@@ -1016,18 +1020,18 @@ out geom;`;
               line.rotation.y = angle;
               worldGroup.add(line);
 
-              occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius });
+              occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius, isGen: true });
 
               // Add footprint to state.buildings so it appears on mini-radar
-              const hw = bw / 2;
               const hd = bd / 2;
+              const hw = bw / 2;
               const cosA = Math.cos(angle);
               const sinA = Math.sin(angle);
               const corners = [
-                { x: bx + (-hw * cosA + hd * sinA), z: bz + (-hw * sinA - hd * cosA) },
-                { x: bx + (hw * cosA + hd * sinA), z: bz + (hw * sinA - hd * cosA) },
-                { x: bx + (hw * cosA - hd * sinA), z: bz + (hw * sinA + hd * cosA) },
-                { x: bx + (-hw * cosA - hd * sinA), z: bz + (-hw * sinA + hd * cosA) }
+                { x: bx + (-hd * cosA + hw * sinA), z: bz + (-hd * sinA - hw * cosA) },
+                { x: bx + (hd * cosA + hw * sinA), z: bz + (hd * sinA - hw * cosA) },
+                { x: bx + (hd * cosA - hw * sinA), z: bz + (hd * sinA + hw * cosA) },
+                { x: bx + (-hd * cosA - hw * sinA), z: bz + (-hd * sinA + hw * cosA) }
               ];
               state.buildings.push({ pts: corners, height });
             }
@@ -1203,6 +1207,13 @@ out geom;`;
 
     // Keyboard WASD
     window.addEventListener('keydown', (e) => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        if (state.gpsWatchId !== null) {
+          navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = null;
+          setStatus('หยุดติดตาม GPS (เดินด้วยคีย์บอร์ด)', 'active');
+        }
+      }
       state.keys[e.code] = true;
     });
     window.addEventListener('keyup', (e) => {
