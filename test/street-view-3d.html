@@ -1053,6 +1053,11 @@ out geom;`;
 
     joystick.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+        setStatus('หยุดติดตาม GPS (เดินด้วย Joystick)', 'active');
+      }
       joyPointerId = e.pointerId;
       joystick.setPointerCapture(e.pointerId);
       updateJoystick(e.clientX, e.clientY);
@@ -1379,12 +1384,18 @@ out geom;`;
       if (state.keys['KeyD'] || state.keys['ArrowRight']) moveRight += 1;
       if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveRight -= 1;
 
-      if (Math.abs(state.joyX) > 0.08 || Math.abs(state.joyY) > 0.08) {
+      const joyMag = Math.min(1, Math.hypot(state.joyX, state.joyY));
+      const useJoy = joyMag > 0.08;
+      if (useJoy) {
         moveRight += state.joyX;
         moveForward -= state.joyY;
       }
 
-      const speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 18 : 8.5;
+      let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 18 : 8.5;
+      if (useJoy) {
+        speed = 3 + 22 * Math.pow(joyMag, 1.25);
+      }
+
       if (moveForward !== 0 || moveRight !== 0) {
         const len = Math.hypot(moveForward, moveRight);
         const nf = moveForward / len;
