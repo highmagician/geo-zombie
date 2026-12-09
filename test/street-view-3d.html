@@ -725,8 +725,14 @@ out geom;`;
       ctx.fillText(text, w / 2, h / 2, w - 16);
 
       const tex = new THREE.CanvasTexture(canvas);
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false
+      });
       const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 999;
       sprite.scale.set((w / h) * 1.35, 1.35, 1);
       return sprite;
     }
