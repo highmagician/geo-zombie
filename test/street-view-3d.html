@@ -555,6 +555,7 @@
       courtyard: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xcbd5e1, side: THREE.DoubleSide }),
       parking: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0x94a3b8, side: THREE.DoubleSide }),
       roof: new THREE.MeshLambertMaterial({ map: roofTex }),
+      templeRoof: new THREE.MeshLambertMaterial({ map: roofTex, color: 0xd97706 }),
       treeTrunk: new THREE.MeshLambertMaterial({ color: 0x78350f }),
       treeLeaf: new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true }),
       poiPillar: new THREE.MeshLambertMaterial({ color: 0x3ddc84 }),
@@ -580,7 +581,11 @@
       osmWalls: {
         main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, true, 0.16, 0.12), flatShading: true }),
         alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, false, 0.18, 0.16), flatShading: true }),
-        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#78350f', 2, false, 0.14, 0.14), flatShading: true }),
+        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#b45309', 2, false, 0.14, 0.14), flatShading: true }),
+        school: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#475569', 3, false, 0.14, 0.12), flatShading: true }),
+        hospital: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 4, false, 0.14, 0.11), flatShading: true }),
+        apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, false, 0.14, 0.10), flatShading: true }),
+        industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, false, 0.16, 0.16), flatShading: true }),
         commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, true, 0.15, 0.12), flatShading: true }),
         other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, false, 0.15, 0.12), flatShading: true })
       }
@@ -1464,11 +1469,29 @@ out geom;`;
           bevelEnabled: false
         });
 
+        const bType = tags.building;
+        const aType = tags.amenity;
         let wallMat = SHARED_MATS.osmWalls[context] || SHARED_MATS.osmWalls.other;
-        if (tags.building === 'temple' || tags.amenity === 'place_of_worship') wallMat = SHARED_MATS.osmWalls.temple;
-        else if (tags.building === 'commercial' || tags.building === 'retail') wallMat = SHARED_MATS.osmWalls.commercial;
+        let bRoofMat = roofMat;
 
-        const mesh = new THREE.Mesh(extrudeGeo, [roofMat, wallMat]);
+        if (bType === 'temple' || aType === 'place_of_worship') {
+          wallMat = SHARED_MATS.osmWalls.temple;
+          bRoofMat = SHARED_MATS.templeRoof;
+        } else if (['school', 'university', 'college', 'kindergarten'].includes(bType) || ['school', 'university', 'college'].includes(aType)) {
+          wallMat = SHARED_MATS.osmWalls.school;
+        } else if (['hospital', 'clinic'].includes(bType) || ['hospital', 'clinic', 'doctors'].includes(aType) || tags.healthcare) {
+          wallMat = SHARED_MATS.osmWalls.hospital;
+        } else if (['apartments', 'dormitory', 'hotel'].includes(bType) || ['hotel', 'hostel'].includes(tags.tourism)) {
+          wallMat = SHARED_MATS.osmWalls.apartments;
+        } else if (['industrial', 'warehouse', 'factory', 'garage'].includes(bType)) {
+          wallMat = SHARED_MATS.osmWalls.industrial;
+        } else if (['commercial', 'retail', 'office', 'supermarket'].includes(bType) || tags.shop || ['bank', 'restaurant', 'cafe'].includes(aType)) {
+          wallMat = SHARED_MATS.osmWalls.commercial;
+        } else if (['house', 'detached', 'residential', 'bungalow'].includes(bType)) {
+          wallMat = SHARED_MATS.osmWalls.alley;
+        }
+
+        const mesh = new THREE.Mesh(extrudeGeo, [bRoofMat, wallMat]);
         mesh.userData.sharedMat = true;
         mesh.rotation.x = -Math.PI / 2;
         worldGroup.add(mesh);
