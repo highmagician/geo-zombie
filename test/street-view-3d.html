@@ -519,7 +519,7 @@
           ctx.fillRect(0, y0, w, 4);
 
           if ((mode === 'shophouse' || mode === 'cafe' || mode === 'restaurant' || mode === 'shop') && f === floors - 1) {
-            // Ground floor shopfront glass / signage band
+            // Ground floor shopfront glass / signage band + entrance door
             const bandColor = mode === 'cafe' ? '#78350f' : (mode === 'restaurant' ? '#c2410c' : (mode === 'shop' ? '#0284c7' : 'rgba(30, 41, 59, 0.45)'));
             const glassColor = mode === 'cafe' ? '#fde68a' : (mode === 'restaurant' ? '#fed7aa' : (mode === 'shop' ? '#bae6fd' : 'rgba(30, 41, 59, 0.45)'));
             ctx.fillStyle = bandColor;
@@ -528,6 +528,24 @@
             ctx.fillRect(10, y0 + 20, w - 20, floorH - 24);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
             ctx.fillRect(10, y0 + 20, w - 20, 6);
+
+            // Storefront double glass door in center-bottom
+            if (mode !== 'shophouse') {
+              const dw = Math.round(w * 0.34);
+              const dh = Math.round(floorH * 0.72);
+              const dx = Math.round((w - dw) * 0.5);
+              const dy = y0 + floorH - dh;
+              ctx.fillStyle = '#1e293b';
+              ctx.fillRect(dx - 3, dy - 3, dw + 6, dh + 3);
+              ctx.fillStyle = mode === 'shop' ? '#0ea5e9' : '#334155';
+              ctx.fillRect(dx, dy, dw, dh);
+              // Center mullion & door handles
+              ctx.fillStyle = '#0f172a';
+              ctx.fillRect(dx + Math.round(dw / 2) - 1, dy, 2, dh);
+              ctx.fillStyle = '#f8fafc';
+              ctx.fillRect(dx + Math.round(dw / 2) - 5, dy + Math.round(dh * 0.42), 2, 12);
+              ctx.fillRect(dx + Math.round(dw / 2) + 3, dy + Math.round(dh * 0.42), 2, 12);
+            }
           } else if (mode === 'houseFront' && f === floors - 1) {
             // Residential ground floor: single wooden front door + side windows
             const doorW = Math.round(w * 0.28);
@@ -2284,9 +2302,9 @@ out geom;`;
       const genericRoadTypes = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'service', 'living_street']);
       for (const inter of intersections) {
         const dirBins = new Set();
+        const mainDirBins = new Set();
         const roadNames = [];
         let maxW = 7.0;
-        let mainCount = 0;
         for (const r of state.roads) {
           if (!r.isDriveable || r.isBridge) continue;
           let touches = false;
@@ -2301,22 +2319,23 @@ out geom;`;
               if (dA > 3.5) {
                 const bin = Math.round(((Math.atan2(ra.z - inter.z, ra.x - inter.x) + Math.PI) / (Math.PI * 2)) * 8) % 8;
                 dirBins.add(bin);
+                if (r.isMain) mainDirBins.add(bin);
               }
               if (dB > 3.5) {
                 const bin = Math.round(((Math.atan2(rb.z - inter.z, rb.x - inter.x) + Math.PI) / (Math.PI * 2)) * 8) % 8;
                 dirBins.add(bin);
+                if (r.isMain) mainDirBins.add(bin);
               }
             }
           }
           if (touches) {
             if (r.width > maxW) maxW = r.width;
-            if (r.isMain) mainCount++;
             if (r.name && !genericRoadTypes.has(r.name) && !roadNames.includes(r.name)) {
               roadNames.push(r.name);
             }
           }
         }
-        if (inter.fromOsm || dirBins.size >= 4 || (dirBins.size >= 3 && mainCount >= 2)) {
+        if (inter.fromOsm || mainDirBins.size >= 3) {
           majorIntersections.push({
             x: inter.x,
             z: inter.z,
@@ -2460,7 +2479,7 @@ out geom;`;
           sctx.fillText(line2, 18, 86);
           const signTex = new THREE.CanvasTexture(signCanvas);
           const signMat = new THREE.MeshBasicMaterial({ map: signTex });
-          const signYaw = Math.atan2(dirX, dirZ);
+          const signYaw = Math.atan2(-dirZ, dirX);
           const snx = Math.sin(signYaw) * 0.03;
           const snz = Math.cos(signYaw) * 0.03;
 
@@ -2475,6 +2494,106 @@ out geom;`;
           signBack.position.set(clearedSign.x - snx, 3.85, clearedSign.z - snz);
           signBack.rotation.y = signYaw + Math.PI;
           worldGroup.add(signBack);
+        }
+      }
+
+      // 4B-2. Blue Thai Soi Name Signs (ป้ายซอยสีน้ำเงิน) parallel to the soi at main-road entrances
+      const soiSignsPlaced = [];
+      for (const alley of alleyRoads) {
+        if (alley.isBridge || !alley.name || genericRoadTypes.has(alley.name)) continue;
+        for (let endIdx = 0; endIdx < 2; endIdx++) {
+          const ep = endIdx === 0 ? alley.pts[0] : alley.pts[alley.pts.length - 1];
+          const nextPt = endIdx === 0 ? alley.pts[1] : alley.pts[alley.pts.length - 2];
+          if (!ep || !nextPt) continue;
+
+          // Check if this alley endpoint meets a mainRoad
+          let mainTouch = null;
+          for (const mr of mainRoads) {
+            if (mr.isBridge) continue;
+            for (let k = 0; k < mr.pts.length - 1; k++) {
+              const cp = closestPointOnSegment(ep.x, ep.z, mr.pts[k].x, mr.pts[k].z, mr.pts[k + 1].x, mr.pts[k + 1].z);
+              if (cp.distSq < 16) {
+                mainTouch = mr;
+                break;
+              }
+            }
+            if (mainTouch) break;
+          }
+          if (!mainTouch) continue;
+
+          // Avoid duplicate signs for the same soi entrance
+          let dup = false;
+          for (const sp of soiSignsPlaced) {
+            if ((ep.x - sp.x) ** 2 + (ep.z - sp.z) ** 2 < 18 * 18) { dup = true; break; }
+          }
+          if (dup) continue;
+
+          const sdx = nextPt.x - ep.x;
+          const sdz = nextPt.z - ep.z;
+          const slen = Math.hypot(sdx, sdz) || 1;
+          const sDirX = sdx / slen;
+          const sDirZ = sdz / slen;
+          const sNx = -sDirZ;
+          const sNz = sDirX;
+
+          const rawSx = ep.x + sDirX * (mainTouch.width / 2 + 1.4) + sNx * (alley.width / 2 + 0.75);
+          const rawSz = ep.z + sDirZ * (mainTouch.width / 2 + 1.4) + sNz * (alley.width / 2 + 0.75);
+          const clearedSoi = placeOnSidewalk(rawSx, rawSz);
+          if (!clearedSoi) continue;
+
+          soiSignsPlaced.push(clearedSoi);
+
+          const soiPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
+          soiPole.userData = { sharedGeo: true, sharedMat: true };
+          soiPole.scale.set(0.65, 0.58, 0.65);
+          soiPole.position.set(clearedSoi.x, 1.55, clearedSoi.z);
+          worldGroup.add(soiPole);
+
+          const soiCanvas = document.createElement('canvas');
+          soiCanvas.width = 256;
+          soiCanvas.height = 96;
+          const bctx = soiCanvas.getContext('2d');
+          // Classic Thai blue hexagonal/pointed soi sign style
+          bctx.fillStyle = '#1d4ed8';
+          bctx.beginPath();
+          bctx.moveTo(22, 6);
+          bctx.lineTo(234, 6);
+          bctx.lineTo(250, 48);
+          bctx.lineTo(234, 90);
+          bctx.lineTo(22, 90);
+          bctx.lineTo(6, 48);
+          bctx.closePath();
+          bctx.fill();
+          bctx.lineWidth = 5;
+          bctx.strokeStyle = '#ffffff';
+          bctx.stroke();
+
+          bctx.fillStyle = '#ffffff';
+          bctx.font = 'bold 26px system-ui, sans-serif';
+          bctx.textAlign = 'center';
+          bctx.textBaseline = 'middle';
+          const shortName = alley.name.replace(/^ซอย/, '').trim() || alley.name;
+          bctx.fillText(shortName.slice(0, 18), 128, 48, 200);
+
+          const soiTex = new THREE.CanvasTexture(soiCanvas);
+          const soiMat = new THREE.MeshBasicMaterial({ map: soiTex, transparent: true });
+          const soiYaw = Math.atan2(-sDirZ, sDirX);
+          const snx = Math.sin(soiYaw) * 0.025;
+          const snz = Math.cos(soiYaw) * 0.025;
+
+          const soiFront = new THREE.Mesh(SHARED_GEOS.signBoard, soiMat);
+          soiFront.userData.sharedGeo = true;
+          soiFront.scale.set(0.75, 0.6, 1);
+          soiFront.position.set(clearedSoi.x + snx, 2.85, clearedSoi.z + snz);
+          soiFront.rotation.y = soiYaw;
+          worldGroup.add(soiFront);
+
+          const soiBack = new THREE.Mesh(SHARED_GEOS.signBoard, soiMat);
+          soiBack.userData.sharedGeo = true;
+          soiBack.scale.set(0.75, 0.6, 1);
+          soiBack.position.set(clearedSoi.x - snx, 2.85, clearedSoi.z - snz);
+          soiBack.rotation.y = soiYaw + Math.PI;
+          worldGroup.add(soiBack);
         }
       }
 
