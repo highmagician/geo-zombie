@@ -602,7 +602,7 @@ out geom;`;
       state.pois = [];
     }
 
-    function getBuildingStyle(tags, id) {
+    function getBuildingStyle(tags, id, context = 'other') {
       const r = pseudoRandom(id);
       let height = 0;
 
@@ -615,8 +615,15 @@ out geom;`;
         if (!Number.isNaN(levels) && levels > 0) height = levels * 3.2;
       }
       if (!height) {
-        // Low-poly varied heights for Thai shophouses / buildings
-        height = 7.5 + Math.floor(r * 5) * 3.5;
+        if (context === 'main') {
+          // 3-story shophouse along main road
+          height = 9.2 + r * 1.4;
+        } else if (context === 'alley') {
+          // 1-2 story detached house in small soi/alley
+          height = r < 0.38 ? (3.6 + r * 0.8) : (6.2 + r * 1.0);
+        } else {
+          height = 6.4 + Math.floor(r * 3) * 3.0;
+        }
       }
 
       const bType = tags.building || 'yes';
@@ -747,6 +754,19 @@ out geom;`;
       return sprite;
     }
 
+    function minDistToSegments(px, pz, ways) {
+      let minSq = Infinity;
+      for (const w of ways) {
+        for (let i = 0; i < w.pts.length - 1; i++) {
+          const a = w.pts[i];
+          const b = w.pts[i + 1];
+          const c = closestPointOnSegment(px, pz, a.x, a.z, b.x, b.z);
+          if (c.distSq < minSq) minSq = c.distSq;
+        }
+      }
+      return Math.sqrt(minSq);
+    }
+
     function buildWorldFromOSM(data) {
       clearWorld();
 
@@ -757,68 +777,34 @@ out geom;`;
       const roofMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
       const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
       const treeLeafMat = new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true });
+      const edgeLineMat = new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 });
 
       const roadNamesShown = new Set();
+      const osmBuildingWays = [];
+      const mainRoads = [];
+      const alleyRoads = [];
+      const occupiedBuildings = []; // { cx, cz, radius }
 
+      // Pass 1: Roads, Waters, Nodes, and collect Building ways
       for (const el of data.elements || []) {
         const tags = el.tags || {};
 
         if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
           const pts = el.geometry.map(g => latLonToXZ(g.lat, g.lon));
 
-          // 1. Building
           if (tags.building) {
-            if (pts.length < 3) continue;
-            const shape = new THREE.Shape();
-            shape.moveTo(pts[0].x, -pts[0].z);
-            for (let i = 1; i < pts.length; i++) {
-              shape.lineTo(pts[i].x, -pts[i].z);
+            if (pts.length >= 3) {
+              osmBuildingWays.push({ id: el.id, tags, pts });
             }
-
-            const { height, color } = getBuildingStyle(tags, el.id);
-            const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-              depth: height,
-              bevelEnabled: false
-            });
-
-            const wallMat = new THREE.MeshLambertMaterial({
-              color,
-              flatShading: true
-            });
-
-            const mesh = new THREE.Mesh(extrudeGeo, [roofMat, wallMat]);
-            mesh.rotation.x = -Math.PI / 2;
-            worldGroup.add(mesh);
-
-            // Subtle wireframe edges for crisp low-poly look
-            const edges = new THREE.EdgesGeometry(extrudeGeo, 25);
-            const line = new THREE.LineSegments(
-              edges,
-              new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 })
-            );
-            line.rotation.x = -Math.PI / 2;
-            worldGroup.add(line);
-
-            state.buildings.push({ pts, height });
-
-            if (tags.name) {
-              const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-              const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-              const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
-              sprite.position.set(cx, height + 2.5, cz);
-              worldGroup.add(sprite);
-            }
-          }
-          // 2. Highway / Road
-          else if (tags.highway) {
+          } else if (tags.highway) {
             const w = getRoadWidth(tags);
             const isMain = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(tags.highway);
+            const isDriveable = !['footway', 'path', 'cycleway', 'steps', 'pedestrian'].includes(tags.highway);
             const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
             if (geo) {
               const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
               worldGroup.add(mesh);
 
-              // Center line for wider roads
               if (isMain) {
                 const centerGeo = buildRibbonGeometry(pts, 0.22, 0.065);
                 if (centerGeo) {
@@ -826,7 +812,10 @@ out geom;`;
                 }
               }
 
-              state.roads.push({ pts, width: w, name: tags.name || tags.highway });
+              const roadObj = { id: el.id, pts, width: w, name: tags.name || tags.highway, isMain, isDriveable };
+              state.roads.push(roadObj);
+              if (isMain) mainRoads.push(roadObj);
+              else if (isDriveable) alleyRoads.push(roadObj);
 
               if (tags.name && !roadNamesShown.has(tags.name)) {
                 roadNamesShown.add(tags.name);
@@ -836,9 +825,7 @@ out geom;`;
                 worldGroup.add(sprite);
               }
             }
-          }
-          // 3. Waterway / Canal
-          else if (tags.waterway || tags.natural === 'water') {
+          } else if (tags.waterway || tags.natural === 'water') {
             if (tags.natural === 'water' && pts.length >= 3) {
               const shape = new THREE.Shape();
               shape.moveTo(pts[0].x, -pts[0].z);
@@ -857,9 +844,7 @@ out geom;`;
               }
             }
           }
-        }
-        // 4. Nodes (Trees & POIs)
-        else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+        } else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
           const p = latLonToXZ(el.lat, el.lon);
           if (tags.natural === 'tree') {
             const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.8, 5), treeTrunkMat);
@@ -880,6 +865,172 @@ out geom;`;
             sprite.position.set(p.x, 3.8, p.z);
             worldGroup.add(sprite);
             state.pois.push({ x: p.x, z: p.z, label });
+          }
+        }
+      }
+
+      // Pass 2: Build existing OSM Buildings with road-aware height context
+      for (const b of osmBuildingWays) {
+        const { id, tags, pts } = b;
+        const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+        const cz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+        let maxR = 0;
+        for (const p of pts) {
+          const d = Math.hypot(p.x - cx, p.z - cz);
+          if (d > maxR) maxR = d;
+        }
+        occupiedBuildings.push({ cx, cz, radius: maxR });
+
+        const distMain = mainRoads.length ? minDistToSegments(cx, cz, mainRoads) : Infinity;
+        const distAlley = alleyRoads.length ? minDistToSegments(cx, cz, alleyRoads) : Infinity;
+        const context = distMain < 28 ? 'main' : (distAlley < 32 ? 'alley' : 'other');
+
+        const shape = new THREE.Shape();
+        shape.moveTo(pts[0].x, -pts[0].z);
+        for (let i = 1; i < pts.length; i++) {
+          shape.lineTo(pts[i].x, -pts[i].z);
+        }
+
+        const { height, color } = getBuildingStyle(tags, id, context);
+        const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+          depth: height,
+          bevelEnabled: false
+        });
+
+        const wallMat = new THREE.MeshLambertMaterial({
+          color,
+          flatShading: true
+        });
+
+        const mesh = new THREE.Mesh(extrudeGeo, [roofMat, wallMat]);
+        mesh.rotation.x = -Math.PI / 2;
+        worldGroup.add(mesh);
+
+        const edges = new THREE.EdgesGeometry(extrudeGeo, 25);
+        const line = new THREE.LineSegments(edges, edgeLineMat);
+        line.rotation.x = -Math.PI / 2;
+        worldGroup.add(line);
+
+        state.buildings.push({ pts, height });
+
+        if (tags.name) {
+          const sprite = createLabelSprite(tags.name, 'rgba(15, 23, 42, 0.85)', '#38bdf8');
+          sprite.position.set(cx, height + 2.5, cz);
+          worldGroup.add(sprite);
+        }
+      }
+
+      // Pass 3: Procedurally infill roadside buildings where OSM lacks building footprints
+      const shophousePalette = [0xd1d5db, 0xe2e8f0, 0xbae6fd, 0xfde68a, 0xd6d3d1];
+      const housePalette = [0xe5e7eb, 0xfef3c7, 0xd1fae5, 0xe0e7ff, 0xfecdd3];
+
+      for (const road of state.roads) {
+        if (!road.isDriveable) continue;
+        const stepSize = road.isMain ? 10.5 : 13.5;
+
+        for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
+          const a = road.pts[segIdx];
+          const b = road.pts[segIdx + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen < 8) continue;
+
+          const dirX = dx / segLen;
+          const dirZ = dz / segLen;
+          const nx = -dirZ;
+          const nz = dirX;
+          const angle = Math.atan2(dx, dz);
+
+          const steps = Math.floor(segLen / stepSize);
+          for (let s = 0; s < steps; s++) {
+            const along = (s + 0.5) * stepSize;
+            const baseX = a.x + dirX * along;
+            const baseZ = a.z + dirZ * along;
+
+            for (const side of [-1, 1]) {
+              const seed = (road.id || 1) * 0.001 + segIdx * 13.7 + s * 3.1 + (side > 0 ? 0.5 : 0.9);
+              const r1 = pseudoRandom(seed);
+              const r2 = pseudoRandom(seed + 17.3);
+              const r3 = pseudoRandom(seed + 41.7);
+
+              // Leave natural gaps (higher density on main roads, lower in alleys)
+              if (road.isMain && r1 > 0.78) continue;
+              if (!road.isMain && r1 > 0.55) continue;
+
+              const bw = road.isMain ? (6.5 + r2 * 2.2) : (5.8 + r2 * 2.8);
+              const bd = road.isMain ? (8.5 + r3 * 2.2) : (6.0 + r3 * 2.5);
+              const setback = road.isMain ? 2.2 : (2.6 + r1 * 1.4);
+              const height = road.isMain
+                ? (9.2 + r2 * 1.4) // 3-story shophouse
+                : (r3 < 0.4 ? (3.6 + r2 * 0.6) : (6.2 + r2 * 0.9)); // 1-2 story house
+
+              const offset = road.width / 2 + setback + bd / 2;
+              const bx = baseX + nx * side * offset;
+              const bz = baseZ + nz * side * offset;
+              const bRadius = Math.hypot(bw, bd) / 2;
+
+              // Ensure it doesn't overlap any road
+              let clear = true;
+              for (const rCheck of state.roads) {
+                const minRoadClear = rCheck.width / 2 + Math.max(bw, bd) / 2 + 0.8;
+                for (let k = 0; k < rCheck.pts.length - 1; k++) {
+                  const ra = rCheck.pts[k];
+                  const rb = rCheck.pts[k + 1];
+                  if (closestPointOnSegment(bx, bz, ra.x, ra.z, rb.x, rb.z).distSq < minRoadClear * minRoadClear) {
+                    clear = false;
+                    break;
+                  }
+                }
+                if (!clear) break;
+              }
+              if (!clear) continue;
+
+              // Ensure it doesn't overlap any canal/water
+              if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 6.0) {
+                continue;
+              }
+
+              // Ensure it doesn't overlap existing OSM or generated buildings
+              for (const ob of occupiedBuildings) {
+                const minDist = ob.radius + bRadius * 0.85;
+                if ((bx - ob.cx) ** 2 + (bz - ob.cz) ** 2 < minDist * minDist) {
+                  clear = false;
+                  break;
+                }
+              }
+              if (!clear) continue;
+
+              const palette = road.isMain ? shophousePalette : housePalette;
+              const color = palette[Math.floor(r3 * palette.length)];
+              const boxGeo = new THREE.BoxGeometry(bw, height, bd);
+              const mat = new THREE.MeshLambertMaterial({ color, flatShading: true });
+              const mesh = new THREE.Mesh(boxGeo, mat);
+              mesh.position.set(bx, height / 2, bz);
+              mesh.rotation.y = angle;
+              worldGroup.add(mesh);
+
+              const edges = new THREE.EdgesGeometry(boxGeo, 25);
+              const line = new THREE.LineSegments(edges, edgeLineMat);
+              line.position.copy(mesh.position);
+              line.rotation.y = angle;
+              worldGroup.add(line);
+
+              occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius });
+
+              // Add footprint to state.buildings so it appears on mini-radar
+              const hw = bw / 2;
+              const hd = bd / 2;
+              const cosA = Math.cos(angle);
+              const sinA = Math.sin(angle);
+              const corners = [
+                { x: bx + (-hw * cosA + hd * sinA), z: bz + (-hw * sinA - hd * cosA) },
+                { x: bx + (hw * cosA + hd * sinA), z: bz + (hw * sinA - hd * cosA) },
+                { x: bx + (hw * cosA - hd * sinA), z: bz + (hw * sinA + hd * cosA) },
+                { x: bx + (-hw * cosA - hd * sinA), z: bz + (-hw * sinA + hd * cosA) }
+              ];
+              state.buildings.push({ pts: corners, height });
+            }
           }
         }
       }
