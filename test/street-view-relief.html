@@ -2674,8 +2674,26 @@ out geom;`;
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = yPos;
         worldGroup.add(mesh);
-        if (isWater) state.waters.push({ pts });
+        if (isWater) state.waters.push({ pts, isPolygon: true, halfWidth: 0 });
         else if (blockGen) landPolygons.push(pts);
+      }
+
+      function isInOrNearWater(px, pz, pad = 4.5) {
+        for (const w of state.waters) {
+          if (w.isPolygon && w.pts.length >= 3 && pointInPolygon(px, pz, w.pts)) {
+            return true;
+          }
+          const clear = (w.halfWidth || 0) + pad;
+          const clearSq = clear * clear;
+          for (let i = 0; i < w.pts.length - 1; i++) {
+            const a = w.pts[i];
+            const b = w.pts[i + 1];
+            if (closestPointOnSegment(px, pz, a.x, a.z, b.x, b.z).distSq < clearSq) {
+              return true;
+            }
+          }
+        }
+        return false;
       }
 
       const preMainRoads = [];
@@ -2843,15 +2861,6 @@ out geom;`;
                 }
               }
             } else {
-              if (isMain) {
-                const swGeo = buildRibbonGeometry(pts, w + 5.2, 0.028);
-                if (swGeo) {
-                  const swMesh = new THREE.Mesh(swGeo, SHARED_MATS.sidewalk);
-                  swMesh.userData.sharedMat = true;
-                  worldGroup.add(swMesh);
-                }
-              }
-
               const geo = buildRibbonGeometry(pts, w, isMain ? 0.05 : 0.035);
               if (geo) {
                 const mesh = new THREE.Mesh(geo, isMain ? roadMatMain : roadMatAlley);
@@ -2893,7 +2902,7 @@ out geom;`;
                 const wMesh = new THREE.Mesh(geo, waterMat);
                 wMesh.userData.sharedMat = true;
                 worldGroup.add(wMesh);
-                state.waters.push({ pts });
+                state.waters.push({ pts, isPolygon: false, halfWidth: wWater / 2 });
               }
             }
           } else {
@@ -3141,20 +3150,28 @@ out geom;`;
       }
 
       // =========================================================
-      // Pass 1b: Intersection-Aware Bangkok Red-and-White Curbs (1 draw call)
+      // Pass 1b: Intersection-Aware Raised Sidewalks (y=0.14) + Flush Red-and-White Curbs
       // =========================================================
       {
         const curbPos = [];
         const curbUvs = [];
         const curbIdx = [];
-        let vCount = 0;
-        const y0 = 0.03;
+        let cCount = 0;
+
+        const swPos = [];
+        const swUvs = [];
+        const swIdx = [];
+        let sCount = 0;
+
+        const y0 = 0.04;
         const y1 = 0.14;
+        const swWidth = 2.65;
 
         for (const road of mainRoads) {
           if (road.isBridge) continue;
           const sub = subdividePolyline(road.pts, Math.max(4, Math.ceil(road.pts.length * 2)));
           const halfW = road.width / 2 + 0.04;
+          const outerW = halfW + swWidth;
 
           for (const sideSign of [-1, 1]) {
             let uAccum = 0;
@@ -3168,14 +3185,21 @@ out geom;`;
               const nx = -dz / segLen;
               const nz = dx / segLen;
 
+              // Inner curb edge (at road border) and outer sidewalk edge
               const ax = pA.x + nx * sideSign * halfW;
               const az = pA.z + nz * sideSign * halfW;
               const bx = pB.x + nx * sideSign * halfW;
               const bz = pB.z + nz * sideSign * halfW;
+
+              const aox = pA.x + nx * sideSign * outerW;
+              const aoz = pA.z + nz * sideSign * outerW;
+              const box = pB.x + nx * sideSign * outerW;
+              const boz = pB.z + nz * sideSign * outerW;
+
               const mx = (ax + bx) * 0.5;
               const mz = (az + bz) * 0.5;
 
-              // Skip curb segments near any other driveable road (clean intersections & splits!)
+              // Skip curb & sidewalk segments near any other driveable road (clean intersections!)
               let crossesRoad = false;
               for (const other of state.roads) {
                 if (other === road || !other.isDriveable || other.isBridge) continue;
@@ -3197,9 +3221,12 @@ out geom;`;
               }
 
               const u0 = uAccum * 0.45;
+              const sv0 = uAccum * 0.28;
               uAccum += segLen;
               const u1 = uAccum * 0.45;
+              const sv1 = uAccum * 0.28;
 
+              // Vertical red-and-white curb face (y0 -> y1)
               curbPos.push(
                 ax, y0, az,
                 ax, y1, az,
@@ -3207,8 +3234,19 @@ out geom;`;
                 bx, y1, bz
               );
               curbUvs.push(u0, 0, u0, 1, u1, 0, u1, 1);
-              curbIdx.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
-              vCount += 4;
+              curbIdx.push(cCount, cCount + 1, cCount + 2, cCount + 1, cCount + 3, cCount + 2);
+              cCount += 4;
+
+              // Raised horizontal sidewalk top deck flush at y = y1 (0.14m)
+              swPos.push(
+                ax, y1, az,
+                aox, y1, aoz,
+                bx, y1, bz,
+                box, y1, boz
+              );
+              swUvs.push(0, sv0, swWidth * 0.28, sv0, 0, sv1, swWidth * 0.28, sv1);
+              swIdx.push(sCount, sCount + 1, sCount + 2, sCount + 1, sCount + 3, sCount + 2);
+              sCount += 4;
             }
           }
         }
@@ -3222,6 +3260,17 @@ out geom;`;
           const curbMesh = new THREE.Mesh(curbGeo, SHARED_MATS.curbRedWhite);
           curbMesh.userData.sharedMat = true;
           worldGroup.add(curbMesh);
+        }
+
+        if (swIdx.length > 0) {
+          const swGeo = new THREE.BufferGeometry();
+          swGeo.setAttribute('position', new THREE.Float32BufferAttribute(swPos, 3));
+          swGeo.setAttribute('uv', new THREE.Float32BufferAttribute(swUvs, 2));
+          swGeo.setIndex(swIdx);
+          swGeo.computeVertexNormals();
+          const swMesh = new THREE.Mesh(swGeo, SHARED_MATS.sidewalk);
+          swMesh.userData.sharedMat = true;
+          worldGroup.add(swMesh);
         }
       }
 
@@ -3443,7 +3492,7 @@ out geom;`;
               }
               if (!clear) continue;
 
-              if (state.waters.length && minDistToSegments(bx, bz, state.waters) < bRadius + 4.5) continue;
+              if (state.waters.length && isInOrNearWater(bx, bz, bRadius + 4.5)) continue;
 
               let insideLand = false;
               for (const poly of landPolygons) {
@@ -4387,7 +4436,7 @@ out geom;`;
           }
           if (blocked) continue;
 
-          if (state.waters.length && minDistToSegments(tx, tz, state.waters) < 4.5) continue;
+          if (state.waters.length && isInOrNearWater(tx, tz, 5.5)) continue;
 
           const scale = 0.8 + r1 * 0.65;
           openTrees.push({ x: tx, z: tz, scale, yaw: r2 * Math.PI * 2 });
