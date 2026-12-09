@@ -368,10 +368,70 @@
 
     const CACHE_KEY = 'geo_zombie_osm_cache_v3';
     const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+    const LAST_LOCATION_KEY = 'geo_zombie_last_location_v1';
+
+    function loadLastLocation() {
+      try {
+        const raw = localStorage.getItem(LAST_LOCATION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          typeof parsed.lat === 'number' && Number.isFinite(parsed.lat) &&
+          typeof parsed.lon === 'number' && Number.isFinite(parsed.lon) &&
+          parsed.lat >= -90 && parsed.lat <= 90 &&
+          parsed.lon >= -180 && parsed.lon <= 180
+        ) {
+          return {
+            lat: parsed.lat,
+            lon: parsed.lon,
+            label: (typeof parsed.label === 'string' && parsed.label.trim()) ? parsed.label.trim() : 'ตำแหน่งล่าสุด',
+            headingDeg: (typeof parsed.headingDeg === 'number' && Number.isFinite(parsed.headingDeg)) ? parsed.headingDeg : null
+          };
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    let lastLocSaveTime = 0;
+    let lastLocSavedLat = null;
+    let lastLocSavedLon = null;
+
+    function saveLastLocation(lat, lon, label, force = false) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const now = Date.now();
+      if (!force) {
+        if (now - lastLocSaveTime < 1500) return;
+        if (
+          lastLocSavedLat !== null &&
+          lastLocSavedLon !== null &&
+          Math.abs(lat - lastLocSavedLat) < 0.000018 &&
+          Math.abs(lon - lastLocSavedLon) < 0.000018
+        ) {
+          return;
+        }
+      }
+      lastLocSaveTime = now;
+      lastLocSavedLat = lat;
+      lastLocSavedLon = lon;
+      try {
+        localStorage.setItem(LAST_LOCATION_KEY, JSON.stringify({
+          lat,
+          lon,
+          label: label || state.currentLocationLabel || 'ตำแหน่งล่าสุด',
+          headingDeg: Number.isFinite(state.headingDeg) ? Math.round(state.headingDeg) : 0,
+          ts: now
+        }));
+      } catch (_) {}
+    }
+
+    const INITIAL_SAVED_LOCATION = loadLastLocation();
+    const START_LOCATION = INITIAL_SAVED_LOCATION || SAMPLE_LOCATION;
 
     const state = {
-      originLat: SAMPLE_LOCATION.lat,
-      originLon: SAMPLE_LOCATION.lon,
+      originLat: START_LOCATION.lat,
+      originLon: START_LOCATION.lon,
+      currentLocationLabel: START_LOCATION.label,
       playerX: 0,
       playerZ: 0,
       gpsTargetX: null,
@@ -4739,14 +4799,17 @@ out geom;`;
           state.gpsTargetZ = null;
         }
         state.lastLoadedCoords = { lat, lon };
+        state.currentLocationLabel = label;
         buildWorldFromOSM(data);
         if (!seamless) {
           snapPlayerToNearestRoad(true);
         }
+        const finalGeo = xzToLatLon(state.playerX, state.playerZ);
+        saveLastLocation(finalGeo.lat, finalGeo.lon, label, true);
         setStatus(statusMsg, 'active');
       };
 
-      const cached = !forceRefresh ? getCachedOSM(lat, lon, 70) : null;
+      const cached = !forceRefresh ? getCachedOSM(lat, lon, 105) : null;
       if (cached) {
         applyLoadedData(cached, `${label} • โหลดจาก Cache`);
         return;
@@ -5200,6 +5263,7 @@ out geom;`;
 
         state.gpsTargetX = xz.x;
         state.gpsTargetZ = xz.z;
+        saveLastLocation(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`, false);
 
         const movedFromLoaded = state.lastLoadedCoords
           ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, latitude, longitude)
@@ -5367,9 +5431,11 @@ out geom;`;
         state.playerX += (fwdX * nf + rightX * nr) * speed * dt;
         state.playerZ += (fwdZ * nf + rightZ * nr) * speed * dt;
 
+        const curWalk = xzToLatLon(state.playerX, state.playerZ);
+        saveLastLocation(curWalk.lat, curWalk.lon, state.currentLocationLabel || 'ตำแหน่งล่าสุด', false);
+
         if (!state.isFetching && state.lastLoadedCoords && Math.hypot(state.playerX, state.playerZ) >= 100) {
-          const cur = xzToLatLon(state.playerX, state.playerZ);
-          loadArea(cur.lat, cur.lon, 'พื้นที่ใหม่', false, true);
+          loadArea(curWalk.lat, curWalk.lon, 'พื้นที่ใหม่', false, true);
         }
       } else if (state.gpsWatchId !== null && state.gpsTargetX !== null && state.gpsTargetZ !== null) {
         const dx = state.gpsTargetX - state.playerX;
@@ -5411,15 +5477,30 @@ out geom;`;
       renderer.render(scene, camera);
     }
 
+    const persistCurrentPositionNow = () => {
+      if (!state.lastLoadedCoords) return;
+      const cur = xzToLatLon(state.playerX, state.playerZ);
+      saveLastLocation(cur.lat, cur.lon, state.currentLocationLabel || 'ตำแหน่งล่าสุด', true);
+    };
+    window.addEventListener('pagehide', persistCurrentPositionNow);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') persistCurrentPositionNow();
+    });
+
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // Start!
+    // Start! (restore last visited location & heading if saved in localStorage)
+    if (INITIAL_SAVED_LOCATION && INITIAL_SAVED_LOCATION.headingDeg !== null) {
+      state.manualYaw = INITIAL_SAVED_LOCATION.headingDeg;
+      updateManualTargetQuat();
+      state.currentQuat.copy(state.targetQuat);
+    }
     requestAnimationFrame(animate);
-    loadArea(SAMPLE_LOCATION.lat, SAMPLE_LOCATION.lon, SAMPLE_LOCATION.label);
+    loadArea(START_LOCATION.lat, START_LOCATION.lon, START_LOCATION.label);
   </script>
 </body>
 </html>
