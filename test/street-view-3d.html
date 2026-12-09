@@ -709,15 +709,18 @@
     function createGableRoofGeo() {
       const g = new THREE.BufferGeometry();
       const verts = new Float32Array([
-        // Left slope
-        -0.55, 0, -0.55,  0, 1, -0.55,  0, 1, 0.55,
-        -0.55, 0, -0.55,  0, 1, 0.55,  -0.55, 0, 0.55,
-        // Right slope
-        0.55, 0, 0.55,    0, 1, 0.55,   0, 1, -0.55,
-        0.55, 0, 0.55,    0, 1, -0.55,  0.55, 0, -0.55,
-        // Front & Back gables
-        -0.55, 0, 0.55,   0, 1, 0.55,   0.55, 0, 0.55,
-        0.55, 0, -0.55,   0, 1, -0.55, -0.55, 0, -0.55
+        // Left slope (CCW outward: -X, +Y)
+        -0.55, 0, -0.55,  0, 1, 0.55,   0, 1, -0.55,
+        -0.55, 0, -0.55, -0.55, 0, 0.55, 0, 1, 0.55,
+        // Right slope (CCW outward: +X, +Y)
+        0.55, 0, 0.55,    0, 1, -0.55,  0, 1, 0.55,
+        0.55, 0, 0.55,    0.55, 0, -0.55, 0, 1, -0.55,
+        // Front & Back gables (CCW outward: +Z and -Z)
+        -0.55, 0, 0.55,   0.55, 0, 0.55,  0, 1, 0.55,
+        0.55, 0, -0.55,  -0.55, 0, -0.55, 0, 1, -0.55,
+        // Bottom soffit (CCW outward: -Y)
+        -0.55, 0, -0.55,  0.55, 0, -0.55, 0.55, 0, 0.55,
+        -0.55, 0, -0.55,  0.55, 0, 0.55, -0.55, 0, 0.55
       ]);
       g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
       g.computeVertexNormals();
