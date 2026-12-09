@@ -1009,7 +1009,7 @@ out geom;`;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
 
-      state.manualYaw = (state.manualYaw - dx * 0.25 + 360) % 360;
+      state.manualYaw = (state.manualYaw + dx * 0.25 + 360) % 360;
       state.manualPitch = Math.max(-75, Math.min(75, state.manualPitch - dy * 0.2));
       updateManualTargetQuat();
     });
@@ -1358,9 +1358,11 @@ out geom;`;
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Smooth quaternion slerp (matched to compass-gyro-test.html)
+      // Smooth quaternion slerp (matched to compass-gyro-test.html) with roll locked to 0
       state.currentQuat.slerp(state.targetQuat, 0.38);
-      camera.quaternion.copy(state.currentQuat);
+      EULER_TMP.setFromQuaternion(state.currentQuat, 'YXZ');
+      EULER_TMP.z = 0;
+      camera.quaternion.setFromEuler(EULER_TMP);
 
       // Compute horizontal forward & heading from camera quaternion
       FORWARD_TMP.set(0, 0, -1).applyQuaternion(camera.quaternion);
