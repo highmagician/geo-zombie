@@ -309,7 +309,7 @@
     <div id="joystick-knob" class="joystick-knob"></div>
   </div>
 
-  <div class="hint">ลากหน้าจอเพื่อหันกล้อง • W A S D เพื่อเดิน • Shift วิ่ง</div>
+  <div class="hint">ลากหน้าจอเพื่อหันกล้อง • W A S D วิ่ง • Shift เดิน • Scroll ซูม • Ctrl+Scroll ปรับความสูง</div>
 
   <!-- Mini Radar -->
   <div class="radar-wrap">
@@ -1464,17 +1464,25 @@ out geom;`;
       camera.updateProjectionMatrix();
     }
 
+    function setEyeHeight(newH) {
+      state.eyeHeight = Math.max(0.5, Math.min(30.0, newH));
+    }
+
     const activePointers = new Map();
     let isDraggingLook = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
     let lookPointerId = null;
     let lastPinchDist = null;
+    let lastPinchCenterY = null;
 
-    function getPinchDistance() {
+    function getPinchMetrics() {
       const pts = Array.from(activePointers.values());
       if (pts.length < 2) return null;
-      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      return {
+        dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+        centerY: (pts[0].y + pts[1].y) / 2
+      };
     }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -1488,10 +1496,13 @@ out geom;`;
         lastPointerX = e.clientX;
         lastPointerY = e.clientY;
         lastPinchDist = null;
+        lastPinchCenterY = null;
       } else if (activePointers.size === 2) {
         isDraggingLook = false;
         lookPointerId = null;
-        lastPinchDist = getPinchDistance();
+        const m = getPinchMetrics();
+        lastPinchDist = m ? m.dist : null;
+        lastPinchCenterY = m ? m.centerY : null;
       }
     });
 
@@ -1501,12 +1512,18 @@ out geom;`;
       }
 
       if (activePointers.size === 2) {
-        const dist = getPinchDistance();
-        if (dist !== null && lastPinchDist !== null) {
-          const delta = dist - lastPinchDist;
-          setCameraFov(camera.fov - delta * 0.14);
+        const m = getPinchMetrics();
+        if (m) {
+          if (lastPinchDist !== null) {
+            setCameraFov(camera.fov - (m.dist - lastPinchDist) * 0.14);
+          }
+          if (lastPinchCenterY !== null) {
+            // Drag 2 fingers up (dy < 0) -> raise eyeHeight; drag down -> lower eyeHeight
+            setEyeHeight(state.eyeHeight - (m.centerY - lastPinchCenterY) * 0.03);
+          }
+          lastPinchDist = m.dist;
+          lastPinchCenterY = m.centerY;
         }
-        lastPinchDist = dist;
         return;
       }
 
@@ -1525,6 +1542,7 @@ out geom;`;
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) {
         lastPinchDist = null;
+        lastPinchCenterY = null;
       }
       if (activePointers.size === 1) {
         const [remId, remPos] = activePointers.entries().next().value;
@@ -1543,7 +1561,12 @@ out geom;`;
 
     renderer.domElement.addEventListener('wheel', (e) => {
       e.preventDefault();
-      setCameraFov(camera.fov + e.deltaY * 0.035);
+      if (e.ctrlKey) {
+        // Scroll up (deltaY < 0) -> higher eyeHeight; scroll down -> lower eyeHeight
+        setEyeHeight(state.eyeHeight - e.deltaY * 0.008);
+      } else {
+        setCameraFov(camera.fov + e.deltaY * 0.035);
+      }
     }, { passive: false });
 
     // Keyboard WASD
@@ -1926,7 +1949,7 @@ out geom;`;
         moveForward -= state.joyY;
       }
 
-      let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 11 : 5;
+      let speed = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 1.8 : 11;
       if (useJoy) {
         const normJoy = Math.max(0, (joyMag - 0.08) / 0.92);
         speed = 11 * Math.pow(normJoy, 1.5);
