@@ -3760,6 +3760,36 @@ out geom;`;
                     }
                   }
 
+                  // Side & Back Perimeter Fences enclosing all 4 sides of the house lot
+                  const lotDepth = Math.max(depth + 2.4, (setback - 1.15) + depth + 1.25);
+
+                  // Back fence wall behind the house (z = -lotDepth)
+                  const backWall = new THREE.Mesh(SHARED_GEOS.fencePanel, SHARED_MATS.fenceWall);
+                  backWall.userData = { sharedGeo: true, sharedMat: true };
+                  backWall.scale.set(totalW, fenceH, 1);
+                  backWall.position.set(0, fenceH * 0.5, -lotDepth);
+                  fenceGroup.add(backWall);
+
+                  // Left & Right side fence walls enclosing the yard (x = ±totalW/2)
+                  for (const sideSign of [-1, 1]) {
+                    const sx = sideSign * (totalW * 0.5);
+                    const sideWall = new THREE.Mesh(SHARED_GEOS.fencePanel, SHARED_MATS.fenceWall);
+                    sideWall.userData = { sharedGeo: true, sharedMat: true };
+                    sideWall.scale.set(lotDepth, fenceH, 1);
+                    sideWall.position.set(sx, fenceH * 0.5, -lotDepth * 0.5);
+                    sideWall.rotation.y = Math.PI / 2;
+                    fenceGroup.add(sideWall);
+
+                    // Mid-side & rear-corner concrete pillars
+                    for (const pz of [-lotDepth * 0.5, -lotDepth]) {
+                      const sp = new THREE.Mesh(SHARED_GEOS.unitBox, SHARED_MATS.fencePillar);
+                      sp.userData = { sharedGeo: true, sharedMat: true };
+                      sp.scale.set(0.28, fenceH + 0.06, 0.28);
+                      sp.position.set(sx, (fenceH + 0.06) * 0.5, pz);
+                      fenceGroup.add(sp);
+                    }
+                  }
+
                   worldGroup.add(fenceGroup);
                 }
 
