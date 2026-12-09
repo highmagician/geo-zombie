@@ -543,6 +543,33 @@
       }, repeatX, repeatY);
     }
 
+    const overpassRailTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      // Bottom concrete curb
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, h - 14, w, 14);
+      // Top handrail
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, 2, w, 7);
+      // Vertical railing bars
+      ctx.fillStyle = '#64748b';
+      for (let x = 4; x < w; x += 12) {
+        ctx.fillRect(x, 8, 4, h - 22);
+      }
+    });
+
+    const fenceTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, w, h);
+      // Gate bars on upper half
+      ctx.fillStyle = '#475569';
+      for (let x = 4; x < w; x += 10) {
+        ctx.fillRect(x, 4, 4, h * 0.55);
+      }
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, h * 0.6, w, 4);
+    });
+
     const SHARED_MATS = {
       roadMain: new THREE.MeshLambertMaterial({ map: asphaltTex, side: THREE.DoubleSide }),
       roadAlley: new THREE.MeshLambertMaterial({ map: asphaltTex, color: 0xd1d5db, side: THREE.DoubleSide }),
@@ -563,8 +590,13 @@
       bridgeRail: new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
       bridgePillar: new THREE.MeshLambertMaterial({ color: 0x64748b }),
       overpassConcrete: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xe2e8f0, side: THREE.DoubleSide }),
-      overpassRoof: new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }),
-      overpassTruss: new THREE.LineBasicMaterial({ color: 0x94a3b8 }),
+      overpassRailPanel: new THREE.MeshLambertMaterial({ map: overpassRailTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }),
+      fence: new THREE.MeshLambertMaterial({ map: fenceTex }),
+      houseRoofs: [
+        new THREE.MeshLambertMaterial({ color: 0x1e3a5f, flatShading: true }), // Navy blue roof
+        new THREE.MeshLambertMaterial({ color: 0xb45309, flatShading: true }), // Terracotta roof
+        new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true })  // Slate gray roof
+      ],
       edgeLine: new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 }),
       shophouses: [
         new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#334155', 3, true) }),
@@ -591,8 +623,35 @@
       }
     };
 
+    function createHipRoofGeo() {
+      const g = new THREE.ConeGeometry(0.76, 1, 4);
+      g.rotateY(Math.PI / 4);
+      g.translate(0, 0.5, 0);
+      return g;
+    }
+
+    function createGableRoofGeo() {
+      const g = new THREE.BufferGeometry();
+      const verts = new Float32Array([
+        // Left slope
+        -0.55, 0, -0.55,  0, 1, -0.55,  0, 1, 0.55,
+        -0.55, 0, -0.55,  0, 1, 0.55,  -0.55, 0, 0.55,
+        // Right slope
+        0.55, 0, 0.55,    0, 1, 0.55,   0, 1, -0.55,
+        0.55, 0, 0.55,    0, 1, -0.55,  0.55, 0, -0.55,
+        // Front & Back gables
+        -0.55, 0, 0.55,   0, 1, 0.55,   0.55, 0, 0.55,
+        0.55, 0, -0.55,   0, 1, -0.55, -0.55, 0, -0.55
+      ]);
+      g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      g.computeVertexNormals();
+      return g;
+    }
+
     const SHARED_GEOS = {
       unitBox: new THREE.BoxGeometry(1, 1, 1),
+      hipRoof: createHipRoofGeo(),
+      gableRoof: createGableRoofGeo(),
       treeTrunk: new THREE.CylinderGeometry(0.18, 0.25, 1.8, 4),
       treeCrown: new THREE.ConeGeometry(1.4, 3.2, 5),
       poiPillar: new THREE.CylinderGeometry(0.15, 0.15, 2.6, 5)
@@ -918,6 +977,48 @@ out geom;`;
       return geo;
     }
 
+    function buildVerticalRailGeometry(pointsXZ, sideSign, halfW, yArray, railHeight) {
+      if (pointsXZ.length < 2) return null;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      let cumLen = 0;
+
+      for (let i = 0; i < pointsXZ.length; i++) {
+        const p = pointsXZ[i];
+        if (i > 0) cumLen += Math.hypot(p.x - pointsXZ[i - 1].x, p.z - pointsXZ[i - 1].z);
+        const prev = pointsXZ[Math.max(0, i - 1)];
+        const next = pointsXZ[Math.min(pointsXZ.length - 1, i + 1)];
+        const dx = next.x - prev.x;
+        const dz = next.z - prev.z;
+        const l = Math.hypot(dx, dz) || 1;
+        const nx = -dz / l;
+        const nz = dx / l;
+
+        const rx = p.x + nx * sideSign * halfW;
+        const rz = p.z + nz * sideSign * halfW;
+        const y0 = yArray[i];
+        const y1 = y0 + railHeight;
+
+        positions.push(rx, y0, rz, rx, y1, rz);
+        const u = cumLen * 0.7;
+        uvs.push(u, 0, u, 1);
+
+        if (i < pointsXZ.length - 1) {
+          const base = i * 2;
+          indices.push(base, base + 1, base + 2);
+          indices.push(base + 1, base + 3, base + 2);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
     function subdividePolyline(pts, minSegments = 10) {
       if (pts.length < 2) return pts;
       let totalLen = 0;
@@ -1172,8 +1273,6 @@ out geom;`;
               }
 
               const overpassConcreteMat = SHARED_MATS.overpassConcrete;
-              const overpassRoofMat = SHARED_MATS.overpassRoof;
-              const overpassTrussMat = SHARED_MATS.overpassTruss;
 
               const geo = buildRibbonGeometry(subPts, w, ys);
               if (geo) {
@@ -1181,75 +1280,18 @@ out geom;`;
                 deckMesh.userData.sharedMat = true;
                 worldGroup.add(deckMesh);
 
-                if (isOverpass) {
-                  // Roof canopy at +2.35m above deck
-                  const roofYs = ys.map(y => y + 2.35);
-                  const roofGeo = buildRibbonGeometry(subPts, w + 0.6, roofYs);
-                  if (roofGeo) {
-                    const roofMesh = new THREE.Mesh(roofGeo, overpassRoofMat);
-                    roofMesh.userData.sharedMat = true;
-                    worldGroup.add(roofMesh);
-                  }
-                }
-
-                // Side railings & truss along bridge edges
                 const halfW = w / 2;
-                const leftPts = [];
-                const rightPts = [];
-                const leftTopPts = [];
-                const rightTopPts = [];
-                for (let i = 0; i < subPts.length; i++) {
-                  const p = subPts[i];
-                  const prev = subPts[Math.max(0, i - 1)];
-                  const next = subPts[Math.min(subPts.length - 1, i + 1)];
-                  const dx = next.x - prev.x;
-                  const dz = next.z - prev.z;
-                  const l = Math.hypot(dx, dz) || 1;
-                  const nx = -dz / l;
-                  const nz = dx / l;
-                  const railH = isOverpass ? 0.95 : 0.45;
-                  leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + railH, p.z + nz * halfW));
-                  rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + railH, p.z - nz * halfW));
-                  if (isOverpass) {
-                    leftTopPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + 2.32, p.z + nz * halfW));
-                    rightTopPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + 2.32, p.z - nz * halfW));
-                  }
-                }
-                const railMat = isOverpass ? overpassConcreteMat : bridgeRailMat;
-                const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length, 0.11, 3, false);
-                const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length, 0.11, 3, false);
-                const rMeshL = new THREE.Mesh(railGeoL, railMat);
-                const rMeshR = new THREE.Mesh(railGeoR, railMat);
-                rMeshL.userData.sharedMat = true;
-                rMeshR.userData.sharedMat = true;
-                worldGroup.add(rMeshL, rMeshR);
 
                 if (isOverpass) {
-                  // Top chord beams & V-truss diagonal struts between deck and roof
-                  const topGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftTopPts), subPts.length, 0.09, 3, false);
-                  const topGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightTopPts), subPts.length, 0.09, 3, false);
-                  const tMeshL = new THREE.Mesh(topGeoL, overpassConcreteMat);
-                  const tMeshR = new THREE.Mesh(topGeoR, overpassConcreteMat);
-                  tMeshL.userData.sharedMat = true;
-                  tMeshR.userData.sharedMat = true;
-                  worldGroup.add(tMeshL, tMeshR);
-
-                  const trussVerts = [];
-                  for (let i = 0; i < subPts.length - 1; i++) {
-                    for (const [bot, top] of [[leftPts, leftTopPts], [rightPts, rightTopPts]]) {
-                      trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i].x, top[i].y, top[i].z);
-                      if (i % 2 === 0) {
-                        trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i + 1].x, top[i + 1].y, top[i + 1].z);
-                      } else {
-                        trussVerts.push(top[i].x, top[i].y, top[i].z, bot[i + 1].x, bot[i + 1].y - 0.9, bot[i + 1].z);
-                      }
+                  // Lightweight textured picket-railing panels on both sides (low-poly!)
+                  for (const sideSign of [-1, 1]) {
+                    const railPanelGeo = buildVerticalRailGeometry(subPts, sideSign, halfW, ys, 1.05);
+                    if (railPanelGeo) {
+                      const railPanel = new THREE.Mesh(railPanelGeo, SHARED_MATS.overpassRailPanel);
+                      railPanel.userData.sharedMat = true;
+                      worldGroup.add(railPanel);
                     }
                   }
-                  const trussGeo = new THREE.BufferGeometry();
-                  trussGeo.setAttribute('position', new THREE.Float32BufferAttribute(trussVerts, 3));
-                  const trussLines = new THREE.LineSegments(trussGeo, overpassTrussMat);
-                  trussLines.userData.sharedMat = true;
-                  worldGroup.add(trussLines);
 
                   // End support columns & slanted sidewalk staircases
                   const dxSpan = subPts[subPts.length - 1].x - subPts[0].x;
@@ -1285,6 +1327,28 @@ out geom;`;
                     worldGroup.add(stairMesh);
                   }
                 } else {
+                  const leftPts = [];
+                  const rightPts = [];
+                  for (let i = 0; i < subPts.length; i++) {
+                    const p = subPts[i];
+                    const prev = subPts[Math.max(0, i - 1)];
+                    const next = subPts[Math.min(subPts.length - 1, i + 1)];
+                    const dx = next.x - prev.x;
+                    const dz = next.z - prev.z;
+                    const l = Math.hypot(dx, dz) || 1;
+                    const nx = -dz / l;
+                    const nz = dx / l;
+                    leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + 0.45, p.z + nz * halfW));
+                    rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + 0.45, p.z - nz * halfW));
+                  }
+                  const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length, 0.11, 3, false);
+                  const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length, 0.11, 3, false);
+                  const rMeshL = new THREE.Mesh(railGeoL, bridgeRailMat);
+                  const rMeshR = new THREE.Mesh(railGeoR, bridgeRailMat);
+                  rMeshL.userData.sharedMat = true;
+                  rMeshR.userData.sharedMat = true;
+                  worldGroup.add(rMeshL, rMeshR);
+
                   const pillarFracs = totalLen > 45 ? [0.2, 0.4, 0.6, 0.8] : [0.3, 0.7];
                   for (const frac of pillarFracs) {
                     const idx = Math.floor((subPts.length - 1) * frac);
@@ -1592,14 +1656,76 @@ out geom;`;
               }
               if (!clear) continue;
 
-              const matPool = road.isMain ? SHARED_MATS.shophouses : SHARED_MATS.houses;
-              const wallMat = matPool[Math.floor(r3 * matPool.length)];
-              const mesh = new THREE.Mesh(SHARED_GEOS.unitBox, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
-              mesh.userData = { sharedGeo: true, sharedMat: true };
-              mesh.scale.set(bd, height, bw);
-              mesh.position.set(bx, height / 2, bz);
-              mesh.rotation.y = angle;
-              worldGroup.add(mesh);
+              if (road.isMain) {
+                const wallMat = SHARED_MATS.shophouses[Math.floor(r3 * SHARED_MATS.shophouses.length)];
+                const mesh = new THREE.Mesh(SHARED_GEOS.unitBox, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
+                mesh.userData = { sharedGeo: true, sharedMat: true };
+                mesh.scale.set(bd, height, bw);
+                mesh.position.set(bx, height / 2, bz);
+                mesh.rotation.y = angle;
+                worldGroup.add(mesh);
+              } else {
+                // 5 diverse low-poly Thai residential house styles
+                const wallMat = SHARED_MATS.houses[Math.floor(r3 * SHARED_MATS.houses.length)];
+                const hRoofMat = SHARED_MATS.houseRoofs[Math.floor(r2 * SHARED_MATS.houseRoofs.length)];
+                const houseStyle = Math.floor((r1 * 100) % 5);
+                const matArr = [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat];
+                const houseGroup = new THREE.Group();
+                houseGroup.position.set(bx, 0, bz);
+                houseGroup.rotation.y = angle;
+
+                const addPart = (geo, mat, sx, sy, sz, px, py, pz, rx = 0, ry = 0) => {
+                  const m = new THREE.Mesh(geo, mat);
+                  m.userData = { sharedGeo: true, sharedMat: true };
+                  m.scale.set(sx, sy, sz);
+                  m.position.set(px, py, pz);
+                  if (rx) m.rotation.x = rx;
+                  if (ry) m.rotation.y = ry;
+                  houseGroup.add(m);
+                };
+
+                if (houseStyle === 0) {
+                  // Style 0: 2-story main block + 1-story carport wing + gable roof
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.72, height, bw * 0.65, bd * 0.12, height / 2, -bw * 0.16);
+                  addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.74, 1.5, bw * 0.67, bd * 0.12, height, -bw * 0.16);
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.55, 3.0, bw * 0.38, -bd * 0.1, 1.5, bw * 0.32);
+                } else if (houseStyle === 1) {
+                  // Style 1: 2-story house with hip roof + front porch canopy
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.85, height, bw * 0.9, 0, height / 2, 0);
+                  addPart(SHARED_GEOS.hipRoof, hRoofMat, bd * 0.95, 1.8, bw * 0.98, 0, height, 0);
+                  addPart(SHARED_GEOS.unitBox, hRoofMat, 1.8, 0.25, bw * 0.55, -bd * 0.48 * side, 3.1, 0);
+                } else if (houseStyle === 2) {
+                  // Style 2: Cozy 1-story house with hip roof + front terrace
+                  const h1 = 3.6 + r2 * 0.5;
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.88, h1, bw * 0.92, 0, h1 / 2, 0);
+                  addPart(SHARED_GEOS.hipRoof, hRoofMat, bd * 1.0, 1.7, bw * 1.02, 0, h1, 0);
+                } else if (houseStyle === 3) {
+                  // Style 3: L-shaped modern house with tilted shed roof
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.65, height, bw * 0.58, bd * 0.14, height / 2, -bw * 0.18);
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.78, height * 0.62, bw * 0.45, -bd * 0.08, (height * 0.62) / 2, bw * 0.25);
+                  addPart(SHARED_GEOS.unitBox, hRoofMat, bd * 0.75, 0.28, bw * 0.65, bd * 0.14, height + 0.14, -bw * 0.18, 0, 0);
+                } else {
+                  // Style 4: Overhanging 2nd floor modern Thai house + gable roof
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.7, height * 0.48, bw * 0.82, bd * 0.08, height * 0.24, 0);
+                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.92, height * 0.54, bw * 0.9, -bd * 0.05 * side, height * 0.73, 0);
+                  addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.96, 1.4, bw * 0.94, -bd * 0.05 * side, height, 0);
+                }
+
+                // Front fence wall/gate facing the road (~70% of houses)
+                if (r2 < 0.72) {
+                  addPart(SHARED_GEOS.unitBox, SHARED_MATS.fence, 0.22, 1.35, bw * 0.94, -side * (bd / 2 + 1.2), 0.675, 0);
+                }
+
+                // Front-yard tree (~50% of houses)
+                if (r3 > 0.48) {
+                  const tx = -side * (bd / 2 + 0.7);
+                  const tz = (r2 > 0.5 ? 1 : -1) * (bw * 0.38);
+                  addPart(SHARED_GEOS.treeTrunk, treeTrunkMat, 0.85, 0.85, 0.85, tx, 0.75, tz);
+                  addPart(SHARED_GEOS.treeCrown, treeLeafMat, 0.9, 0.9, 0.9, tx, 2.5, tz);
+                }
+
+                worldGroup.add(houseGroup);
+              }
 
               occupiedBuildings.push({ cx: bx, cz: bz, radius: bRadius, isGen: true });
 
