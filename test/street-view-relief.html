@@ -320,7 +320,6 @@
 
     <div class="info-bar">
       <button id="btn-gps" class="btn-pill blue">📍 ใช้ GPS จริง</button>
-      <button id="btn-return-gps" class="btn-pill" style="display:none" title="กลับไปยังพิกัด GPS ที่บันทึกไว้ล่าสุด">↩ กลับพิกัด GPS</button>
       <button id="btn-gyro" class="btn-pill">🧭 Gyro: ปิด</button>
       <button id="btn-relief" class="btn-pill purple">🏛️ นูนต่ำ: ปกติ</button>
       <div id="time-pill" class="time-pill">
@@ -467,7 +466,6 @@
           accuracy: Math.round(accuracy),
           ts: now
         }));
-        if (typeof updateReturnGpsButtonUI === 'function') updateReturnGpsButtonUI();
         return true;
       } catch (_) {
         return false;
@@ -683,7 +681,6 @@
     const statHeading = document.getElementById('stat-heading');
     const statPos = document.getElementById('stat-pos');
     const btnGps = document.getElementById('btn-gps');
-    const btnReturnGps = document.getElementById('btn-return-gps');
     const btnGyro = document.getElementById('btn-gyro');
     const btnRelief = document.getElementById('btn-relief');
     const timePill = document.getElementById('time-pill');
@@ -704,19 +701,6 @@
       btnGps.classList.toggle('blue', !isWatching);
       btnGps.textContent = isWatching ? '📍 GPS: เปิด' : '📍 ใช้ GPS จริง';
     }
-
-    function updateReturnGpsButtonUI() {
-      const snap = loadGpsSnapshot();
-      if (!snap) {
-        btnReturnGps.style.display = 'none';
-        return;
-      }
-      btnReturnGps.style.display = 'inline-flex';
-      const minsAgo = Math.max(0, Math.round((Date.now() - snap.ts) / 60000));
-      const ageLabel = minsAgo < 1 ? 'เมื่อสักครู่' : (minsAgo < 60 ? `${minsAgo} นาทีที่แล้ว` : `${Math.round(minsAgo / 60)} ชม.ที่แล้ว`);
-      btnReturnGps.title = `กลับไปยังพิกัด GPS ที่เก็บไว้ (${ageLabel}, ±${snap.accuracy}m)`;
-    }
-    updateReturnGpsButtonUI();
 
     // =========================================================
     // 2. Three.js Scene Setup (Cinematic Bangkok Dusk PBR lighting)
@@ -5484,23 +5468,7 @@ out geom;`;
       silentGpsTimer = setInterval(pollSilentGps, GPS_SNAPSHOT_INTERVAL_MS);
     }
 
-    async function returnToSavedGpsSnapshot() {
-      const snap = loadGpsSnapshot();
-      if (!snap) {
-        setStatus('ยังไม่มีพิกัด GPS ที่บันทึกไว้', 'warn');
-        return;
-      }
-      if (state.gpsWatchId !== null) {
-        navigator.geolocation.clearWatch(state.gpsWatchId);
-        state.gpsWatchId = null;
-        state.gpsTargetX = null;
-        state.gpsTargetZ = null;
-        updateGpsButtonUI();
-      }
-      await loadArea(snap.lat, snap.lon, `พิกัด GPS เดิม (±${snap.accuracy}m)`);
-    }
-
-    // Live GPS (with Kalman Filter + Stationary Anti-Jitter Calibration)
+    // Live GPS (instant jump to saved 5-min snapshot + Kalman Filter & Stationary Anti-Jitter Calibration)
     function toggleLiveGPS() {
       if (state.gpsWatchId !== null) {
         navigator.geolocation.clearWatch(state.gpsWatchId);
@@ -5517,9 +5485,24 @@ out geom;`;
         return;
       }
 
-      setStatus('กำลังค้นหาและ Calibrate พิกัด GPS...', 'warn');
       gpsCalibrator.reset();
       let hasInitialFix = false;
+      let restoredFromSnapshot = false;
+
+      // Immediately jump back to the saved 5-minute GPS snapshot (instant return from cache!)
+      const savedSnap = loadGpsSnapshot();
+      if (savedSnap) {
+        const curGeo = xzToLatLon(state.playerX, state.playerZ);
+        const distFromSnap = haversineMeters(curGeo.lat, curGeo.lon, savedSnap.lat, savedSnap.lon);
+        restoredFromSnapshot = true;
+        if (distFromSnap > 15) {
+          loadArea(savedSnap.lat, savedSnap.lon, `พิกัด GPS ที่เก็บไว้ (±${savedSnap.accuracy}m • กำลัง Calibrate)`);
+        } else {
+          setStatus('กำลัง Calibrate พิกัด GPS...', 'warn');
+        }
+      } else {
+        setStatus('กำลังค้นหาและ Calibrate พิกัด GPS...', 'warn');
+      }
 
       const handlePos = async (p) => {
         const fix = gpsCalibrator.process(p.coords, p.timestamp);
@@ -5527,7 +5510,18 @@ out geom;`;
           hasInitialFix = true;
           saveGpsSnapshot(fix.lat, fix.lon, fix.accuracy, true);
           startSilentGpsRecorder(true);
-          await loadArea(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m • Calibrated)`);
+          const distLoaded = state.lastLoadedCoords
+            ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, fix.lat, fix.lon)
+            : 999;
+          if (restoredFromSnapshot && distLoaded < 65) {
+            const xz = latLonToXZ(fix.lat, fix.lon);
+            state.gpsTargetX = xz.x;
+            state.gpsTargetZ = xz.z;
+            saveLastLocation(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m)`, true);
+            setStatus(`GPS (±${Math.round(fix.accuracy)}m • Calibrated)`, 'active');
+          } else {
+            await loadArea(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m • Calibrated)`);
+          }
           return;
         }
 
@@ -5564,7 +5558,11 @@ out geom;`;
             navigator.geolocation.clearWatch(state.gpsWatchId);
             state.gpsWatchId = null;
             updateGpsButtonUI();
-            setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
+            if (restoredFromSnapshot) {
+              setStatus('ใช้พิกัด GPS ที่เก็บไว้ (สัญญาณสดไม่พร้อมใช้งาน)', 'warn');
+            } else {
+              setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
+            }
           }
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
@@ -5574,7 +5572,6 @@ out geom;`;
 
     // Button Events
     btnGps.addEventListener('click', toggleLiveGPS);
-    btnReturnGps.addEventListener('click', returnToSavedGpsSnapshot);
     btnGyro.addEventListener('click', toggleGyro);
     btnRelief.addEventListener('click', () => applyReliefDepth(!state.reliefBoost));
     timePill.addEventListener('pointerdown', (e) => e.stopPropagation());
