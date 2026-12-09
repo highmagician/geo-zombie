@@ -2461,16 +2461,18 @@ out geom;`;
           const signTex = new THREE.CanvasTexture(signCanvas);
           const signMat = new THREE.MeshBasicMaterial({ map: signTex });
           const signYaw = Math.atan2(dirX, dirZ);
+          const snx = Math.sin(signYaw) * 0.03;
+          const snz = Math.cos(signYaw) * 0.03;
 
           const signFront = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
           signFront.userData.sharedGeo = true;
-          signFront.position.set(clearedSign.x, 3.85, clearedSign.z);
+          signFront.position.set(clearedSign.x + snx, 3.85, clearedSign.z + snz);
           signFront.rotation.y = signYaw;
           worldGroup.add(signFront);
 
           const signBack = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
           signBack.userData.sharedGeo = true;
-          signBack.position.set(clearedSign.x, 3.85, clearedSign.z);
+          signBack.position.set(clearedSign.x - snx, 3.85, clearedSign.z - snz);
           signBack.rotation.y = signYaw + Math.PI;
           worldGroup.add(signBack);
         }
