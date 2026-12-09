@@ -320,6 +320,7 @@
 
     <div class="info-bar">
       <button id="btn-gps" class="btn-pill blue">📍 ใช้ GPS จริง</button>
+      <button id="btn-return-gps" class="btn-pill" style="display:none" title="กลับไปยังพิกัด GPS ที่บันทึกไว้ล่าสุด">↩ กลับพิกัด GPS</button>
       <button id="btn-gyro" class="btn-pill">🧭 Gyro: ปิด</button>
       <button id="btn-relief" class="btn-pill purple">🏛️ นูนต่ำ: ปกติ</button>
       <div id="time-pill" class="time-pill">
@@ -425,6 +426,211 @@
       } catch (_) {}
     }
 
+    const GPS_SNAPSHOT_KEY = 'geo_zombie_gps_snapshot_v1';
+    const GPS_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+    function loadGpsSnapshot() {
+      try {
+        const raw = localStorage.getItem(GPS_SNAPSHOT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          typeof parsed.lat === 'number' && Number.isFinite(parsed.lat) &&
+          typeof parsed.lon === 'number' && Number.isFinite(parsed.lon) &&
+          parsed.lat >= -90 && parsed.lat <= 90 &&
+          parsed.lon >= -180 && parsed.lon <= 180
+        ) {
+          return {
+            lat: parsed.lat,
+            lon: parsed.lon,
+            accuracy: (typeof parsed.accuracy === 'number' && Number.isFinite(parsed.accuracy)) ? parsed.accuracy : 20,
+            ts: (typeof parsed.ts === 'number' && Number.isFinite(parsed.ts)) ? parsed.ts : Date.now()
+          };
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function saveGpsSnapshot(lat, lon, accuracy = 20, force = false) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      if (accuracy > 65) return false;
+      const now = Date.now();
+      const prev = loadGpsSnapshot();
+      if (!force && prev && (now - prev.ts) < GPS_SNAPSHOT_INTERVAL_MS) {
+        return false;
+      }
+      try {
+        localStorage.setItem(GPS_SNAPSHOT_KEY, JSON.stringify({
+          lat,
+          lon,
+          accuracy: Math.round(accuracy),
+          ts: now
+        }));
+        if (typeof updateReturnGpsButtonUI === 'function') updateReturnGpsButtonUI();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // 2D Kalman Filter + Accuracy-Weighted Calibration + Stationary Anti-Jitter Lock
+    class GpsCalibrator {
+      constructor() {
+        this.reset();
+      }
+      reset() {
+        this.initialized = false;
+        this.lat = 0;
+        this.lon = 0;
+        this.variance = 100; // meters^2
+        this.lastTs = 0;
+        this.anchorLat = 0;
+        this.anchorLon = 0;
+        this.anchorAcc = 50;
+        this.locked = true;
+        this.moveStreak = 0;
+        this.stillSince = 0;
+        this.outlierCandidate = null;
+        this.samplesCount = 0;
+      }
+      _distMeters(lat1, lon1, lat2, lon2) {
+        const dLat = (lat2 - lat1) * 111320;
+        const dLon = (lon2 - lon1) * 111320 * Math.cos(((lat1 + lat2) * 0.5) * Math.PI / 180);
+        return Math.hypot(dLat, dLon);
+      }
+      process(coords, timestamp) {
+        const rawLat = coords.latitude;
+        const rawLon = coords.longitude;
+        const acc = Math.max(3, Number.isFinite(coords.accuracy) ? coords.accuracy : 25);
+        const speed = (typeof coords.speed === 'number' && Number.isFinite(coords.speed) && coords.speed >= 0) ? coords.speed : null;
+        const ts = timestamp || Date.now();
+
+        if (!this.initialized) {
+          this.initialized = true;
+          this.lat = rawLat;
+          this.lon = rawLon;
+          this.variance = acc * acc;
+          this.lastTs = ts;
+          this.anchorLat = rawLat;
+          this.anchorLon = rawLon;
+          this.anchorAcc = acc;
+          this.locked = true;
+          this.stillSince = ts;
+          this.samplesCount = 1;
+          return { lat: this.anchorLat, lon: this.anchorLon, accuracy: acc, moved: true, locked: true, calibrated: false };
+        }
+
+        // Ignore very noisy fixes once initialized
+        if (acc > 45) {
+          return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
+        }
+
+        const dtSec = Math.max(0.2, Math.min(30, (ts - this.lastTs) / 1000));
+        const jumpDist = this._distMeters(this.lat, this.lon, rawLat, rawLon);
+        const impliedSpeed = jumpDist / dtSec;
+
+        // Single-spike multipath outlier rejection (require 2 agreeing readings for huge sudden jumps)
+        if (jumpDist > 22 && impliedSpeed > 18 && acc > 12) {
+          if (this.outlierCandidate && this._distMeters(this.outlierCandidate.lat, this.outlierCandidate.lon, rawLat, rawLon) < 12) {
+            // Second reading confirms real relocation -> re-center
+            this.outlierCandidate = null;
+          } else {
+            this.outlierCandidate = { lat: rawLat, lon: rawLon, ts };
+            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
+          }
+        } else {
+          this.outlierCandidate = null;
+        }
+
+        // Kalman predict step: adaptive process noise (tight when still, responsive when walking)
+        const rawDistFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, rawLat, rawLon);
+        const likelyMoving = !this.locked || (speed !== null && speed >= 0.75) || rawDistFromAnchor >= Math.max(3.5, acc * 0.45);
+        const qSpeed = likelyMoving ? 3.2 : 0.22; // m/s process uncertainty
+        this.variance = Math.max(likelyMoving ? 28 : 4, this.variance) + dtSec * qSpeed * qSpeed;
+
+        // Kalman update step weighted by reported accuracy^2
+        const measVar = acc * acc;
+        const K = this.variance / (this.variance + measVar);
+        this.lat += K * (rawLat - this.lat);
+        this.lon += K * (rawLon - this.lon);
+        this.variance = (1 - K) * this.variance;
+        this.lastTs = ts;
+        this.samplesCount++;
+
+        const distFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, this.lat, this.lon);
+        const deadband = Math.max(2.6, Math.min(8.5, acc * 0.42));
+
+        if (this.locked) {
+          const speedSaysStill = speed !== null && speed < 0.35;
+          const speedSaysMoving = speed !== null && speed >= 0.85;
+
+          const clearMove =
+            distFromAnchor >= Math.max(deadband * 1.85, 10.5) ||
+            (speedSaysMoving && distFromAnchor >= 2.2);
+
+          if (clearMove) {
+            this.locked = false;
+            this.moveStreak = 0;
+            this.anchorLat = this.lat;
+            this.anchorLon = this.lon;
+            this.anchorAcc = acc;
+            return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+          }
+
+          if (!speedSaysStill && distFromAnchor >= deadband * 1.2) {
+            this.moveStreak++;
+            if (this.moveStreak >= 2) {
+              // 2 consecutive filtered fixes outside deadband -> unlock and walk smoothly
+              this.locked = false;
+              this.moveStreak = 0;
+              this.anchorLat = this.lat;
+              this.anchorLon = this.lon;
+              this.anchorAcc = acc;
+              return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+            }
+          } else {
+            this.moveStreak = 0;
+            // Silently refine standing anchor only when accuracy improves (zero visible drift)
+            if (acc <= this.anchorAcc + 2 && distFromAnchor < deadband) {
+              const refineAlpha = this.samplesCount <= 5 ? 0.18 : 0.04;
+              this.anchorLat += (this.lat - this.anchorLat) * refineAlpha;
+              this.anchorLon += (this.lon - this.anchorLon) * refineAlpha;
+              this.anchorAcc = Math.min(this.anchorAcc, acc);
+            }
+          }
+
+          // Stay locked at standing anchor -> zero jitter!
+          return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: true, calibrated: this.samplesCount >= 3 };
+        } else {
+          // Moving mode: re-engage stationary lock if staying within 0.75m for 3.5s or chip reports stopped
+          if (distFromAnchor < 0.75 || (speed !== null && speed < 0.3)) {
+            if (!this.stillSince) this.stillSince = ts;
+            if (ts - this.stillSince >= 3500) {
+              this.locked = true;
+              this.anchorLat = this.lat;
+              this.anchorLon = this.lon;
+              this.anchorAcc = acc;
+              this.moveStreak = 0;
+              return { lat: this.anchorLat, lon: this.anchorLon, accuracy: acc, moved: false, locked: true, calibrated: true };
+            }
+          } else {
+            this.stillSince = 0;
+          }
+
+          const movedEnough = distFromAnchor >= 0.9;
+          if (movedEnough) {
+            this.anchorLat = this.lat;
+            this.anchorLon = this.lon;
+            this.anchorAcc = acc;
+          }
+          return { lat: this.lat, lon: this.lon, accuracy: acc, moved: movedEnough, locked: false, calibrated: true };
+        }
+      }
+    }
+
+    const gpsCalibrator = new GpsCalibrator();
+
     const INITIAL_SAVED_LOCATION = loadLastLocation();
     const START_LOCATION = INITIAL_SAVED_LOCATION || SAMPLE_LOCATION;
 
@@ -477,6 +683,7 @@
     const statHeading = document.getElementById('stat-heading');
     const statPos = document.getElementById('stat-pos');
     const btnGps = document.getElementById('btn-gps');
+    const btnReturnGps = document.getElementById('btn-return-gps');
     const btnGyro = document.getElementById('btn-gyro');
     const btnRelief = document.getElementById('btn-relief');
     const timePill = document.getElementById('time-pill');
@@ -497,6 +704,19 @@
       btnGps.classList.toggle('blue', !isWatching);
       btnGps.textContent = isWatching ? '📍 GPS: เปิด' : '📍 ใช้ GPS จริง';
     }
+
+    function updateReturnGpsButtonUI() {
+      const snap = loadGpsSnapshot();
+      if (!snap) {
+        btnReturnGps.style.display = 'none';
+        return;
+      }
+      btnReturnGps.style.display = 'inline-flex';
+      const minsAgo = Math.max(0, Math.round((Date.now() - snap.ts) / 60000));
+      const ageLabel = minsAgo < 1 ? 'เมื่อสักครู่' : (minsAgo < 60 ? `${minsAgo} นาทีที่แล้ว` : `${Math.round(minsAgo / 60)} ชม.ที่แล้ว`);
+      btnReturnGps.title = `กลับไปยังพิกัด GPS ที่เก็บไว้ (${ageLabel}, ±${snap.accuracy}m)`;
+    }
+    updateReturnGpsButtonUI();
 
     // =========================================================
     // 2. Three.js Scene Setup (Cinematic Bangkok Dusk PBR lighting)
@@ -5228,13 +5448,66 @@ out geom;`;
       btnGyro.classList.add('active');
     }
 
-    // Live GPS
+    // Silent 5-minute background GPS snapshot recorder (only runs when permission is already granted)
+    let silentGpsTimer = null;
+    function pollSilentGps() {
+      if (!navigator.geolocation) return;
+      if (document.visibilityState === 'hidden') return;
+      if (state.gpsWatchId !== null) return; // Live GPS already records snapshots
+      const prev = loadGpsSnapshot();
+      if (prev && (Date.now() - prev.ts) < GPS_SNAPSHOT_INTERVAL_MS - 5000) return;
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          if (accuracy <= 65) {
+            saveGpsSnapshot(latitude, longitude, accuracy, true);
+          }
+        },
+        () => {}, // Silent failure
+        { enableHighAccuracy: true, maximumAge: 60000, timeout: 12000 }
+      );
+    }
+
+    async function startSilentGpsRecorder(permissionKnownGranted = false) {
+      if (!navigator.geolocation || silentGpsTimer !== null) return;
+      if (!permissionKnownGranted) {
+        if (!navigator.permissions || !navigator.permissions.query) return;
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          if (perm.state !== 'granted') return;
+        } catch (_) {
+          return;
+        }
+      }
+      pollSilentGps();
+      silentGpsTimer = setInterval(pollSilentGps, GPS_SNAPSHOT_INTERVAL_MS);
+    }
+
+    async function returnToSavedGpsSnapshot() {
+      const snap = loadGpsSnapshot();
+      if (!snap) {
+        setStatus('ยังไม่มีพิกัด GPS ที่บันทึกไว้', 'warn');
+        return;
+      }
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+        state.gpsTargetX = null;
+        state.gpsTargetZ = null;
+        updateGpsButtonUI();
+      }
+      await loadArea(snap.lat, snap.lon, `พิกัด GPS เดิม (±${snap.accuracy}m)`);
+    }
+
+    // Live GPS (with Kalman Filter + Stationary Anti-Jitter Calibration)
     function toggleLiveGPS() {
       if (state.gpsWatchId !== null) {
         navigator.geolocation.clearWatch(state.gpsWatchId);
         state.gpsWatchId = null;
         state.gpsTargetX = null;
         state.gpsTargetZ = null;
+        gpsCalibrator.reset();
         updateGpsButtonUI();
         setStatus('ปิดการติดตาม GPS แล้ว', 'active');
         return;
@@ -5244,33 +5517,37 @@ out geom;`;
         return;
       }
 
-      setStatus('กำลังค้นหาตำแหน่ง GPS...', 'warn');
+      setStatus('กำลังค้นหาและ Calibrate พิกัด GPS...', 'warn');
+      gpsCalibrator.reset();
       let hasInitialFix = false;
 
       const handlePos = async (p) => {
-        const { latitude, longitude, accuracy } = p.coords;
+        const fix = gpsCalibrator.process(p.coords, p.timestamp);
         if (!hasInitialFix) {
           hasInitialFix = true;
-          await loadArea(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`);
+          saveGpsSnapshot(fix.lat, fix.lon, fix.accuracy, true);
+          startSilentGpsRecorder(true);
+          await loadArea(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m • Calibrated)`);
           return;
         }
-        if (accuracy > 45) return;
 
-        const xz = latLonToXZ(latitude, longitude);
-        const refX = state.gpsTargetX !== null ? state.gpsTargetX : state.playerX;
-        const refZ = state.gpsTargetZ !== null ? state.gpsTargetZ : state.playerZ;
-        if (Math.hypot(xz.x - refX, xz.z - refZ) < 0.8) return;
+        // Quietly refresh 5-minute GPS snapshot while tracking
+        saveGpsSnapshot(fix.lat, fix.lon, fix.accuracy, false);
 
+        // If stationary-locked or filtered as GPS noise, hold position rock-steady!
+        if (!fix.moved) return;
+
+        const xz = latLonToXZ(fix.lat, fix.lon);
         state.gpsTargetX = xz.x;
         state.gpsTargetZ = xz.z;
-        saveLastLocation(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`, false);
+        saveLastLocation(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m)`, false);
 
         const movedFromLoaded = state.lastLoadedCoords
-          ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, latitude, longitude)
+          ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, fix.lat, fix.lon)
           : 999;
 
         if (movedFromLoaded >= 100 && !state.isFetching) {
-          loadArea(latitude, longitude, `GPS (±${Math.round(accuracy)}m)`, false, true);
+          loadArea(fix.lat, fix.lon, `GPS (±${Math.round(fix.accuracy)}m)`, false, true);
         }
       };
 
@@ -5290,13 +5567,14 @@ out geom;`;
             setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
           }
         },
-        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
       );
       updateGpsButtonUI();
     }
 
     // Button Events
     btnGps.addEventListener('click', toggleLiveGPS);
+    btnReturnGps.addEventListener('click', returnToSavedGpsSnapshot);
     btnGyro.addEventListener('click', toggleGyro);
     btnRelief.addEventListener('click', () => applyReliefDepth(!state.reliefBoost));
     timePill.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -5305,6 +5583,9 @@ out geom;`;
       applyTimeOfDay(Number(e.target.value));
     });
     btnRealTime.addEventListener('click', () => setRealTimeMode(!state.useRealTime));
+
+    // Arm silent 5-minute GPS snapshot recorder if permission was previously granted
+    startSilentGpsRecorder(false);
 
     // =========================================================
     // 7. Mini Radar Drawing
