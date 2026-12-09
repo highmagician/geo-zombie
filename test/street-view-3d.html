@@ -506,7 +506,7 @@
       ctx.strokeRect(4, 4, w - 8, h - 8);
     }, 0.15, 0.15);
 
-    function makeFacadeTex(baseColor, winColor, floors = 3, isShophouse = true, repeatX = 1, repeatY = 1) {
+    function makeFacadeTex(baseColor, winColor, floors = 3, mode = 'shophouse', repeatX = 1, repeatY = 1) {
       return makeCanvasTex(128, 256, (ctx, w, h) => {
         ctx.fillStyle = baseColor;
         ctx.fillRect(0, 0, w, h);
@@ -518,14 +518,14 @@
           ctx.fillStyle = 'rgba(0,0,0,0.12)';
           ctx.fillRect(0, y0, w, 4);
 
-          if (isShophouse && f === floors - 1) {
+          if (mode === 'shophouse' && f === floors - 1) {
             // Ground floor shopfront shutter / glass
             ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
             ctx.fillRect(10, y0 + 12, w - 20, floorH - 16);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
             ctx.fillRect(10, y0 + 8, w - 20, 5);
-          } else if (!isShophouse && f === floors - 1) {
-            // Residential ground floor: wooden front door + side window(s)
+          } else if (mode === 'houseFront' && f === floors - 1) {
+            // Residential ground floor: single wooden front door + side windows
             const doorW = Math.round(w * 0.28);
             const doorH = Math.round(floorH * 0.78);
             const doorX = Math.round((w - doorW) * 0.5);
@@ -537,7 +537,6 @@
             ctx.fillStyle = '#fde68a';
             ctx.fillRect(doorX + doorW - 7, doorY + doorH * 0.48, 4, 5);
 
-            // Left & right residential ground windows
             const winW = 24;
             const winH = floorH * 0.44;
             const wy = y0 + floorH * 0.25;
@@ -548,14 +547,14 @@
               ctx.fillRect(wx + 2, wy + 2, winW - 4, 4);
             }
           } else {
-            // Upper story windows
-            const cols = 3;
-            const padX = 14;
+            // Upper story or side/back windows only (no door)
+            const cols = mode === 'side' ? 2 : 3;
+            const padX = mode === 'side' ? 22 : 14;
             const winW = (w - padX * (cols + 1)) / cols;
-            const winH = floorH * 0.48;
+            const winH = floorH * 0.46;
             for (let c = 0; c < cols; c++) {
               const wx = padX + c * (winW + padX);
-              const wy = y0 + floorH * 0.24;
+              const wy = y0 + floorH * 0.25;
               ctx.fillStyle = winColor;
               ctx.fillRect(wx, wy, winW, winH);
               ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -622,27 +621,51 @@
       ],
       edgeLine: new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.35 }),
       shophouses: [
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#334155', 3, true) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, true) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 3, true) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e5e7eb', '#334155', 3, true) })
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#334155', 3, 'shophouse') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#334155', 3, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'shophouse') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 3, 'shophouse') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 3, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e5e7eb', '#334155', 3, 'shophouse') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e5e7eb', '#334155', 3, 'side') })
+        }
       ],
       houses: [
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, false) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, false) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, false) }),
-        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, false) })
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, 'houseFront') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, 'houseFront') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, 'houseFront') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, 'side') })
+        },
+        {
+          front: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, 'houseFront') }),
+          side: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, 'side') })
+        }
       ],
       osmWalls: {
-        main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, true, 0.16, 0.12), flatShading: true }),
-        alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, false, 0.18, 0.16), flatShading: true }),
-        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#b45309', 2, false, 0.14, 0.14), flatShading: true }),
-        school: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#475569', 3, false, 0.14, 0.12), flatShading: true }),
-        hospital: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 4, false, 0.14, 0.11), flatShading: true }),
-        apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, false, 0.14, 0.10), flatShading: true }),
-        industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, false, 0.16, 0.16), flatShading: true }),
-        commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, true, 0.15, 0.12), flatShading: true }),
-        other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, false, 0.15, 0.12), flatShading: true })
+        main: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#334155', 3, 'shophouse', 0.16, 0.12), flatShading: true }),
+        alley: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e2e8f0', '#475569', 2, 'side', 0.18, 0.16), flatShading: true }),
+        temple: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#b45309', 2, 'side', 0.14, 0.14), flatShading: true }),
+        school: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fde68a', '#475569', 3, 'side', 0.14, 0.12), flatShading: true }),
+        hospital: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f8fafc', '#0284c7', 4, 'side', 0.14, 0.11), flatShading: true }),
+        apartments: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#cbd5e1', '#1e293b', 5, 'side', 0.14, 0.10), flatShading: true }),
+        industrial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#94a3b8', '#334155', 1, 'side', 0.16, 0.16), flatShading: true }),
+        commercial: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#bae6fd', '#1e3a5f', 3, 'shophouse', 0.15, 0.12), flatShading: true }),
+        other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, 'side', 0.15, 0.12), flatShading: true })
       }
     };
 
@@ -1667,6 +1690,41 @@ out geom;`;
               const r2 = pseudoRandom(seed + 17.3);
               const r3 = pseudoRandom(seed + 41.7);
 
+              // Continuous roadside fence along alleys (only skip at intersections/water/parks)
+              if (!road.isMain) {
+                const fOffset = road.width / 2 + 1.25;
+                const fx = baseX + nx * side * fOffset;
+                const fz = baseZ + nz * side * fOffset;
+                let fenceClear = true;
+                for (const rCheck of state.roads) {
+                  if (rCheck === road) continue;
+                  const minClear = rCheck.width / 2 + 1.2;
+                  for (let k = 0; k < rCheck.pts.length - 1; k++) {
+                    const ra = rCheck.pts[k];
+                    const rb = rCheck.pts[k + 1];
+                    if (closestPointOnSegment(fx, fz, ra.x, ra.z, rb.x, rb.z).distSq < minClear * minClear) {
+                      fenceClear = false;
+                      break;
+                    }
+                  }
+                  if (!fenceClear) break;
+                }
+                if (fenceClear && (!state.waters.length || minDistToSegments(fx, fz, state.waters) >= 5.0)) {
+                  let fInsideLand = false;
+                  for (const poly of landPolygons) {
+                    if (pointInPolygon(fx, fz, poly)) { fInsideLand = true; break; }
+                  }
+                  if (!fInsideLand) {
+                    const fenceMesh = new THREE.Mesh(SHARED_GEOS.unitBox, SHARED_MATS.fence);
+                    fenceMesh.userData = { sharedGeo: true, sharedMat: true };
+                    fenceMesh.scale.set(0.22, 1.35, stepSize);
+                    fenceMesh.position.set(fx, 0.675, fz);
+                    fenceMesh.rotation.y = angle;
+                    worldGroup.add(fenceMesh);
+                  }
+                }
+              }
+
               if (road.isMain && r1 > 0.95) continue;
               if (!road.isMain && r1 > 0.84) continue;
 
@@ -1721,20 +1779,28 @@ out geom;`;
               }
               if (!clear) continue;
 
+              // Face index facing the road: +X (0) when side > 0, -X (1) when side < 0
+              const frontFaceIdx = side > 0 ? 0 : 1;
+
               if (road.isMain) {
-                const wallMat = SHARED_MATS.shophouses[Math.floor(r3 * SHARED_MATS.shophouses.length)];
-                const mesh = new THREE.Mesh(SHARED_GEOS.unitBox, [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]);
+                const pair = SHARED_MATS.shophouses[Math.floor(r3 * SHARED_MATS.shophouses.length)];
+                const matArr = [pair.side, pair.side, roofMat, roofMat, pair.side, pair.side];
+                matArr[frontFaceIdx] = pair.front;
+                const mesh = new THREE.Mesh(SHARED_GEOS.unitBox, matArr);
                 mesh.userData = { sharedGeo: true, sharedMat: true };
                 mesh.scale.set(bd, height, bw);
                 mesh.position.set(bx, height / 2, bz);
                 mesh.rotation.y = angle;
                 worldGroup.add(mesh);
               } else {
-                // 5 diverse low-poly Thai residential house styles
-                const wallMat = SHARED_MATS.houses[Math.floor(r3 * SHARED_MATS.houses.length)];
+                // 5 diverse low-poly Thai residential house styles (strictly 1 front door facing road)
+                const pair = SHARED_MATS.houses[Math.floor(r3 * SHARED_MATS.houses.length)];
                 const hRoofMat = SHARED_MATS.houseRoofs[Math.floor(r2 * SHARED_MATS.houseRoofs.length)];
                 const houseStyle = Math.floor((r1 * 100) % 5);
-                const matArr = [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat];
+                const mainMatArr = [pair.side, pair.side, roofMat, roofMat, pair.side, pair.side];
+                mainMatArr[frontFaceIdx] = pair.front;
+                const sideMatArr = [pair.side, pair.side, roofMat, roofMat, pair.side, pair.side];
+
                 const houseGroup = new THREE.Group();
                 houseGroup.position.set(bx, 0, bz);
                 houseGroup.rotation.y = angle;
@@ -1750,35 +1816,30 @@ out geom;`;
                 };
 
                 if (houseStyle === 0) {
-                  // Style 0: 2-story main block + 1-story carport wing + gable roof
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.72, height, bw * 0.65, bd * 0.12, height / 2, -bw * 0.16);
-                  addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.74, 1.5, bw * 0.67, bd * 0.12, height, -bw * 0.16);
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.55, 3.0, bw * 0.38, -bd * 0.1, 1.5, bw * 0.32);
+                  // Style 0: 2-story main block (1 door) + 1-story carport wing + gable roof
+                  addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.72, height, bw * 0.65, bd * 0.12 * side, height / 2, -bw * 0.16);
+                  addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.74, 1.5, bw * 0.67, bd * 0.12 * side, height, -bw * 0.16);
+                  addPart(SHARED_GEOS.unitBox, sideMatArr, bd * 0.55, 3.0, bw * 0.38, -bd * 0.1 * side, 1.5, bw * 0.32);
                 } else if (houseStyle === 1) {
-                  // Style 1: 2-story house with hip roof + front porch canopy
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.85, height, bw * 0.9, 0, height / 2, 0);
+                  // Style 1: 2-story house (1 door) with hip roof + front porch canopy
+                  addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.85, height, bw * 0.9, 0, height / 2, 0);
                   addPart(SHARED_GEOS.hipRoof, hRoofMat, bd * 0.95, 1.8, bw * 0.98, 0, height, 0);
                   addPart(SHARED_GEOS.unitBox, hRoofMat, 1.8, 0.25, bw * 0.55, -bd * 0.48 * side, 3.1, 0);
                 } else if (houseStyle === 2) {
-                  // Style 2: Cozy 1-story house with hip roof + front terrace
+                  // Style 2: Cozy 1-story house (1 door) with hip roof
                   const h1 = 3.6 + r2 * 0.5;
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.88, h1, bw * 0.92, 0, h1 / 2, 0);
+                  addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.88, h1, bw * 0.92, 0, h1 / 2, 0);
                   addPart(SHARED_GEOS.hipRoof, hRoofMat, bd * 1.0, 1.7, bw * 1.02, 0, h1, 0);
                 } else if (houseStyle === 3) {
-                  // Style 3: L-shaped modern house with tilted shed roof
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.65, height, bw * 0.58, bd * 0.14, height / 2, -bw * 0.18);
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.78, height * 0.62, bw * 0.45, -bd * 0.08, (height * 0.62) / 2, bw * 0.25);
-                  addPart(SHARED_GEOS.unitBox, hRoofMat, bd * 0.75, 0.28, bw * 0.65, bd * 0.14, height + 0.14, -bw * 0.18, 0, 0);
+                  // Style 3: L-shaped modern house (1 door)
+                  addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.65, height, bw * 0.58, bd * 0.14 * side, height / 2, -bw * 0.18);
+                  addPart(SHARED_GEOS.unitBox, sideMatArr, bd * 0.78, height * 0.62, bw * 0.45, -bd * 0.08 * side, (height * 0.62) / 2, bw * 0.25);
+                  addPart(SHARED_GEOS.unitBox, hRoofMat, bd * 0.75, 0.28, bw * 0.65, bd * 0.14 * side, height + 0.14, -bw * 0.18);
                 } else {
-                  // Style 4: Overhanging 2nd floor modern Thai house + gable roof
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.7, height * 0.48, bw * 0.82, bd * 0.08, height * 0.24, 0);
-                  addPart(SHARED_GEOS.unitBox, matArr, bd * 0.92, height * 0.54, bw * 0.9, -bd * 0.05 * side, height * 0.73, 0);
+                  // Style 4: Overhanging 2nd floor modern Thai house (1 door on ground floor)
+                  addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.7, height * 0.48, bw * 0.82, bd * 0.08 * side, height * 0.24, 0);
+                  addPart(SHARED_GEOS.unitBox, sideMatArr, bd * 0.92, height * 0.54, bw * 0.9, -bd * 0.05 * side, height * 0.73, 0);
                   addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.96, 1.4, bw * 0.94, -bd * 0.05 * side, height, 0);
-                }
-
-                // Front fence wall/gate facing the road (~70% of houses)
-                if (r2 < 0.72) {
-                  addPart(SHARED_GEOS.unitBox, SHARED_MATS.fence, 0.22, 1.35, bw * 0.94, -side * (bd / 2 + 1.2), 0.675, 0);
                 }
 
                 // Front-yard tree (~50% of houses)
