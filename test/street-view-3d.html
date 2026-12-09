@@ -2233,21 +2233,80 @@ out geom;`;
         }
       }
 
-      // 4B. Traffic Signals & Green Direction Signs at 4-way intersections
+      // 4B. Traffic Signals & Green Direction Signs at 4-way intersections (strictly off asphalt)
+      const placeOnSidewalk = (px, pz) => {
+        let x = px;
+        let z = pz;
+        for (let pass = 0; pass < 2; pass++) {
+          for (const r of state.roads) {
+            if (!r.isDriveable || r.isBridge) continue;
+            const minClear = r.width / 2 + 0.65;
+            for (let k = 0; k < r.pts.length - 1; k++) {
+              const ra = r.pts[k];
+              const rb = r.pts[k + 1];
+              const cp = closestPointOnSegment(x, z, ra.x, ra.z, rb.x, rb.z);
+              if (cp.distSq < minClear * minClear) {
+                const d = Math.sqrt(cp.distSq);
+                if (d < 0.05) return null;
+                const push = (minClear - d) / d;
+                x += (x - cp.x) * push;
+                z += (z - cp.z) * push;
+              }
+            }
+          }
+        }
+        // Final strict verification against all driveable roads
+        for (const r of state.roads) {
+          if (!r.isDriveable || r.isBridge) continue;
+          const strictMin = r.width / 2 + 0.45;
+          for (let k = 0; k < r.pts.length - 1; k++) {
+            const ra = r.pts[k];
+            const rb = r.pts[k + 1];
+            if (closestPointOnSegment(x, z, ra.x, ra.z, rb.x, rb.z).distSq < strictMin * strictMin) {
+              return null;
+            }
+          }
+        }
+        return { x, z };
+      };
+
       const signalHousingMat = SHARED_MATS.trafficHousing;
       const signalMats = [
         signalHousingMat, signalHousingMat, signalHousingMat, signalHousingMat,
         SHARED_MATS.trafficLightFace, SHARED_MATS.trafficLightFace
       ];
       for (const inter of majorIntersections) {
-        const cornerDist = inter.maxW / 2 + 1.5;
-        const cornerAngles = inter.isFourWay
-          ? [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]
-          : [Math.PI * 0.25, Math.PI * 1.25];
+        // Find primary road tangent at this intersection
+        let dirX = 1, dirZ = 0, bestW = 0;
+        for (const r of mainRoads) {
+          if (r.isBridge) continue;
+          for (let k = 0; k < r.pts.length - 1; k++) {
+            const ra = r.pts[k];
+            const rb = r.pts[k + 1];
+            if (closestPointOnSegment(inter.x, inter.z, ra.x, ra.z, rb.x, rb.z).distSq < 100 && r.width >= bestW) {
+              const l = Math.hypot(rb.x - ra.x, rb.z - ra.z) || 1;
+              dirX = (rb.x - ra.x) / l;
+              dirZ = (rb.z - ra.z) / l;
+              bestW = r.width;
+            }
+          }
+        }
+        const nx = -dirZ;
+        const nz = dirX;
+        const cornerDist = inter.maxW / 2 + 1.4;
+        const cornerSigns = inter.isFourWay
+          ? [[1, 1], [-1, 1], [-1, -1], [1, -1]]
+          : [[1, 1], [-1, -1]];
 
-        for (const cAng of cornerAngles) {
-          const px = inter.x + Math.cos(cAng) * cornerDist;
-          const pz = inter.z + Math.sin(cAng) * cornerDist;
+        let signCorner = null;
+        for (const [su, sv] of cornerSigns) {
+          const rawX = inter.x + dirX * su * cornerDist + nx * sv * cornerDist;
+          const rawZ = inter.z + dirZ * su * cornerDist + nz * sv * cornerDist;
+          const cleared = placeOnSidewalk(rawX, rawZ);
+          if (!cleared) continue;
+          const { x: px, z: pz } = cleared;
+          if (!signCorner) signCorner = { x: px, z: pz, su, sv };
+
           const pole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
           pole.userData = { sharedGeo: true, sharedMat: true };
           pole.position.set(px, 2.7, pz);
@@ -2275,41 +2334,52 @@ out geom;`;
           worldGroup.add(lightBox);
         }
 
-        // Highway green direction sign (ป้ายบอกทาง) on the first corner
-        const signAng = Math.PI * 0.25;
-        const sx = inter.x + Math.cos(signAng) * (cornerDist + 0.6);
-        const sz = inter.z + Math.sin(signAng) * (cornerDist + 0.6);
-        const signPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
-        signPole.userData = { sharedGeo: true, sharedMat: true };
-        signPole.scale.set(0.85, 0.78, 0.85);
-        signPole.position.set(sx, 2.1, sz);
-        worldGroup.add(signPole);
+        // Highway green direction sign (ป้ายบอกทาง) on sidewalk corner (readable from both sides)
+        if (signCorner) {
+          const sx = signCorner.x + dirX * signCorner.su * 1.2;
+          const sz = signCorner.z + dirZ * signCorner.su * 1.2;
+          const clearedSign = placeOnSidewalk(sx, sz) || signCorner;
 
-        const signCanvas = document.createElement('canvas');
-        signCanvas.width = 256;
-        signCanvas.height = 128;
-        const sctx = signCanvas.getContext('2d');
-        sctx.fillStyle = '#15803d';
-        sctx.fillRect(0, 0, 256, 128);
-        sctx.strokeStyle = '#ffffff';
-        sctx.lineWidth = 6;
-        sctx.strokeRect(5, 5, 246, 118);
-        sctx.fillStyle = '#ffffff';
-        sctx.font = 'bold 22px system-ui, sans-serif';
-        sctx.textAlign = 'left';
-        sctx.textBaseline = 'middle';
-        const line1 = `↑ ${inter.roadNames[0] || 'ทางตรง'}`.slice(0, 18);
-        const line2 = `↔ ${inter.roadNames[1] || 'แยกขวาง'}`.slice(0, 18);
-        sctx.fillText(line1, 18, 42);
-        sctx.fillStyle = '#fde047';
-        sctx.fillText(line2, 18, 86);
-        const signTex = new THREE.CanvasTexture(signCanvas);
-        const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
-        const signMesh = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
-        signMesh.userData.sharedGeo = true;
-        signMesh.position.set(sx, 3.85, sz);
-        signMesh.rotation.y = Math.atan2(inter.x - sx, inter.z - sz);
-        worldGroup.add(signMesh);
+          const signPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
+          signPole.userData = { sharedGeo: true, sharedMat: true };
+          signPole.scale.set(0.85, 0.78, 0.85);
+          signPole.position.set(clearedSign.x, 2.1, clearedSign.z);
+          worldGroup.add(signPole);
+
+          const signCanvas = document.createElement('canvas');
+          signCanvas.width = 256;
+          signCanvas.height = 128;
+          const sctx = signCanvas.getContext('2d');
+          sctx.fillStyle = '#15803d';
+          sctx.fillRect(0, 0, 256, 128);
+          sctx.strokeStyle = '#ffffff';
+          sctx.lineWidth = 6;
+          sctx.strokeRect(5, 5, 246, 118);
+          sctx.fillStyle = '#ffffff';
+          sctx.font = 'bold 22px system-ui, sans-serif';
+          sctx.textAlign = 'left';
+          sctx.textBaseline = 'middle';
+          const line1 = `↑ ${inter.roadNames[0] || 'ทางตรง'}`.slice(0, 18);
+          const line2 = `↔ ${inter.roadNames[1] || 'แยกขวาง'}`.slice(0, 18);
+          sctx.fillText(line1, 18, 42);
+          sctx.fillStyle = '#fde047';
+          sctx.fillText(line2, 18, 86);
+          const signTex = new THREE.CanvasTexture(signCanvas);
+          const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+          const signYaw = Math.atan2(dirX, dirZ);
+
+          const signFront = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
+          signFront.userData.sharedGeo = true;
+          signFront.position.set(clearedSign.x, 3.85, clearedSign.z);
+          signFront.rotation.y = signYaw;
+          worldGroup.add(signFront);
+
+          const signBack = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
+          signBack.userData.sharedGeo = true;
+          signBack.position.set(clearedSign.x, 3.85, clearedSign.z);
+          signBack.rotation.y = signYaw + Math.PI;
+          worldGroup.add(signBack);
+        }
       }
 
       // 4C. Roadside Street Lamps (InstancedMesh for Android performance)
