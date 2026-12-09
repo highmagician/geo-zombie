@@ -2334,6 +2334,74 @@ out geom;`;
         worldGroup.add(zebraInst);
       }
 
+      // Pass 5: Scatter procedural trees in open grassy fields / parks (InstancedMesh = 2 draw calls)
+      const openTrees = [];
+      const treeGridStep = 16;
+      for (let gx = -208; gx <= 208; gx += treeGridStep) {
+        for (let gz = -208; gz <= 208; gz += treeGridStep) {
+          const seed = gx * 0.137 + gz * 0.293 + 7.1;
+          const r1 = pseudoRandom(seed);
+          if (r1 < 0.28) continue; // natural gaps / clearings
+          const r2 = pseudoRandom(seed + 19.7);
+          const r3 = pseudoRandom(seed + 43.3);
+          const tx = gx + (r2 - 0.5) * 12;
+          const tz = gz + (r3 - 0.5) * 12;
+
+          let blocked = false;
+          for (const road of state.roads) {
+            const minClear = road.width / 2 + (road.isMain ? 5.0 : 3.2);
+            const minClearSq = minClear * minClear;
+            for (let k = 0; k < road.pts.length - 1; k++) {
+              const ra = road.pts[k];
+              const rb = road.pts[k + 1];
+              if (closestPointOnSegment(tx, tz, ra.x, ra.z, rb.x, rb.z).distSq < minClearSq) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) break;
+          }
+          if (blocked) continue;
+
+          for (const ob of occupiedBuildings) {
+            const minB = Math.max(8.5, ob.radius + 5.2);
+            if ((tx - ob.cx) ** 2 + (tz - ob.cz) ** 2 < minB * minB) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+
+          if (state.waters.length && minDistToSegments(tx, tz, state.waters) < 4.5) continue;
+
+          const scale = 0.8 + r1 * 0.65;
+          openTrees.push({ x: tx, z: tz, scale, yaw: r2 * Math.PI * 2 });
+        }
+      }
+
+      if (openTrees.length > 0) {
+        const trunkInst = new THREE.InstancedMesh(SHARED_GEOS.treeTrunk, treeTrunkMat, openTrees.length);
+        const crownInst = new THREE.InstancedMesh(SHARED_GEOS.treeCrown, treeLeafMat, openTrees.length);
+        trunkInst.userData = { sharedGeo: true, sharedMat: true };
+        crownInst.userData = { sharedGeo: true, sharedMat: true };
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < openTrees.length; i++) {
+          const t = openTrees[i];
+          dummy.position.set(t.x, 0.9 * t.scale, t.z);
+          dummy.rotation.set(0, t.yaw, 0);
+          dummy.scale.set(t.scale, t.scale, t.scale);
+          dummy.updateMatrix();
+          trunkInst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(t.x, 3.1 * t.scale, t.z);
+          dummy.updateMatrix();
+          crownInst.setMatrixAt(i, dummy.matrix);
+        }
+        trunkInst.instanceMatrix.needsUpdate = true;
+        crownInst.instanceMatrix.needsUpdate = true;
+        worldGroup.add(trunkInst, crownInst);
+      }
+
       statBuildings.textContent = state.buildings.length;
       statRoads.textContent = state.roads.length;
     }
