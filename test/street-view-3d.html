@@ -292,9 +292,7 @@
 
     <div class="info-bar">
       <button id="btn-gps" class="btn-pill blue">📍 ใช้ GPS จริง</button>
-      <button id="btn-sample" class="btn-pill">🏙️ ซอยอิสรภาพ 33</button>
       <button id="btn-gyro" class="btn-pill">🧭 Gyro: ปิด</button>
-      <button id="btn-snap" class="btn-pill">🛣️ Snap ถนน</button>
       <button id="btn-theme" class="btn-pill">☀️ กลางวัน</button>
     </div>
 
@@ -378,9 +376,7 @@
     const statHeading = document.getElementById('stat-heading');
     const statPos = document.getElementById('stat-pos');
     const btnGps = document.getElementById('btn-gps');
-    const btnSample = document.getElementById('btn-sample');
     const btnGyro = document.getElementById('btn-gyro');
-    const btnSnap = document.getElementById('btn-snap');
     const btnTheme = document.getElementById('btn-theme');
     const radarCanvas = document.getElementById('radar');
     const radarCtx = radarCanvas.getContext('2d');
@@ -388,6 +384,13 @@
     function setStatus(text, type = 'active') {
       statusText.textContent = text;
       statusPill.className = 'status-pill ' + type;
+    }
+
+    function updateGpsButtonUI() {
+      const isWatching = state.gpsWatchId !== null;
+      btnGps.classList.toggle('active', isWatching);
+      btnGps.classList.toggle('blue', !isWatching);
+      btnGps.textContent = isWatching ? '📍 GPS: เปิด' : '📍 ใช้ GPS จริง';
     }
 
     // =========================================================
@@ -1500,6 +1503,7 @@ out geom;`;
         if (state.gpsWatchId !== null) {
           navigator.geolocation.clearWatch(state.gpsWatchId);
           state.gpsWatchId = null;
+          updateGpsButtonUI();
           setStatus('หยุดติดตาม GPS (เดินด้วยคีย์บอร์ด)', 'active');
         }
       }
@@ -1536,6 +1540,7 @@ out geom;`;
       if (state.gpsWatchId !== null) {
         navigator.geolocation.clearWatch(state.gpsWatchId);
         state.gpsWatchId = null;
+        updateGpsButtonUI();
         setStatus('หยุดติดตาม GPS (เดินด้วย Joystick)', 'active');
       }
       joyPointerId = e.pointerId;
@@ -1716,7 +1721,14 @@ out geom;`;
     }
 
     // Live GPS
-    function startLiveGPS() {
+    function toggleLiveGPS() {
+      if (state.gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+        updateGpsButtonUI();
+        setStatus('ปิดการติดตาม GPS แล้ว', 'active');
+        return;
+      }
       if (!navigator.geolocation) {
         setStatus('เบราว์เซอร์ไม่รองรับ GPS', 'warn');
         return;
@@ -1744,8 +1756,10 @@ out geom;`;
             null,
             { enableHighAccuracy: true, maximumAge: 3000 }
           );
+          updateGpsButtonUI();
         },
         (err) => {
+          updateGpsButtonUI();
           setStatus('GPS ผิดพลาด: ' + err.message, 'warn');
         },
         { enableHighAccuracy: true, timeout: 10000 }
@@ -1753,16 +1767,8 @@ out geom;`;
     }
 
     // Button Events
-    btnGps.addEventListener('click', startLiveGPS);
-    btnSample.addEventListener('click', () => {
-      if (state.gpsWatchId !== null) {
-        navigator.geolocation.clearWatch(state.gpsWatchId);
-        state.gpsWatchId = null;
-      }
-      loadArea(SAMPLE_LOCATION.lat, SAMPLE_LOCATION.lon, SAMPLE_LOCATION.label);
-    });
+    btnGps.addEventListener('click', toggleLiveGPS);
     btnGyro.addEventListener('click', toggleGyro);
-    btnSnap.addEventListener('click', () => snapPlayerToNearestRoad(false));
     btnTheme.addEventListener('click', () => applyTheme(!state.isDay));
 
     // =========================================================
