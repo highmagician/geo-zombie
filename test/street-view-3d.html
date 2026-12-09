@@ -783,6 +783,25 @@
         toilets: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#e0f2fe', '#0284c7', 1, 'side', 0.2, 0.25), flatShading: true }),
         other: new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d6d3d1', '#334155', 3, 'side', 0.15, 0.12), flatShading: true })
       },
+      osmAlleyHouses: [
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#f3f4f6', '#334155', 2, 'side', 0.18, 0.16), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#fef3c7', '#475569', 2, 'side', 0.18, 0.16), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#d1fae5', '#1e3a5f', 2, 'side', 0.18, 0.16), flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: makeFacadeTex('#ffe4e6', '#334155', 2, 'side', 0.18, 0.16), flatShading: true })
+      ],
+      houseDoor: new THREE.MeshLambertMaterial({
+        map: makeCanvasTex(32, 64, (ctx, w, h) => {
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(3, 3, w - 6, h - 3);
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(6, 7, w - 12, 20);
+          ctx.fillRect(6, 33, w - 12, 24);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(w - 8, 32, 3, 5);
+        })
+      }),
       awning: new THREE.MeshLambertMaterial({
         map: makeCanvasTex(64, 32, (ctx, w, h) => {
           for (let x = 0; x < w; x += 16) {
@@ -1902,6 +1921,7 @@ out geom;`;
         let wallMat = SHARED_MATS.osmWalls[context] || SHARED_MATS.osmWalls.other;
         let bRoofMat = roofMat;
 
+        let isResidentialAlley = false;
         if (bType === 'temple' || aType === 'place_of_worship') {
           wallMat = SHARED_MATS.osmWalls.temple;
           bRoofMat = SHARED_MATS.templeRoof;
@@ -1923,8 +1943,10 @@ out geom;`;
           wallMat = SHARED_MATS.osmWalls.shop;
         } else if (['commercial', 'retail', 'office', 'supermarket'].includes(bType) || ['bank', 'atm'].includes(aType)) {
           wallMat = SHARED_MATS.osmWalls.commercial;
-        } else if (['house', 'detached', 'residential', 'bungalow'].includes(bType)) {
-          wallMat = SHARED_MATS.osmWalls.alley;
+        } else if (['house', 'detached', 'residential', 'bungalow'].includes(bType) || (context === 'alley' && height < 9.5)) {
+          isResidentialAlley = true;
+          const hSeed = pseudoRandom((id || 1) * 0.013 + cx * 0.17 + cz * 0.23);
+          wallMat = SHARED_MATS.osmAlleyHouses[Math.floor(hSeed * SHARED_MATS.osmAlleyHouses.length)];
         }
 
         const mesh = new THREE.Mesh(extrudeGeo, [bRoofMat, wallMat]);
@@ -1972,10 +1994,49 @@ out geom;`;
             awningMesh.rotation.x = 0.28;
             worldGroup.add(awningMesh);
           }
+        } else if (isResidentialAlley || wallMat === SHARED_MATS.osmWalls.other || aType === 'toilets' || wallMat === SHARED_MATS.osmWalls.school || wallMat === SHARED_MATS.osmWalls.hospital || wallMat === SHARED_MATS.osmWalls.apartments) {
+          // Add 1 road-facing 3D front door on residential / generic OSM buildings
+          let bestEdge = null;
+          let bestRoadDistSq = Infinity;
+          for (let i = 0; i < pts.length; i++) {
+            const p1 = pts[i];
+            const p2 = pts[(i + 1) % pts.length];
+            const edgeLen = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+            if (edgeLen < 2.2) continue;
+            const mx = (p1.x + p2.x) / 2;
+            const mz = (p1.z + p2.z) / 2;
+            let minRSq = Infinity;
+            for (const r of state.roads) {
+              if (!r.isDriveable) continue;
+              for (let k = 0; k < r.pts.length - 1; k++) {
+                const dSq = closestPointOnSegment(mx, mz, r.pts[k].x, r.pts[k].z, r.pts[k + 1].x, r.pts[k + 1].z).distSq;
+                if (dSq < minRSq) minRSq = dSq;
+              }
+            }
+            if (minRSq < bestRoadDistSq) {
+              bestRoadDistSq = minRSq;
+              bestEdge = { p1, p2, edgeLen, mx, mz };
+            }
+          }
+          if (bestEdge) {
+            const { p1, p2, edgeLen, mx, mz } = bestEdge;
+            let onx = -(p2.z - p1.z) / edgeLen;
+            let onz = (p2.x - p1.x) / edgeLen;
+            if (onx * (mx - cx) + onz * (mz - cz) < 0) {
+              onx = -onx;
+              onz = -onz;
+            }
+            const doorMesh = new THREE.Mesh(SHARED_GEOS.unitBox, SHARED_MATS.houseDoor);
+            doorMesh.userData = { sharedGeo: true, sharedMat: true };
+            doorMesh.scale.set(1.15, 2.15, 0.14);
+            doorMesh.position.set(mx + onx * 0.06, 1.075, mz + onz * 0.06);
+            doorMesh.rotation.y = Math.atan2(onx, onz);
+            worldGroup.add(doorMesh);
+          }
         }
 
-        // Add pitched gable roof on temple buildings aligned along their longest edge
-        if (bType === 'temple' || aType === 'place_of_worship') {
+        // Add pitched roof on temples and residential alley OSM houses aligned along their longest edge
+        if (bType === 'temple' || aType === 'place_of_worship' || isResidentialAlley) {
           let bestLenSq = 0;
           let bestDx = 1;
           let bestDz = 0;
@@ -2011,8 +2072,12 @@ out geom;`;
           const midV = (minV + maxV) / 2;
           const roofCx = cx + midU * cosA + midV * sinA;
           const roofCz = cz - midU * sinA + midV * cosA;
-          const roofH = Math.min(4.8, Math.max(2.0, uSpan * 0.28));
-          const gableMesh = new THREE.Mesh(SHARED_GEOS.gableRoof, SHARED_MATS.templeRoof);
+          const isTemple = bType === 'temple' || aType === 'place_of_worship';
+          const roofH = isTemple ? Math.min(4.8, Math.max(2.0, uSpan * 0.28)) : Math.min(2.2, Math.max(1.2, Math.min(uSpan, vSpan) * 0.22));
+          const rSeed = pseudoRandom((id || 1) * 0.031 + cx * 0.11);
+          const roofGeo = isTemple ? SHARED_GEOS.gableRoof : (rSeed > 0.4 ? SHARED_GEOS.hipRoof : SHARED_GEOS.gableRoof);
+          const rMat = isTemple ? SHARED_MATS.templeRoof : SHARED_MATS.houseRoofs[Math.floor(rSeed * SHARED_MATS.houseRoofs.length)];
+          const gableMesh = new THREE.Mesh(roofGeo, rMat);
           gableMesh.userData = { sharedGeo: true, sharedMat: true };
           gableMesh.scale.set(uSpan * 0.92, roofH, vSpan * 0.92);
           gableMesh.position.set(roofCx, height, roofCz);
