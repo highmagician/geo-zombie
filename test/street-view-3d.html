@@ -580,16 +580,45 @@
       }
     });
 
-    const fenceTex = makeCanvasTex(64, 64, (ctx, w, h) => {
-      ctx.fillStyle = '#cbd5e1';
+    const fenceWallTex = makeCanvasTex(128, 64, (ctx, w, h) => {
+      // Concrete plaster wall + coping cap + subtle upper iron grille
+      ctx.fillStyle = '#d1d5db';
       ctx.fillRect(0, 0, w, h);
-      // Gate bars on upper half
-      ctx.fillStyle = '#475569';
-      for (let x = 4; x < w; x += 10) {
-        ctx.fillRect(x, 4, 4, h * 0.55);
-      }
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(0, h * 0.6, w, 4);
+      ctx.fillRect(0, 0, w, 6);
+      ctx.fillRect(0, h - 6, w, 6);
+      // Horizontal mortar lines
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.2)';
+      ctx.fillRect(0, Math.round(h * 0.5), w, 2);
+      // Pillar trim at edges
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 8, h);
+      ctx.fillRect(w - 8, 0, 8, h);
+    });
+
+    const fenceGateTex = makeCanvasTex(128, 64, (ctx, w, h) => {
+      // Concrete wall left/right + metal/wood gate in center
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, 0, w, 5);
+      // Gate opening in center (48% of width)
+      const gx = Math.round(w * 0.24);
+      const gw = Math.round(w * 0.52);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(gx, 4, gw, h - 4);
+      // Gate vertical bars
+      ctx.fillStyle = '#94a3b8';
+      for (let x = gx + 5; x < gx + gw - 3; x += 8) {
+        ctx.fillRect(x, 6, 3, h - 10);
+      }
+      // Horizontal gate frame bar
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(gx, Math.round(h * 0.52), gw, 4);
+      // Gate pillars
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(gx - 6, 0, 6, h);
+      ctx.fillRect(gx + gw, 0, 6, h);
     });
 
     const SHARED_MATS = {
@@ -613,7 +642,8 @@
       bridgePillar: new THREE.MeshLambertMaterial({ color: 0x64748b }),
       overpassConcrete: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0xe2e8f0, side: THREE.DoubleSide }),
       overpassRailPanel: new THREE.MeshLambertMaterial({ map: overpassRailTex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }),
-      fence: new THREE.MeshLambertMaterial({ map: fenceTex }),
+      fenceWall: new THREE.MeshLambertMaterial({ map: fenceWallTex }),
+      fenceGate: new THREE.MeshLambertMaterial({ map: fenceGateTex }),
       houseRoofs: [
         new THREE.MeshLambertMaterial({ color: 0x1e3a5f, flatShading: true }), // Navy blue roof
         new THREE.MeshLambertMaterial({ color: 0xb45309, flatShading: true }), // Terracotta roof
@@ -1690,41 +1720,6 @@ out geom;`;
               const r2 = pseudoRandom(seed + 17.3);
               const r3 = pseudoRandom(seed + 41.7);
 
-              // Continuous roadside fence along alleys (only skip at intersections/water/parks)
-              if (!road.isMain) {
-                const fOffset = road.width / 2 + 1.25;
-                const fx = baseX + nx * side * fOffset;
-                const fz = baseZ + nz * side * fOffset;
-                let fenceClear = true;
-                for (const rCheck of state.roads) {
-                  if (rCheck === road) continue;
-                  const minClear = rCheck.width / 2 + 1.2;
-                  for (let k = 0; k < rCheck.pts.length - 1; k++) {
-                    const ra = rCheck.pts[k];
-                    const rb = rCheck.pts[k + 1];
-                    if (closestPointOnSegment(fx, fz, ra.x, ra.z, rb.x, rb.z).distSq < minClear * minClear) {
-                      fenceClear = false;
-                      break;
-                    }
-                  }
-                  if (!fenceClear) break;
-                }
-                if (fenceClear && (!state.waters.length || minDistToSegments(fx, fz, state.waters) >= 5.0)) {
-                  let fInsideLand = false;
-                  for (const poly of landPolygons) {
-                    if (pointInPolygon(fx, fz, poly)) { fInsideLand = true; break; }
-                  }
-                  if (!fInsideLand) {
-                    const fenceMesh = new THREE.Mesh(SHARED_GEOS.unitBox, SHARED_MATS.fence);
-                    fenceMesh.userData = { sharedGeo: true, sharedMat: true };
-                    fenceMesh.scale.set(0.22, 1.35, stepSize);
-                    fenceMesh.position.set(fx, 0.675, fz);
-                    fenceMesh.rotation.y = angle;
-                    worldGroup.add(fenceMesh);
-                  }
-                }
-              }
-
               if (road.isMain && r1 > 0.95) continue;
               if (!road.isMain && r1 > 0.84) continue;
 
@@ -1840,6 +1835,48 @@ out geom;`;
                   addPart(SHARED_GEOS.unitBox, mainMatArr, bd * 0.7, height * 0.48, bw * 0.82, bd * 0.08 * side, height * 0.24, 0);
                   addPart(SHARED_GEOS.unitBox, sideMatArr, bd * 0.92, height * 0.54, bw * 0.9, -bd * 0.05 * side, height * 0.73, 0);
                   addPart(SHARED_GEOS.gableRoof, hRoofMat, bd * 0.96, 1.4, bw * 0.94, -bd * 0.05 * side, height, 0);
+                }
+
+                // Per-house 1.8m front fence + gate and side property divider walls
+                const fenceH = 1.85;
+                const fenceLocalX = -side * (bd / 2 + setback - 1.25);
+                const fWorldX = baseX + nx * side * (road.width / 2 + 1.25);
+                const fWorldZ = baseZ + nz * side * (road.width / 2 + 1.25);
+                const halfSpan = stepSize * 0.48;
+                const checkPts = [
+                  { x: fWorldX, z: fWorldZ },
+                  { x: fWorldX + dirX * halfSpan, z: fWorldZ + dirZ * halfSpan },
+                  { x: fWorldX - dirX * halfSpan, z: fWorldZ - dirZ * halfSpan }
+                ];
+                let fenceClear = true;
+                for (const cp of checkPts) {
+                  for (const rCheck of state.roads) {
+                    if (rCheck === road) continue;
+                    const minC = rCheck.width / 2 + 0.7;
+                    for (let k = 0; k < rCheck.pts.length - 1; k++) {
+                      const ra = rCheck.pts[k];
+                      const rb = rCheck.pts[k + 1];
+                      if (closestPointOnSegment(cp.x, cp.z, ra.x, ra.z, rb.x, rb.z).distSq < minC * minC) {
+                        fenceClear = false;
+                        break;
+                      }
+                    }
+                    if (!fenceClear) break;
+                  }
+                  if (!fenceClear) break;
+                }
+
+                if (fenceClear) {
+                  const fw = SHARED_MATS.fenceWall;
+                  const fg = SHARED_MATS.fenceGate;
+                  const frontFenceMats = [fw, fw, fw, fw, fw, fw];
+                  frontFenceMats[frontFaceIdx] = fg;
+                  addPart(SHARED_GEOS.unitBox, frontFenceMats, 0.22, fenceH, stepSize, fenceLocalX, fenceH / 2, 0);
+
+                  // Side divider wall separating each house plot
+                  const divLen = bd + setback - 1.25;
+                  const divCenterX = (fenceLocalX + side * (bd / 2)) / 2;
+                  addPart(SHARED_GEOS.unitBox, fw, divLen, fenceH, 0.2, divCenterX, fenceH / 2, stepSize / 2);
                 }
 
                 // Front-yard tree (~50% of houses)
