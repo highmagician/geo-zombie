@@ -335,7 +335,7 @@
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ];
 
-    const CACHE_KEY = 'geo_zombie_osm_cache_v2';
+    const CACHE_KEY = 'geo_zombie_osm_cache_v3';
     const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
     const state = {
@@ -952,9 +952,11 @@ out geom;`;
             const isDriveable = !['footway', 'path', 'cycleway', 'steps', 'pedestrian'].includes(tags.highway);
             const isBridge = Boolean(tags.bridge && tags.bridge !== 'no');
 
+            let bridgeMaxH = 0;
             if (isBridge) {
-              // Elevate bridge smoothly from ground level at both ends up to +2.3m in the middle
-              const subPts = subdividePolyline(pts, 12);
+              // Elevate bridge smoothly based on length:
+              // small canal bridge (<=15m): 0.5-1.0m, medium (15-45m): 1-3m, large river bridge (>45m): up to 9.5m (2-3 stories)
+              const subPts = subdividePolyline(pts, 14);
               const baseY = isMain ? 0.05 : 0.035;
               let totalLen = 0;
               const cumDist = [0];
@@ -962,10 +964,16 @@ out geom;`;
                 totalLen += Math.hypot(subPts[i + 1].x - subPts[i].x, subPts[i + 1].z - subPts[i].z);
                 cumDist.push(totalLen);
               }
-              const maxH = 2.3;
+              if (totalLen <= 15) {
+                bridgeMaxH = 0.5 + (totalLen / 15) * 0.5;
+              } else if (totalLen <= 45) {
+                bridgeMaxH = 1.0 + ((totalLen - 15) / 30) * 2.0;
+              } else {
+                bridgeMaxH = Math.min(9.5, 3.0 + ((totalLen - 45) / 75) * 6.5);
+              }
               const ys = cumDist.map(d => {
                 const t = totalLen > 0 ? d / totalLen : 0;
-                return baseY + maxH * Math.sin(Math.PI * t);
+                return baseY + bridgeMaxH * Math.sin(Math.PI * t);
               });
 
               const geo = buildRibbonGeometry(subPts, w, ys);
@@ -993,8 +1001,9 @@ out geom;`;
                 worldGroup.add(new THREE.Mesh(railGeoL, bridgeRailMat));
                 worldGroup.add(new THREE.Mesh(railGeoR, bridgeRailMat));
 
-                // Support pillars at 30% and 70% span
-                for (const frac of [0.3, 0.7]) {
+                // Support pillars along elevated span
+                const pillarFracs = totalLen > 45 ? [0.2, 0.4, 0.6, 0.8] : [0.3, 0.7];
+                for (const frac of pillarFracs) {
                   const idx = Math.floor((subPts.length - 1) * frac);
                   const hPillar = ys[idx];
                   if (hPillar > 0.6) {
@@ -1036,14 +1045,14 @@ out geom;`;
               const mid = pts[Math.floor(pts.length / 2)];
               const emoji = isBridge ? '🌉' : '🛣️';
               const sprite = createLabelSprite(`${emoji} ${tags.name}`, 'rgba(15, 23, 42, 0.85)', '#f59e0b');
-              sprite.position.set(mid.x, isBridge ? 5.8 : 4.2, mid.z);
+              sprite.position.set(mid.x, isBridge ? (bridgeMaxH + 2.5) : 4.2, mid.z);
               worldGroup.add(sprite);
             }
           } else if (tags.waterway || tags.natural === 'water') {
             if (tags.natural === 'water' && pts.length >= 3) {
               addAreaPolygon(pts, 0x0284c7, 0.025, true, true);
             } else {
-              const wWater = tags.waterway === 'river' ? 35.0 : 9.0;
+              const wWater = tags.waterway === 'river' ? 180.0 : 9.0;
               const geo = buildRibbonGeometry(pts, wWater, 0.025);
               if (geo) {
                 worldGroup.add(new THREE.Mesh(geo, waterMat));
@@ -1060,11 +1069,54 @@ out geom;`;
           const isWaterRel = tags.natural === 'water' || tags.waterway;
           const areaStyle = isWaterRel ? { color: 0x0284c7, y: 0.025, isWater: true, blockGen: true } : getAreaStyle(tags);
           if (areaStyle) {
-            for (const m of el.members) {
-              if (m.role === 'outer' && Array.isArray(m.geometry) && m.geometry.length >= 3) {
-                const pts = m.geometry.map(g => latLonToXZ(g.lat, g.lon));
-                addAreaPolygon(pts, areaStyle.color, areaStyle.y, Boolean(areaStyle.isWater), areaStyle.blockGen);
+            // Stitch multi-segment outer ways into closed rings (essential for wide rivers like Chao Phraya)
+            const segs = el.members
+              .filter(m => m.role === 'outer' && Array.isArray(m.geometry) && m.geometry.length >= 2)
+              .map(m => m.geometry.map(g => latLonToXZ(g.lat, g.lon)));
+
+            const rings = [];
+            const epsSq = 9.0; // 3m endpoint match tolerance
+            while (segs.length > 0) {
+              const ring = [...segs.shift()];
+              let merged = true;
+              while (merged && segs.length > 0) {
+                merged = false;
+                const head = ring[0];
+                const tail = ring[ring.length - 1];
+                if ((head.x - tail.x) ** 2 + (head.z - tail.z) ** 2 <= epsSq && ring.length >= 3) break;
+
+                for (let i = 0; i < segs.length; i++) {
+                  const s = segs[i];
+                  const sHead = s[0];
+                  const sTail = s[s.length - 1];
+                  if ((tail.x - sHead.x) ** 2 + (tail.z - sHead.z) ** 2 <= epsSq) {
+                    ring.push(...s.slice(1));
+                    segs.splice(i, 1);
+                    merged = true;
+                    break;
+                  } else if ((tail.x - sTail.x) ** 2 + (tail.z - sTail.z) ** 2 <= epsSq) {
+                    ring.push(...s.slice(0, -1).reverse());
+                    segs.splice(i, 1);
+                    merged = true;
+                    break;
+                  } else if ((head.x - sTail.x) ** 2 + (head.z - sTail.z) ** 2 <= epsSq) {
+                    ring.unshift(...s.slice(0, -1));
+                    segs.splice(i, 1);
+                    merged = true;
+                    break;
+                  } else if ((head.x - sHead.x) ** 2 + (head.z - sHead.z) ** 2 <= epsSq) {
+                    ring.unshift(...s.slice(1).reverse());
+                    segs.splice(i, 1);
+                    merged = true;
+                    break;
+                  }
+                }
               }
+              if (ring.length >= 3) rings.push(ring);
+            }
+
+            for (const ring of rings) {
+              addAreaPolygon(ring, areaStyle.color, areaStyle.y, Boolean(areaStyle.isWater), areaStyle.blockGen);
             }
           }
         } else if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
