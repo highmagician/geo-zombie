@@ -984,14 +984,27 @@ out geom;`;
                 });
               }
 
+              const overpassConcreteMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide });
+              const overpassRoofMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide });
+              const overpassTrussMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+
               const geo = buildRibbonGeometry(subPts, w, ys);
               if (geo) {
-                worldGroup.add(new THREE.Mesh(geo, bridgeDeckMat));
+                worldGroup.add(new THREE.Mesh(geo, isOverpass ? overpassConcreteMat : bridgeDeckMat));
 
-                // Side railings along bridge edges
+                if (isOverpass) {
+                  // Roof canopy at +2.35m above deck
+                  const roofYs = ys.map(y => y + 2.35);
+                  const roofGeo = buildRibbonGeometry(subPts, w + 0.6, roofYs);
+                  if (roofGeo) worldGroup.add(new THREE.Mesh(roofGeo, overpassRoofMat));
+                }
+
+                // Side railings & truss along bridge edges
                 const halfW = w / 2;
                 const leftPts = [];
                 const rightPts = [];
+                const leftTopPts = [];
+                const rightTopPts = [];
                 for (let i = 0; i < subPts.length; i++) {
                   const p = subPts[i];
                   const prev = subPts[Math.max(0, i - 1)];
@@ -1001,28 +1014,74 @@ out geom;`;
                   const l = Math.hypot(dx, dz) || 1;
                   const nx = -dz / l;
                   const nz = dx / l;
-                  const railH = isOverpass ? 0.55 : 0.45;
+                  const railH = isOverpass ? 0.95 : 0.45;
                   leftPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + railH, p.z + nz * halfW));
                   rightPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + railH, p.z - nz * halfW));
+                  if (isOverpass) {
+                    leftTopPts.push(new THREE.Vector3(p.x + nx * halfW, ys[i] + 2.32, p.z + nz * halfW));
+                    rightTopPts.push(new THREE.Vector3(p.x - nx * halfW, ys[i] + 2.32, p.z - nz * halfW));
+                  }
                 }
+                const railMat = isOverpass ? overpassConcreteMat : bridgeRailMat;
                 const railGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), subPts.length * 2, 0.11, 4, false);
                 const railGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), subPts.length * 2, 0.11, 4, false);
-                worldGroup.add(new THREE.Mesh(railGeoL, bridgeRailMat));
-                worldGroup.add(new THREE.Mesh(railGeoR, bridgeRailMat));
+                worldGroup.add(new THREE.Mesh(railGeoL, railMat));
+                worldGroup.add(new THREE.Mesh(railGeoR, railMat));
 
                 if (isOverpass) {
-                  // End support pillars & stair blocks at both ends of overpass
-                  for (const endIdx of [0, subPts.length - 1]) {
-                    const ep = subPts[endIdx];
-                    const pGeo = new THREE.CylinderGeometry(0.28, 0.35, bridgeMaxH, 6);
-                    const pMesh = new THREE.Mesh(pGeo, bridgePillarMat);
-                    pMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
-                    worldGroup.add(pMesh);
+                  // Top chord beams & V-truss diagonal struts between deck and roof
+                  const topGeoL = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftTopPts), subPts.length * 2, 0.09, 4, false);
+                  const topGeoR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightTopPts), subPts.length * 2, 0.09, 4, false);
+                  worldGroup.add(new THREE.Mesh(topGeoL, overpassConcreteMat));
+                  worldGroup.add(new THREE.Mesh(topGeoR, overpassConcreteMat));
 
-                    // Compact stair-tower block next to the pillar
-                    const stairGeo = new THREE.BoxGeometry(1.5, bridgeMaxH, 1.5);
-                    const stairMesh = new THREE.Mesh(stairGeo, bridgeDeckMat);
-                    stairMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
+                  const trussVerts = [];
+                  for (let i = 0; i < subPts.length - 1; i++) {
+                    for (const [bot, top] of [[leftPts, leftTopPts], [rightPts, rightTopPts]]) {
+                      // Vertical post
+                      trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i].x, top[i].y, top[i].z);
+                      // Diagonal V-strut
+                      if (i % 2 === 0) {
+                        trussVerts.push(bot[i].x, bot[i].y - 0.9, bot[i].z, top[i + 1].x, top[i + 1].y, top[i + 1].z);
+                      } else {
+                        trussVerts.push(top[i].x, top[i].y, top[i].z, bot[i + 1].x, bot[i + 1].y - 0.9, bot[i + 1].z);
+                      }
+                    }
+                  }
+                  const trussGeo = new THREE.BufferGeometry();
+                  trussGeo.setAttribute('position', new THREE.Float32BufferAttribute(trussVerts, 3));
+                  worldGroup.add(new THREE.LineSegments(trussGeo, overpassTrussMat));
+
+                  // End support columns & slanted sidewalk staircases
+                  const dxSpan = subPts[subPts.length - 1].x - subPts[0].x;
+                  const dzSpan = subPts[subPts.length - 1].z - subPts[0].z;
+                  const spanLen = Math.hypot(dxSpan, dzSpan) || 1;
+                  const swDirX = -dzSpan / spanLen; // Parallel to sidewalk
+                  const swDirZ = dxSpan / spanLen;
+                  const swAngle = Math.atan2(swDirX, swDirZ);
+
+                  for (const [idx, endIdx] of [0, subPts.length - 1].entries()) {
+                    const ep = subPts[endIdx];
+                    const colGeo = new THREE.CylinderGeometry(0.32, 0.36, bridgeMaxH, 8);
+                    const colMesh = new THREE.Mesh(colGeo, overpassConcreteMat);
+                    colMesh.position.set(ep.x, bridgeMaxH / 2, ep.z);
+                    worldGroup.add(colMesh);
+
+                    // Slanted stair ramp running parallel to the sidewalk
+                    const sideSign = idx === 0 ? 1 : -1;
+                    const runLen = 6.5;
+                    const slopeLen = Math.hypot(runLen, bridgeMaxH);
+                    const pitchAngle = Math.atan2(bridgeMaxH, runLen);
+                    const stairGeo = new THREE.BoxGeometry(1.3, 0.38, slopeLen);
+                    const stairMesh = new THREE.Mesh(stairGeo, overpassConcreteMat);
+                    stairMesh.position.set(
+                      ep.x + swDirX * sideSign * (runLen / 2),
+                      bridgeMaxH / 2,
+                      ep.z + swDirZ * sideSign * (runLen / 2)
+                    );
+                    stairMesh.rotation.order = 'YXZ';
+                    stairMesh.rotation.y = swAngle + (sideSign < 0 ? Math.PI : 0);
+                    stairMesh.rotation.x = pitchAngle;
                     worldGroup.add(stairMesh);
                   }
                 } else {
