@@ -553,27 +553,22 @@
       }
     });
 
-    // Iconic Bangkok Red-and-White painted concrete curb (ขอบฟุตบาทขาว-แดง)
+    // Weathered Bangkok Red-and-White painted concrete curb (ขอบฟุตบาทขาว-แดง)
     const redWhiteCurbTex = makeCanvasTex(256, 64, (ctx, w, h) => {
-      ctx.fillStyle = '#c8c4bc';
+      ctx.fillStyle = '#9b9892';
       ctx.fillRect(0, 0, w, h);
-      // Alternating dirty white and weathered traffic red blocks
-      ctx.fillStyle = '#9e2a2b';
+      ctx.fillStyle = '#752f31';
       ctx.fillRect(0, 0, w / 2, h);
-      ctx.fillStyle = '#d4d0c7';
+      ctx.fillStyle = '#a3a098';
       ctx.fillRect(w / 2, 0, w / 2, h);
-      // Grime, scuff marks, and bottom gutter shadow
       for (let i = 0; i < 420; i++) {
         const x = (Math.sin(i * 21.1) * 0.5 + 0.5) * w;
         const y = (Math.cos(i * 13.7) * 0.5 + 0.5) * h;
         ctx.fillStyle = 'rgba(20, 18, 16, 0.22)';
         ctx.fillRect(x, y, 3, 2);
       }
-      ctx.fillStyle = 'rgba(15, 15, 15, 0.35)';
-      ctx.fillRect(0, h - 10, w, 10);
-      // Storm drain slot
-      ctx.fillStyle = '#181a1f';
-      ctx.fillRect(18, h - 24, 38, 14);
+      ctx.fillStyle = 'rgba(15, 15, 15, 0.38)';
+      ctx.fillRect(0, h - 12, w, 12);
     });
 
     // Faded dashed white Bangkok lane marking
@@ -1695,7 +1690,7 @@
       lampPole: new THREE.MeshStandardMaterial({ color: 0x7a7873, roughness: 0.92, metalness: 0.05 }),
       crossarm: new THREE.MeshStandardMaterial({ color: 0x3f434a, roughness: 0.72, metalness: 0.35 }),
       cableCoil: new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.85 }),
-      powerWire: new THREE.LineBasicMaterial({ color: 0x151820, transparent: true, opacity: 0.82 }),
+      powerWire: new THREE.LineBasicMaterial({ color: 0x151820, transparent: true, opacity: 0.52 }),
       lampBulb: new THREE.MeshBasicMaterial({ color: 0xffd08a }),
       lampGlow: new THREE.SpriteMaterial({
         map: lampGlowTex,
@@ -3154,7 +3149,7 @@ out geom;`;
         const curbIdx = [];
         let vCount = 0;
         const y0 = 0.03;
-        const y1 = 0.20;
+        const y1 = 0.14;
 
         for (const road of mainRoads) {
           if (road.isBridge) continue;
@@ -3180,11 +3175,11 @@ out geom;`;
               const mx = (ax + bx) * 0.5;
               const mz = (az + bz) * 0.5;
 
-              // Skip curb segments that cross another driveable road (clean intersections!)
+              // Skip curb segments near any other driveable road (clean intersections & splits!)
               let crossesRoad = false;
               for (const other of state.roads) {
                 if (other === road || !other.isDriveable || other.isBridge) continue;
-                const clearR = other.width / 2 + 0.75;
+                const clearR = other.width / 2 + 1.8;
                 const clearSq = clearR * clearR;
                 for (let k = 0; k < other.pts.length - 1; k++) {
                   const ra = other.pts[k];
@@ -3618,7 +3613,7 @@ out geom;`;
       for (const cand of rawIntersections) {
         let merged = false;
         for (const inter of intersections) {
-          if ((cand.x - inter.x) ** 2 + (cand.z - inter.z) ** 2 < 256) {
+          if ((cand.x - inter.x) ** 2 + (cand.z - inter.z) ** 2 < 1156) {
             if (cand.fromOsm) inter.fromOsm = true;
             merged = true;
             break;
@@ -3675,12 +3670,12 @@ out geom;`;
         }
       }
 
-      const placeOnSidewalk = (px, pz) => {
+      const placeOnSidewalk = (px, pz, extraPad = 0.85) => {
         let x = px, z = pz;
         for (let pass = 0; pass < 2; pass++) {
           for (const r of state.roads) {
             if (!r.isDriveable || r.isBridge) continue;
-            const minClear = r.width / 2 + 0.65;
+            const minClear = r.width / 2 + extraPad;
             for (let k = 0; k < r.pts.length - 1; k++) {
               const ra = r.pts[k];
               const rb = r.pts[k + 1];
@@ -3697,7 +3692,7 @@ out geom;`;
         }
         for (const r of state.roads) {
           if (!r.isDriveable || r.isBridge) continue;
-          const strictMin = r.width / 2 + 0.45;
+          const strictMin = r.width / 2 + extraPad * 0.75;
           for (let k = 0; k < r.pts.length - 1; k++) {
             const ra = r.pts[k];
             const rb = r.pts[k + 1];
@@ -3712,6 +3707,8 @@ out geom;`;
         signalHousingMat, signalHousingMat, signalHousingMat, signalHousingMat,
         SHARED_MATS.trafficLightFace, SHARED_MATS.trafficLightFace
       ];
+      const placedSignalPoles = [];
+      const placedDirSigns = [];
       for (const inter of majorIntersections) {
         let dirX = 1, dirZ = 0, bestW = 0;
         for (const r of mainRoads) {
@@ -3729,16 +3726,24 @@ out geom;`;
         }
         const nx = -dirZ;
         const nz = dirX;
-        const cornerDist = inter.maxW / 2 + 1.4;
-        const cornerSigns = inter.isFourWay ? [[1, 1], [-1, 1], [-1, -1], [1, -1]] : [[1, 1], [-1, -1]];
+        const cornerDist = inter.maxW / 2 + 1.8;
+        // Max 2 diagonal traffic signal poles per intersection to keep view clean
+        const cornerSigns = [[1, 1], [-1, -1]];
 
         let signCorner = null;
         for (const [su, sv] of cornerSigns) {
           const rawX = inter.x + dirX * su * cornerDist + nx * sv * cornerDist;
           const rawZ = inter.z + dirZ * su * cornerDist + nz * sv * cornerDist;
-          const cleared = placeOnSidewalk(rawX, rawZ);
+          const cleared = placeOnSidewalk(rawX, rawZ, 1.0);
           if (!cleared) continue;
           const { x: px, z: pz } = cleared;
+
+          let tooClose = false;
+          for (const sp of placedSignalPoles) {
+            if ((px - sp.x) ** 2 + (pz - sp.z) ** 2 < 20 * 20) { tooClose = true; break; }
+          }
+          if (tooClose) continue;
+          placedSignalPoles.push({ x: px, z: pz });
           if (!signCorner) signCorner = { x: px, z: pz, su, sv };
 
           const pole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
@@ -3760,54 +3765,64 @@ out geom;`;
           worldGroup.add(lightBox);
         }
 
-        if (signCorner) {
-          const sx = signCorner.x + dirX * signCorner.su * 1.2;
-          const sz = signCorner.z + dirZ * signCorner.su * 1.2;
-          const clearedSign = placeOnSidewalk(sx, sz) || signCorner;
+        // Only place 1 elevated green direction sign at major named intersections (>= 60m apart)
+        if (signCorner && inter.roadNames.length >= 2) {
+          let dupSign = false;
+          for (const ds of placedDirSigns) {
+            if ((signCorner.x - ds.x) ** 2 + (signCorner.z - ds.z) ** 2 < 60 * 60) { dupSign = true; break; }
+          }
+          if (!dupSign) {
+            const sx = signCorner.x + dirX * signCorner.su * 1.5;
+            const sz = signCorner.z + dirZ * signCorner.su * 1.5;
+            const clearedSign = placeOnSidewalk(sx, sz, 1.2);
+            if (clearedSign) {
+              placedDirSigns.push(clearedSign);
 
-          const signPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
-          signPole.userData = { sharedGeo: true, sharedMat: true };
-          signPole.scale.set(0.85, 0.60, 0.85);
-          signPole.position.set(clearedSign.x, 1.62, clearedSign.z);
-          worldGroup.add(signPole);
+              const signPole = new THREE.Mesh(SHARED_GEOS.trafficPole, SHARED_MATS.signPole);
+              signPole.userData = { sharedGeo: true, sharedMat: true };
+              signPole.scale.set(0.75, 0.72, 0.75);
+              signPole.position.set(clearedSign.x, 1.95, clearedSign.z);
+              worldGroup.add(signPole);
 
-          const signCanvas = document.createElement('canvas');
-          signCanvas.width = 256;
-          signCanvas.height = 128;
-          const sctx = signCanvas.getContext('2d');
-          sctx.fillStyle = '#15803d';
-          sctx.fillRect(0, 0, 256, 128);
-          sctx.strokeStyle = '#ffffff';
-          sctx.lineWidth = 6;
-          sctx.strokeRect(5, 5, 246, 118);
-          sctx.fillStyle = '#ffffff';
-          sctx.font = 'bold 22px system-ui, sans-serif';
-          sctx.textAlign = 'left';
-          sctx.textBaseline = 'middle';
-          sctx.fillText(`↑ ${inter.roadNames[0] || 'ทางตรง'}`.slice(0, 18), 18, 42);
-          sctx.fillStyle = '#fde047';
-          sctx.fillText(`↔ ${inter.roadNames[1] || 'แยกขวาง'}`.slice(0, 18), 18, 86);
-          const signTex = new THREE.CanvasTexture(signCanvas);
-          const signMat = new THREE.MeshBasicMaterial({ map: signTex });
-          const signYaw = Math.atan2(-dirZ, dirX);
-          const snx = Math.sin(signYaw) * 0.03;
-          const snz = Math.cos(signYaw) * 0.03;
+              const signCanvas = document.createElement('canvas');
+              signCanvas.width = 256;
+              signCanvas.height = 128;
+              const sctx = signCanvas.getContext('2d');
+              sctx.fillStyle = '#15803d';
+              sctx.fillRect(0, 0, 256, 128);
+              sctx.strokeStyle = '#ffffff';
+              sctx.lineWidth = 6;
+              sctx.strokeRect(5, 5, 246, 118);
+              sctx.fillStyle = '#ffffff';
+              sctx.font = 'bold 22px system-ui, sans-serif';
+              sctx.textAlign = 'left';
+              sctx.textBaseline = 'middle';
+              sctx.fillText(`↑ ${inter.roadNames[0]}`.slice(0, 18), 18, 42);
+              sctx.fillStyle = '#fde047';
+              sctx.fillText(`↔ ${inter.roadNames[1]}`.slice(0, 18), 18, 86);
+              const signTex = new THREE.CanvasTexture(signCanvas);
+              const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+              const signYaw = Math.atan2(-dirZ, dirX);
+              const snx = Math.sin(signYaw) * 0.03;
+              const snz = Math.cos(signYaw) * 0.03;
 
-          const signFront = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
-          signFront.userData.sharedGeo = true;
-          signFront.position.set(clearedSign.x + snx, 3.85, clearedSign.z + snz);
-          signFront.rotation.y = signYaw;
-          worldGroup.add(signFront);
+              const signFront = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
+              signFront.userData.sharedGeo = true;
+              signFront.position.set(clearedSign.x + snx, 4.4, clearedSign.z + snz);
+              signFront.rotation.y = signYaw;
+              worldGroup.add(signFront);
 
-          const signBack = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
-          signBack.userData.sharedGeo = true;
-          signBack.position.set(clearedSign.x - snx, 3.85, clearedSign.z - snz);
-          signBack.rotation.y = signYaw + Math.PI;
-          worldGroup.add(signBack);
+              const signBack = new THREE.Mesh(SHARED_GEOS.signBoard, signMat);
+              signBack.userData.sharedGeo = true;
+              signBack.position.set(clearedSign.x - snx, 4.4, clearedSign.z - snz);
+              signBack.rotation.y = signYaw + Math.PI;
+              worldGroup.add(signBack);
+            }
+          }
         }
       }
 
-      // Blue Thai Soi Name Signs
+      // Blue Thai Soi Name Signs (cleanly spaced >= 34m apart)
       const soiSignsPlaced = [];
       for (const alley of alleyRoads) {
         if (alley.isBridge || !alley.name || genericRoadTypes.has(alley.name)) continue;
@@ -3829,7 +3844,7 @@ out geom;`;
 
           let dup = false;
           for (const sp of soiSignsPlaced) {
-            if ((ep.x - sp.x) ** 2 + (ep.z - sp.z) ** 2 < 18 * 18) { dup = true; break; }
+            if ((ep.x - sp.x) ** 2 + (ep.z - sp.z) ** 2 < 34 * 34) { dup = true; break; }
           }
           if (dup) continue;
 
@@ -3841,9 +3856,9 @@ out geom;`;
           const sNx = -sDirZ;
           const sNz = sDirX;
 
-          const rawSx = ep.x + sDirX * (mainTouch.width / 2 + 1.4) + sNx * (alley.width / 2 + 0.75);
-          const rawSz = ep.z + sDirZ * (mainTouch.width / 2 + 1.4) + sNz * (alley.width / 2 + 0.75);
-          const clearedSoi = placeOnSidewalk(rawSx, rawSz);
+          const rawSx = ep.x + sDirX * (mainTouch.width / 2 + 1.5) + sNx * (alley.width / 2 + 0.85);
+          const rawSz = ep.z + sDirZ * (mainTouch.width / 2 + 1.5) + sNz * (alley.width / 2 + 0.85);
+          const clearedSoi = placeOnSidewalk(rawSx, rawSz, 0.9);
           if (!clearedSoi) continue;
 
           soiSignsPlaced.push(clearedSoi);
@@ -3901,81 +3916,100 @@ out geom;`;
         }
       }
 
-      // 4C. Bangkok Concrete Utility Poles, Overhead Power Lines, Warm Amber Halos & Road Light Pools
+      // 4C. Clean Bangkok Concrete Utility Poles (one side, global 28m dedup) + Subtle Power Lines + Warm Halos
       const lampPlacements = [];
       const wireSegments = [];
       for (const road of mainRoads) {
         if (road.isBridge) continue;
-        const lampStep = 22;
-        for (const side of [-1, 1]) {
-          let prevPole = null;
-          for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
-            const a = road.pts[segIdx];
-            const b = road.pts[segIdx + 1];
-            const dx = b.x - a.x;
-            const dz = b.z - a.z;
-            const segLen = Math.hypot(dx, dz);
-            if (segLen < 12) continue;
-            const dirX = dx / segLen;
-            const dirZ = dz / segLen;
-            const nx = -dirZ;
-            const nz = dirX;
-            const yaw = Math.atan2(dx, dz);
-            const count = Math.floor(segLen / lampStep);
-            for (let s = 0; s < count; s++) {
-              const along = (s + 0.5) * lampStep;
-              const cx = a.x + dirX * along;
-              const cz = a.z + dirZ * along;
-              let nearInter = false;
-              for (const inter of majorIntersections) {
-                if ((cx - inter.x) ** 2 + (cz - inter.z) ** 2 < 120) { nearInter = true; break; }
+        const lampStep = 36;
+        const side = 1; // One clean line of utility poles per road (no dual-side clutter!)
+        let prevPole = null;
+        let carry = 0;
+
+        for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
+          const a = road.pts[segIdx];
+          const b = road.pts[segIdx + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen < 1) continue;
+          const dirX = dx / segLen;
+          const dirZ = dz / segLen;
+          const nx = -dirZ;
+          const nz = dirX;
+          const yaw = Math.atan2(dx, dz);
+
+          let along = lampStep * 0.5 - carry;
+          if (along < 0) along += lampStep;
+          while (along <= segLen) {
+            const cx = a.x + dirX * along;
+            const cz = a.z + dirZ * along;
+            along += lampStep;
+
+            // Keep clear of intersections & overpasses
+            let blocked = false;
+            for (const inter of majorIntersections) {
+              if ((cx - inter.x) ** 2 + (cz - inter.z) ** 2 < 18 * 18) { blocked = true; break; }
+            }
+            if (!blocked) {
+              for (const op of overpassCenters) {
+                if ((cx - op.x) ** 2 + (cz - op.z) ** 2 < 12 * 12) { blocked = true; break; }
               }
-              if (nearInter) { prevPole = null; continue; }
+            }
+            if (blocked) { prevPole = null; continue; }
 
-              const offset = road.width / 2 + 0.62;
-              const px = cx + nx * side * offset;
-              const pz = cz + nz * side * offset;
-              const hasLamp = road.width >= 7.5 || ((s + (side > 0 ? 0 : 1)) % 2 === 0);
-              const poleRec = {
-                x: px, z: pz,
-                nx: -nx * side, nz: -nz * side,
-                yaw, hasLamp
-              };
-              lampPlacements.push(poleRec);
+            const offset = road.width / 2 + 0.72;
+            const rawPx = cx + nx * side * offset;
+            const rawPz = cz + nz * side * offset;
+            const clearedPole = placeOnSidewalk(rawPx, rawPz, 0.6);
+            if (!clearedPole) { prevPole = null; continue; }
+            const px = clearedPole.x;
+            const pz = clearedPole.z;
 
-              // Connect sagging overhead power lines & telecom bundle to previous pole on same side
-              if (prevPole) {
-                const spanDist = Math.hypot(px - prevPole.x, pz - prevPole.z);
-                if (spanDist > 5 && spanDist < 36) {
-                  const wireHeights = [
-                    { y: 8.15, lat: -0.75, sag: 0.48 },
-                    { y: 8.15, lat: 0.0, sag: 0.45 },
-                    { y: 8.15, lat: 0.75, sag: 0.48 },
-                    { y: 7.45, lat: -0.55, sag: 0.55 },
-                    { y: 5.55, lat: 0.0, sag: 0.72 } // low sagging Bangkok telecom bundle
-                  ];
-                  const subSteps = 4;
-                  for (const wh of wireHeights) {
-                    const p1x = prevPole.x + prevPole.nx * wh.lat;
-                    const p1z = prevPole.z + prevPole.nz * wh.lat;
-                    const p2x = px + poleRec.nx * wh.lat;
-                    const p2z = pz + poleRec.nz * wh.lat;
-                    for (let k = 0; k < subSteps; k++) {
-                      const t0 = k / subSteps;
-                      const t1 = (k + 1) / subSteps;
-                      const y0 = wh.y - wh.sag * Math.sin(Math.PI * t0);
-                      const y1 = wh.y - wh.sag * Math.sin(Math.PI * t1);
-                      wireSegments.push(
-                        p1x + (p2x - p1x) * t0, y0, p1z + (p2z - p1z) * t0,
-                        p1x + (p2x - p1x) * t1, y1, p1z + (p2z - p1z) * t1
-                      );
-                    }
+            // Strict global deduplication: never place two poles closer than 26m anywhere!
+            let dupPole = false;
+            for (const ep of lampPlacements) {
+              if ((px - ep.x) ** 2 + (pz - ep.z) ** 2 < 26 * 26) { dupPole = true; break; }
+            }
+            if (dupPole) { prevPole = null; continue; }
+
+            const poleRec = {
+              x: px, z: pz,
+              nx: -nx * side, nz: -nz * side,
+              yaw, hasLamp: true
+            };
+            lampPlacements.push(poleRec);
+
+            // 2 clean sagging wires between consecutive poles (no messy spiderweb)
+            if (prevPole) {
+              const spanDist = Math.hypot(px - prevPole.x, pz - prevPole.z);
+              if (spanDist > 12 && spanDist < 48) {
+                const wireHeights = [
+                  { y: 8.12, lat: -0.55, sag: 0.48 },
+                  { y: 8.12, lat: 0.55, sag: 0.48 }
+                ];
+                const subSteps = 4;
+                for (const wh of wireHeights) {
+                  const p1x = prevPole.x + prevPole.nx * wh.lat;
+                  const p1z = prevPole.z + prevPole.nz * wh.lat;
+                  const p2x = px + poleRec.nx * wh.lat;
+                  const p2z = pz + poleRec.nz * wh.lat;
+                  for (let k = 0; k < subSteps; k++) {
+                    const t0 = k / subSteps;
+                    const t1 = (k + 1) / subSteps;
+                    const y0 = wh.y - wh.sag * Math.sin(Math.PI * t0);
+                    const y1 = wh.y - wh.sag * Math.sin(Math.PI * t1);
+                    wireSegments.push(
+                      p1x + (p2x - p1x) * t0, y0, p1z + (p2z - p1z) * t0,
+                      p1x + (p2x - p1x) * t1, y1, p1z + (p2z - p1z) * t1
+                    );
                   }
                 }
               }
-              prevPole = poleRec;
             }
+            prevPole = poleRec;
           }
+          carry = (carry + segLen) % lampStep;
         }
       }
 
@@ -3983,13 +4017,11 @@ out geom;`;
         const nPoles = lampPlacements.length;
         const poleInst = new THREE.InstancedMesh(SHARED_GEOS.lampPole, SHARED_MATS.lampPole, nPoles);
         const crossTopInst = new THREE.InstancedMesh(SHARED_GEOS.crossarm, SHARED_MATS.crossarm, nPoles);
-        const crossLowInst = new THREE.InstancedMesh(SHARED_GEOS.crossarm, SHARED_MATS.crossarm, nPoles);
-        const coilInst = new THREE.InstancedMesh(SHARED_GEOS.cableCoil, SHARED_MATS.cableCoil, nPoles);
         const armInst = new THREE.InstancedMesh(SHARED_GEOS.lampArm, SHARED_MATS.crossarm, nPoles);
         const headInst = new THREE.InstancedMesh(SHARED_GEOS.lampHead, SHARED_MATS.lampBulb, nPoles);
         const poolInst = new THREE.InstancedMesh(SHARED_GEOS.glowPoolPlane, SHARED_MATS.roadGlowPool, nPoles);
 
-        for (const inst of [poleInst, crossTopInst, crossLowInst, coilInst, armInst, headInst, poolInst]) {
+        for (const inst of [poleInst, crossTopInst, armInst, headInst, poolInst]) {
           inst.userData = { sharedGeo: true, sharedMat: true };
         }
 
@@ -3998,68 +4030,48 @@ out geom;`;
           const lp = lampPlacements[i];
           const armYaw = Math.atan2(lp.nx, lp.nz) + Math.PI / 2;
 
-          // Square concrete pole (8.6m tall)
+          // Slimmer square concrete pole (8.6m tall)
           dummy.position.set(lp.x, 4.3, lp.z);
           dummy.rotation.set(0, lp.yaw, 0);
-          dummy.scale.set(1, 1, 1);
+          dummy.scale.set(0.75, 1, 0.75);
           dummy.updateMatrix();
           poleInst.setMatrixAt(i, dummy.matrix);
 
-          // Upper & lower steel crossarms
-          dummy.position.set(lp.x, 8.15, lp.z);
+          // Single clean top steel crossarm
+          dummy.position.set(lp.x, 8.12, lp.z);
           dummy.rotation.set(0, armYaw, 0);
-          dummy.scale.set(1, 1, 1);
+          dummy.scale.set(0.75, 1, 1);
           dummy.updateMatrix();
           crossTopInst.setMatrixAt(i, dummy.matrix);
 
-          dummy.position.set(lp.x, 7.45, lp.z);
-          dummy.scale.set(0.82, 1, 1);
-          dummy.updateMatrix();
-          crossLowInst.setMatrixAt(i, dummy.matrix);
-
-          // Black telecom cable coil at y = 5.55m
-          dummy.position.set(lp.x + lp.nx * 0.16, 5.55, lp.z + lp.nz * 0.16);
-          dummy.rotation.set(0, lp.yaw, 0);
+          // Streetlamp arm & sodium luminaire
+          dummy.position.set(lp.x + lp.nx * 0.72, 6.65, lp.z + lp.nz * 0.72);
+          dummy.rotation.set(0, armYaw, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
-          coilInst.setMatrixAt(i, dummy.matrix);
+          armInst.setMatrixAt(i, dummy.matrix);
 
-          if (lp.hasLamp) {
-            // Streetlamp arm & sodium luminaire
-            dummy.position.set(lp.x + lp.nx * 0.72, 6.65, lp.z + lp.nz * 0.72);
-            dummy.rotation.set(0, armYaw, 0);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            armInst.setMatrixAt(i, dummy.matrix);
+          const hx = lp.x + lp.nx * 1.48;
+          const hz = lp.z + lp.nz * 1.48;
+          dummy.position.set(hx, 6.58, hz);
+          dummy.updateMatrix();
+          headInst.setMatrixAt(i, dummy.matrix);
 
-            const hx = lp.x + lp.nx * 1.48;
-            const hz = lp.z + lp.nz * 1.48;
-            dummy.position.set(hx, 6.58, hz);
-            dummy.updateMatrix();
-            headInst.setMatrixAt(i, dummy.matrix);
+          // Soft warm amber light pool on asphalt below lamp
+          dummy.position.set(lp.x + lp.nx * 2.4, 0.075, lp.z + lp.nz * 2.4);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          poolInst.setMatrixAt(i, dummy.matrix);
 
-            // Soft warm amber light pool on asphalt below lamp
-            dummy.position.set(lp.x + lp.nx * 2.4, 0.075, lp.z + lp.nz * 2.4);
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            poolInst.setMatrixAt(i, dummy.matrix);
-
-            // Warm amber volumetric halo sprite around luminaire
-            const glowSp = new THREE.Sprite(SHARED_MATS.lampGlow);
-            glowSp.userData.sharedMat = true;
-            glowSp.position.set(hx, 6.45, hz);
-            glowSp.scale.set(4.8, 4.8, 1);
-            worldGroup.add(glowSp);
-          } else {
-            dummy.scale.set(0, 0, 0);
-            dummy.updateMatrix();
-            armInst.setMatrixAt(i, dummy.matrix);
-            headInst.setMatrixAt(i, dummy.matrix);
-            poolInst.setMatrixAt(i, dummy.matrix);
-          }
+          // Warm amber volumetric halo sprite around luminaire
+          const glowSp = new THREE.Sprite(SHARED_MATS.lampGlow);
+          glowSp.userData.sharedMat = true;
+          glowSp.position.set(hx, 6.45, hz);
+          glowSp.scale.set(5.2, 5.2, 1);
+          worldGroup.add(glowSp);
         }
-        for (const inst of [poleInst, crossTopInst, crossLowInst, coilInst, armInst, headInst, poolInst]) {
+        for (const inst of [poleInst, crossTopInst, armInst, headInst, poolInst]) {
           inst.instanceMatrix.needsUpdate = true;
           worldGroup.add(inst);
         }
@@ -4074,7 +4086,7 @@ out geom;`;
         worldGroup.add(wireLines);
       }
 
-      // 4C-2. Bangkok Roadside Tactical Props (Jersey Barriers, Steel Barricades, Parked Sedans/Taxis, Curb Debris)
+      // 4C-2. Sparse Bangkok Roadside Props (Jersey Barriers, Steel Barricades, Parked Sedans/Taxis, Debris)
       const barrierPlacements = [];
       const barricadePlacements = [];
       const debrisPlacements = [];
@@ -4082,14 +4094,14 @@ out geom;`;
 
       for (const road of mainRoads) {
         if (road.isBridge) continue;
-        const propStep = 14;
+        const propStep = 28;
         for (let segIdx = 0; segIdx < road.pts.length - 1; segIdx++) {
           const a = road.pts[segIdx];
           const b = road.pts[segIdx + 1];
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const segLen = Math.hypot(dx, dz);
-          if (segLen < 14) continue;
+          if (segLen < 20) continue;
           const dirX = dx / segLen;
           const dirZ = dz / segLen;
           const nx = -dirZ;
@@ -4103,7 +4115,7 @@ out geom;`;
             const cz = a.z + dirZ * along;
             let nearInter = false;
             for (const inter of majorIntersections) {
-              if ((cx - inter.x) ** 2 + (cz - inter.z) ** 2 < 144) { nearInter = true; break; }
+              if ((cx - inter.x) ** 2 + (cz - inter.z) ** 2 < 20 * 20) { nearInter = true; break; }
             }
             if (nearInter) continue;
 
@@ -4112,40 +4124,34 @@ out geom;`;
               const r = pseudoRandom(pSeed);
               const r2 = pseudoRandom(pSeed + 13.1);
 
-              // Steel crowd barricades along sidewalk edge (~35%)
-              if (r < 0.35) {
-                const off = road.width / 2 + 0.32;
-                barricadePlacements.push({
-                  x: cx + nx * side * off,
-                  z: cz + nz * side * off,
-                  yaw: yaw + Math.PI / 2
-                });
-              } else if (r < 0.46) {
-                // Concrete Jersey Barrier angled slightly on curb/roadside
-                const off = road.width / 2 + 0.85;
-                barrierPlacements.push({
-                  x: cx + nx * side * off,
-                  z: cz + nz * side * off,
-                  yaw: yaw + Math.PI / 2 + (r2 - 0.5) * 0.35
-                });
-              } else if (r < 0.56 && road.width >= 6.8 && carPlacements.length < 28) {
-                // Abandoned / parked Bangkok Sedan or Taxi along road gutter
+              if (r < 0.16) {
+                const off = road.width / 2 + 0.45;
+                const cl = placeOnSidewalk(cx + nx * side * off, cz + nz * side * off, 0.35);
+                if (cl) {
+                  barricadePlacements.push({ x: cl.x, z: cl.z, yaw: yaw + Math.PI / 2 });
+                }
+              } else if (r < 0.24) {
+                const off = road.width / 2 + 0.9;
+                const cl = placeOnSidewalk(cx + nx * side * off, cz + nz * side * off, 0.55);
+                if (cl) {
+                  barrierPlacements.push({ x: cl.x, z: cl.z, yaw: yaw + Math.PI / 2 + (r2 - 0.5) * 0.28 });
+                }
+              } else if (r < 0.34 && road.width >= 6.8 && carPlacements.length < 22) {
                 const off = road.width / 2 - 1.05;
                 carPlacements.push({
                   x: cx + nx * side * off,
                   z: cz + nz * side * off,
-                  yaw: yaw + (side > 0 ? 0 : Math.PI) + (r2 - 0.5) * 0.14,
+                  yaw: yaw + (side > 0 ? 0 : Math.PI) + (r2 - 0.5) * 0.12,
                   variant: Math.floor(r2 * 3)
                 });
               }
 
-              // Small scattered concrete rubble/debris along gutter
-              if (r2 > 0.45) {
-                const off = road.width / 2 - 0.35 + (r - 0.5) * 0.8;
+              if (r2 > 0.62) {
+                const off = road.width / 2 - 0.35 + (r - 0.5) * 0.6;
                 debrisPlacements.push({
                   x: cx + nx * side * off + dirX * (r2 - 0.5) * 3.0,
                   z: cz + nz * side * off + dirZ * (r2 - 0.5) * 3.0,
-                  scale: 0.65 + r * 0.85,
+                  scale: 0.6 + r * 0.7,
                   yaw: r2 * Math.PI * 2
                 });
               }
