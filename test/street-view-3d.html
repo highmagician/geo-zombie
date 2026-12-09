@@ -1262,16 +1262,16 @@ out geom;`;
           if (state.gpsWatchId !== null) navigator.geolocation.clearWatch(state.gpsWatchId);
           state.gpsWatchId = navigator.geolocation.watchPosition(
             (p) => {
+              const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
+              state.playerX = xz.x;
+              state.playerZ = xz.z;
+
               const movedFromLoaded = state.lastLoadedCoords
                 ? haversineMeters(state.lastLoadedCoords.lat, state.lastLoadedCoords.lon, p.coords.latitude, p.coords.longitude)
                 : 999;
 
-              if (movedFromLoaded > 85 && !state.isFetching) {
-                loadArea(p.coords.latitude, p.coords.longitude, `GPS (±${Math.round(p.coords.accuracy)}m)`);
-              } else {
-                const xz = latLonToXZ(p.coords.latitude, p.coords.longitude);
-                state.playerX = xz.x;
-                state.playerZ = xz.z;
+              if (movedFromLoaded >= 100 && !state.isFetching) {
+                loadArea(p.coords.latitude, p.coords.longitude, `GPS (±${Math.round(p.coords.accuracy)}m)`, false, true);
               }
             },
             null,
@@ -1425,8 +1425,8 @@ out geom;`;
         state.playerX += (fwdX * nf + rightX * nr) * speed * dt;
         state.playerZ += (fwdZ * nf + rightZ * nr) * speed * dt;
 
-        // Auto-load surrounding area seamlessly when walking near edge of loaded 240m radius
-        if (!state.isFetching && state.lastLoadedCoords && Math.hypot(state.playerX, state.playerZ) > 125) {
+        // Auto-load surrounding area seamlessly every 100m of movement
+        if (!state.isFetching && state.lastLoadedCoords && Math.hypot(state.playerX, state.playerZ) >= 100) {
           const cur = xzToLatLon(state.playerX, state.playerZ);
           loadArea(cur.lat, cur.lon, 'พื้นที่ใหม่', false, true);
         }
