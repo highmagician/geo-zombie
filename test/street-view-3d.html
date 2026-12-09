@@ -1422,6 +1422,17 @@ out geom;`;
         else if (blockGen) landPolygons.push(pts);
       }
 
+      // Pre-collect main roads so pedestrian bridges can distinguish street overpasses vs canal footbridges
+      const preMainRoads = [];
+      for (const el of data.elements || []) {
+        const t = el.tags || {};
+        if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2 && t.highway) {
+          if (['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(t.highway)) {
+            preMainRoads.push({ pts: el.geometry.map(g => latLonToXZ(g.lat, g.lon)), width: getRoadWidth(t) });
+          }
+        }
+      }
+
       // Pass 1: Roads, Bridges, Waters, Landuse/Parks, Relations, Nodes, and collect Building ways
       for (const el of data.elements || []) {
         const tags = el.tags || {};
@@ -1441,8 +1452,24 @@ out geom;`;
 
             let bridgeMaxH = 0;
             if (isBridge) {
-              const isOverpass = !isDriveable; // Pedestrian overpass (สะพานลอย)
               const subPts = subdividePolyline(pts, 8);
+              let crossesMainRoad = tags.footway === 'crossing' || Number(tags.layer) >= 2;
+              if (!isDriveable && !crossesMainRoad) {
+                for (const sp of subPts) {
+                  for (const mr of preMainRoads) {
+                    const hitR = mr.width / 2 + 1.5;
+                    for (let k = 0; k < mr.pts.length - 1; k++) {
+                      if (closestPointOnSegment(sp.x, sp.z, mr.pts[k].x, mr.pts[k].z, mr.pts[k + 1].x, mr.pts[k + 1].z).distSq < hitR * hitR) {
+                        crossesMainRoad = true;
+                        break;
+                      }
+                    }
+                    if (crossesMainRoad) break;
+                  }
+                  if (crossesMainRoad) break;
+                }
+              }
+              const isOverpass = !isDriveable && crossesMainRoad; // Street overpass (สะพานลอย) vs canal footbridge
               const baseY = isMain ? 0.05 : 0.035;
               let totalLen = 0;
               const cumDist = [0];
