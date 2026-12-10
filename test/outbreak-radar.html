@@ -137,40 +137,19 @@
     }
 
     /* Top-Left Zoom & Compass Permission Controls */
-    .hud-left-controls {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .map-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      border: 1px solid var(--border-bright);
-      background: rgba(10, 16, 24, 0.86);
-      color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      backdrop-filter: blur(6px);
-      transition: background 0.15s, border-color 0.15s, transform 0.1s;
-    }
-    .map-btn:hover { background: var(--bg-3); border-color: var(--cyan); }
-    .map-btn:active { transform: scale(0.94); }
-
-    .compass-enable-btn {
+    /* Bottom-Left Action Stack (GPS Quick Button + Compass Button) */
+    .hud-bottom-left-actions {
       position: absolute;
       bottom: 10px;
       left: 10px;
       z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .hud-action-btn {
       padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid rgba(56, 189, 248, 0.45);
@@ -183,10 +162,13 @@
       display: flex;
       align-items: center;
       gap: 5px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
-    .compass-enable-btn.active {
-      border-color: rgba(34, 197, 94, 0.6);
+    .hud-action-btn:active { transform: scale(0.96); }
+    .hud-action-btn.active {
+      border-color: rgba(34, 197, 94, 0.65);
       color: var(--green);
+      background: rgba(8, 26, 18, 0.88);
     }
 
     /* Top-Right Compass Dial */
@@ -217,7 +199,7 @@
     .compass-rotor {
       position: absolute;
       inset: 0;
-      transition: transform 0.08s linear;
+      will-change: transform;
     }
 
     .compass-n {
@@ -289,14 +271,14 @@
       text-transform: uppercase;
     }
 
-    /* Debug Toggle Button */
+    /* Debug Toggle Button (Top-Left) */
     .debug-toggle-btn {
       position: absolute;
-      bottom: 44px;
+      top: 10px;
       left: 10px;
       z-index: 12;
-      padding: 4px 8px;
-      border-radius: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
       border: 1px solid var(--border-bright);
       background: rgba(15, 23, 34, 0.9);
       color: var(--amber);
@@ -304,6 +286,7 @@
       font-size: 10px;
       font-weight: 700;
       cursor: pointer;
+      backdrop-filter: blur(6px);
     }
 
     /* ==================== BOTTOM 50%: LOCATION LIST ==================== */
@@ -834,17 +817,18 @@
         <span id="hud-status-text">GPS SIGNAL: CALIBRATED | READY</span>
       </div>
 
-      <div class="hud-left-controls">
-        <button class="map-btn" id="btn-zoom-in" title="ซูมเข้า">+</button>
-        <button class="map-btn" id="btn-zoom-out" title="ซูมออก">−</button>
-      </div>
-
       <button class="debug-toggle-btn" id="btn-debug-toggle">🛠 Debug</button>
 
-      <button class="compass-enable-btn" id="btn-compass">
-        <span>🧭</span>
-        <span id="compass-btn-label">เปิดเข็มทิศ (Compass)</span>
-      </button>
+      <div class="hud-bottom-left-actions">
+        <button class="hud-action-btn" id="btn-gps-quick" title="ย้ายไปพิกัดจริงตาม GPS">
+          <span>📍</span>
+          <span id="gps-quick-label">พิกัดจริง (GPS)</span>
+        </button>
+        <button class="hud-action-btn" id="btn-compass">
+          <span>🧭</span>
+          <span id="compass-btn-label">เปิดเข็มทิศ (Compass)</span>
+        </button>
+      </div>
 
       <div class="hud-compass">
         <div class="compass-ring">
@@ -1883,6 +1867,10 @@
 
       // Main Animation Loop
       const clock = new THREE.Clock();
+      const compassRotorEl = document.getElementById("compass-rotor");
+      const compassDegEl = document.getElementById("compass-deg-label");
+      let compassDialAngle = -state.displayHeading;
+
       function animate() {
         requestAnimationFrame(animate);
         const t = clock.getElapsedTime();
@@ -1903,10 +1891,13 @@
         state.displayHeading = (state.displayHeading + diff * 0.22 + 360) % 360;
         worldGroup.rotation.y = THREE.MathUtils.degToRad(state.displayHeading);
 
-        // Update Compass Dial HUD
+        // Update Compass Dial HUD using continuous unwrapped angle (shortest path across 0°/360°)
         const degInt = Math.round(state.displayHeading) % 360;
-        document.getElementById("compass-rotor").style.transform = `rotate(${-state.displayHeading}deg)`;
-        document.getElementById("compass-deg-label").textContent = `${degInt}°`;
+        const targetDialAngle = -state.displayHeading;
+        const dialDelta = ((targetDialAngle - compassDialAngle + 540) % 360) - 180;
+        compassDialAngle += dialDelta;
+        compassRotorEl.style.transform = `rotate(${compassDialAngle}deg)`;
+        compassDegEl.textContent = `${degInt}°`;
         if (state.compassActive && state.hasSensorData) {
           document.getElementById("debug-heading-slider").value = degInt;
           document.getElementById("debug-heading-val").textContent = `${degInt}°`;
@@ -2649,16 +2640,6 @@
         updateCameraPosition();
       }, { passive: false });
 
-      // Zoom Buttons
-      document.getElementById("btn-zoom-in").addEventListener("click", () => {
-        state.zoomDist = Math.max(ZOOM_MIN, state.zoomDist - 28);
-        updateCameraPosition();
-      });
-      document.getElementById("btn-zoom-out").addEventListener("click", () => {
-        state.zoomDist = Math.min(ZOOM_MAX, state.zoomDist + 28);
-        updateCameraPosition();
-      });
-
       // Filter & Scan Button
       document.getElementById("chk-resource-only").addEventListener("change", (e) => {
         state.resourceOnly = e.target.checked;
@@ -2670,6 +2651,8 @@
       const debugDrawer = document.getElementById("debug-drawer");
       const btnModeReal = document.getElementById("btn-mode-real");
       const btnModeMock = document.getElementById("btn-mode-mock");
+      const btnGpsQuick = document.getElementById("btn-gps-quick");
+      const gpsQuickLabel = document.getElementById("gps-quick-label");
 
       document.getElementById("btn-debug-toggle").addEventListener("click", () => {
         debugDrawer.classList.toggle("open");
@@ -2679,9 +2662,19 @@
       });
 
       function syncModeUI() {
-        btnModeReal.classList.toggle("active", state.mode === "real");
-        btnModeMock.classList.toggle("active", state.mode === "mock");
+        const isReal = state.mode === "real";
+        btnModeReal.classList.toggle("active", isReal);
+        btnModeMock.classList.toggle("active", !isReal);
+        btnGpsQuick.classList.toggle("active", isReal);
+        gpsQuickLabel.textContent = isReal ? "GPS จริง: เปิด" : "พิกัดจริง (GPS)";
       }
+
+      btnGpsQuick.addEventListener("click", () => {
+        state.mode = "real";
+        persistState();
+        syncModeUI();
+        startRealGps();
+      });
 
       // Silent 5-minute background GPS snapshot recorder (only when permission is already granted)
       let silentGpsTimer = null;
