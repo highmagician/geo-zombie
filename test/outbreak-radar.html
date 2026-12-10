@@ -43,24 +43,19 @@
       flex-direction: column;
       width: 100%;
       height: 100dvh;
-      max-width: 560px;
-      margin: 0 auto;
+      width: 100%;
       background: var(--bg-0);
-      border-left: 1px solid #131d29;
-      border-right: 1px solid #131d29;
       position: relative;
+      overflow: hidden;
     }
 
-    /* ==================== TOP 50%: 3D RADAR ==================== */
+    /* ==================== FULLSCREEN 3D RADAR ==================== */
     #map-section {
       position: relative;
-      height: 50%;
-      min-height: 50%;
+      height: 100%;
       width: 100%;
       background: radial-gradient(circle at 50% 55%, #0e1926 0%, #05080d 80%);
       overflow: hidden;
-      border-bottom: 2px solid var(--orange);
-      box-shadow: 0 4px 24px rgba(249, 115, 22, 0.15);
       touch-action: none;
     }
 
@@ -237,8 +232,8 @@
       border-radius: 5px;
     }
 
-    /* 200m Radar Tag & Brand */
-    .hud-radar-badge {
+    /* Bottom-Right Actions (200m Radar Badge + Location Menu Button) */
+    .hud-bottom-right-actions {
       position: absolute;
       bottom: 10px;
       right: 10px;
@@ -246,8 +241,7 @@
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 4px;
-      pointer-events: none;
+      gap: 6px;
     }
 
     .radar-label-pill {
@@ -261,14 +255,38 @@
       padding: 2px 7px;
       border-radius: 5px;
       text-shadow: 0 0 6px var(--orange-glow);
+      pointer-events: none;
     }
 
-    .brand-tag {
+    .menu-toggle-btn {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(249, 115, 22, 0.78);
+      background: linear-gradient(180deg, rgba(249, 115, 22, 0.34), rgba(194, 65, 12, 0.28));
+      color: #ffedd5;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(249, 115, 22, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .menu-toggle-btn:hover { filter: brightness(1.15); }
+    .menu-toggle-btn:active { transform: scale(0.95); }
+
+    .menu-count-pill {
       font-family: var(--mono);
-      font-size: 9px;
-      letter-spacing: 0.14em;
-      color: var(--muted);
-      text-transform: uppercase;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--orange);
+      color: #160902;
+      padding: 1px 6px;
+      border-radius: 999px;
+      min-width: 22px;
+      text-align: center;
     }
 
     /* Debug Toggle Button (Top-Left) */
@@ -289,15 +307,68 @@
       backdrop-filter: blur(6px);
     }
 
-    /* ==================== BOTTOM 50%: LOCATION LIST ==================== */
+    /* ==================== LOCATION MENU DRAWER ==================== */
+    .list-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 34;
+      background: rgba(3, 6, 11, 0.62);
+      backdrop-filter: blur(3px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .list-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
     #list-section {
-      height: 50%;
-      min-height: 50%;
-      width: 100%;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 74dvh;
+      max-height: 74dvh;
+      max-width: 560px;
+      margin: 0 auto;
+      z-index: 35;
       display: flex;
       flex-direction: column;
-      background: linear-gradient(180deg, #0b1119 0%, #070a0f 100%);
+      background: linear-gradient(180deg, #0d141f 0%, #070a0f 100%);
+      border-top: 2px solid var(--orange);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.78);
       overflow: hidden;
+      transform: translateY(105%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #list-section.open {
+      transform: translateY(0);
+    }
+
+    .list-title-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .menu-close-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-3);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .list-header {
@@ -840,9 +911,12 @@
         <div class="compass-deg" id="compass-deg-label">0°</div>
       </div>
 
-      <div class="hud-radar-badge">
+      <div class="hud-bottom-right-actions">
         <span class="radar-label-pill">200m RADAR</span>
-        <span class="brand-tag">OUTBREAK: REALM</span>
+        <button class="menu-toggle-btn" id="btn-menu-toggle" type="button">
+          <span>📋 สถานที่</span>
+          <span class="menu-count-pill" id="menu-btn-count">0</span>
+        </button>
       </div>
 
       <!-- Collapsible Debug / Mock Panel -->
@@ -879,12 +953,16 @@
       </div>
     </section>
 
-    <!-- ==================== BOTTOM 50%: LOCATION LIST ==================== -->
+    <!-- ==================== SLIDE-UP LOCATION MENU DRAWER ==================== -->
+    <div class="list-backdrop" id="list-backdrop"></div>
     <section id="list-section">
       <div class="list-header">
         <div class="list-title-row">
           <h2 class="list-title" id="list-title">สถานที่ / สิ่งก่อสร้างในระยะ 200 ม. (0)</h2>
-          <span class="radar-signal-chip" id="signal-chip">STANDBY</span>
+          <div class="list-title-actions">
+            <span class="radar-signal-chip" id="signal-chip">STANDBY</span>
+            <button class="menu-close-btn" id="btn-menu-close" type="button" title="ปิดเมนู">✕</button>
+          </div>
         </div>
 
         <div class="list-controls-row">
@@ -1538,6 +1616,7 @@
 
       let animatedCrates = [];
       let animatedZombies = [];
+      let clickableTargets = [];
       let highlightRingMesh = null;
 
       function updateMapContentOffset() {
@@ -1563,6 +1642,7 @@
         mapContentGroup.position.set(0, 0, 0);
         animatedCrates = [];
         animatedZombies = [];
+        clickableTargets = [];
         highlightRingMesh = null;
       }
 
@@ -1752,11 +1832,16 @@
           const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
           extrudeGeo.rotateX(-Math.PI / 2);
 
-          mapContentGroup.add(new THREE.Mesh(extrudeGeo, bldgMat));
+          const bldgMesh = new THREE.Mesh(extrudeGeo, bldgMat);
+          bldgMesh.userData = { locId: b.id };
+          mapContentGroup.add(bldgMesh);
+          if (state.locations.some(l => l.id === b.id)) {
+            clickableTargets.push(bldgMesh);
+          }
           mapContentGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat));
         });
 
-        // 4. Floating Orange Supply Crates & Red Zombie Danger Markers
+        // 4. Floating Orange Supply Crates, POI Tap Hitboxes & Red Zombie Danger Markers
         const crateGeo = new THREE.BoxGeometry(4.2, 4.2, 4.2);
         const crateMat = new THREE.MeshStandardMaterial({
           color: 0xf97316,
@@ -1765,6 +1850,8 @@
           roughness: 0.35
         });
         const crateEdgeMat = new THREE.LineBasicMaterial({ color: 0xffedd5 });
+        const hitboxGeo = new THREE.CylinderGeometry(7, 7, 16, 8);
+        const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
         const zombieGeo = new THREE.ConeGeometry(2.6, 5.2, 4);
         const zombieMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
@@ -1780,6 +1867,13 @@
           const pos = latLngToMeters(loc.lat, loc.lng, state.lat, state.lng);
           if (Math.hypot(pos.x, pos.z) > RADAR_RADIUS_M + 15) return;
 
+          // Invisible touch-friendly hitbox so every location (including shops/canals/water points) is easy to tap
+          const hitbox = new THREE.Mesh(hitboxGeo, hitboxMat);
+          hitbox.position.set(pos.x, 8, pos.z);
+          hitbox.userData = { locId: loc.id };
+          mapContentGroup.add(hitbox);
+          clickableTargets.push(hitbox);
+
           if (loc.hasResources) {
             const crate = new THREE.Mesh(crateGeo, crateMat);
             const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 5.5;
@@ -1788,6 +1882,7 @@
             crate.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
             mapContentGroup.add(crate);
             animatedCrates.push(crate);
+            clickableTargets.push(crate);
           }
 
           if (loc.riskLevel === "high" || (loc.riskLevel === "med" && (fnv1a32(loc.id) % 2 === 0))) {
@@ -2200,6 +2295,7 @@
 
         document.getElementById("list-title").textContent =
           `สถานที่ / สิ่งก่อสร้างในระยะ 200 ม. (${filtered.length})`;
+        document.getElementById("menu-btn-count").textContent = String(filtered.length);
 
         if (filtered.length === 0) {
           container.innerHTML = `<div class="empty-state">ไม่พบสถานที่ตามเงื่อนไขในระยะ 200 เมตร</div>`;
@@ -2248,6 +2344,8 @@
             card.classList.add("highlighted");
             if (e.target.closest(".scavenge-btn")) {
               openScavengeModal(loc);
+            } else {
+              closeLocationMenu();
             }
           });
 
@@ -2580,6 +2678,7 @@
       let dragAnchorAngleDeg = null;
       let dragAnchorHeading = 0;
       let prevPinchDist = null;
+      let tapCandidate = null;
 
       function getGroundAngleDeg(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
@@ -2591,6 +2690,52 @@
         if (!hit) return null;
         if (Math.hypot(hit.x, hit.z) < 5) return null; // avoid spin deadzone right on player origin
         return THREE.MathUtils.radToDeg(Math.atan2(hit.x, -hit.z));
+      }
+
+      function handleMapTap(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height || state.locations.length === 0) return;
+        dragNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        dragNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        dragRaycaster.setFromCamera(dragNdc, camera);
+
+        let matchedLoc = null;
+
+        // 1. Direct 3D raycast against buildings, supply crates, and POI hitboxes
+        if (clickableTargets.length > 0) {
+          const hits = dragRaycaster.intersectObjects(clickableTargets, false);
+          for (const h of hits) {
+            const locId = h.object.userData && h.object.userData.locId;
+            if (locId) {
+              matchedLoc = state.locations.find(l => l.id === locId);
+              if (matchedLoc) break;
+            }
+          }
+        }
+
+        // 2. Fallback: nearest location within 15m of tapped ground-plane point
+        if (!matchedLoc) {
+          const hit = dragRaycaster.ray.intersectPlane(dragGroundPlane, dragHitPt);
+          if (hit) {
+            const localPt = mapContentGroup.worldToLocal(hit.clone());
+            const origin = state.lastScannedCoords || { lat: state.lat, lng: state.lng };
+            let bestDist = 15;
+            for (const loc of state.locations) {
+              const p = latLngToMeters(loc.lat, loc.lng, origin.lat, origin.lng);
+              const d = Math.hypot(localPt.x - p.x, localPt.z - p.z);
+              if (d < bestDist) {
+                bestDist = d;
+                matchedLoc = loc;
+              }
+            }
+          }
+        }
+
+        if (matchedLoc) {
+          state.selectedId = matchedLoc.id;
+          focusLocationOnRadar(matchedLoc);
+          openScavengeModal(matchedLoc);
+        }
       }
 
       function getPinchDistance() {
@@ -2611,8 +2756,10 @@
 
         if (activePointers.size === 1) {
           prevPinchDist = null;
+          tapCandidate = { id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: Date.now(), moved: false };
           beginSingleFingerDrag({ x: e.clientX, y: e.clientY });
         } else if (activePointers.size === 2) {
+          if (tapCandidate) tapCandidate.moved = true;
           dragAnchorAngleDeg = null;
           prevPinchDist = getPinchDistance();
         }
@@ -2621,6 +2768,12 @@
       canvas.addEventListener("pointermove", (e) => {
         if (!activePointers.has(e.pointerId)) return;
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (tapCandidate && tapCandidate.id === e.pointerId && !tapCandidate.moved) {
+          if (Math.hypot(e.clientX - tapCandidate.startX, e.clientY - tapCandidate.startY) > 10) {
+            tapCandidate.moved = true;
+          }
+        }
 
         if (activePointers.size === 2) {
           const currDist = getPinchDistance();
@@ -2634,6 +2787,7 @@
         }
 
         if (activePointers.size === 1) {
+          if (tapCandidate && tapCandidate.id === e.pointerId && !tapCandidate.moved) return;
           const currAng = getGroundAngleDeg(e.clientX, e.clientY);
           if (currAng === null) return;
           if (dragAnchorAngleDeg === null) {
@@ -2653,6 +2807,12 @@
       });
 
       function onPointerEnd(e) {
+        const isTap = tapCandidate &&
+          tapCandidate.id === e.pointerId &&
+          !tapCandidate.moved &&
+          (Date.now() - tapCandidate.startTime) < 380 &&
+          e.type === "pointerup";
+
         activePointers.delete(e.pointerId);
         if (activePointers.size < 2) {
           prevPinchDist = null;
@@ -2662,10 +2822,29 @@
           beginSingleFingerDrag(remaining);
         } else if (activePointers.size === 0) {
           dragAnchorAngleDeg = null;
+          tapCandidate = null;
+          if (isTap) {
+            handleMapTap(e.clientX, e.clientY);
+          }
         }
       }
       canvas.addEventListener("pointerup", onPointerEnd);
       canvas.addEventListener("pointercancel", onPointerEnd);
+
+      // Location List Slide-Up Menu Controls
+      const listSectionEl = document.getElementById("list-section");
+      const listBackdropEl = document.getElementById("list-backdrop");
+      function openLocationMenu() {
+        listSectionEl.classList.add("open");
+        listBackdropEl.classList.add("open");
+      }
+      function closeLocationMenu() {
+        listSectionEl.classList.remove("open");
+        listBackdropEl.classList.remove("open");
+      }
+      document.getElementById("btn-menu-toggle").addEventListener("click", openLocationMenu);
+      document.getElementById("btn-menu-close").addEventListener("click", closeLocationMenu);
+      listBackdropEl.addEventListener("click", closeLocationMenu);
 
       // Mouse Wheel Scroll Zoom
       canvas.addEventListener("wheel", (e) => {
