@@ -1151,12 +1151,12 @@
           const impliedSpeed = jumpDist / dtSec;
 
           // Single-spike multipath outlier rejection (require 2 agreeing readings for huge sudden jumps)
-          if (jumpDist > 22 && impliedSpeed > 18 && acc > 12) {
+          if (jumpDist > 18 && impliedSpeed > 12 && acc > 10) {
             if (this.outlierCandidate && this._distMeters(this.outlierCandidate.lat, this.outlierCandidate.lon, rawLat, rawLon) < 12) {
               this.outlierCandidate = null;
             } else {
               this.outlierCandidate = { lat: rawLat, lon: rawLon, ts };
-              return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
+              return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, refined: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
             }
           } else {
             this.outlierCandidate = null;
@@ -1164,9 +1164,9 @@
 
           // Kalman predict step: adaptive process noise (tight when still, responsive when walking)
           const rawDistFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, rawLat, rawLon);
-          const likelyMoving = !this.locked || (speed !== null && speed >= 0.75) || rawDistFromAnchor >= Math.max(3.5, acc * 0.45);
-          const qSpeed = likelyMoving ? 3.2 : 0.22;
-          this.variance = Math.max(likelyMoving ? 28 : 4, this.variance) + dtSec * qSpeed * qSpeed;
+          const likelyMoving = !this.locked || (speed !== null && speed >= 0.8) || rawDistFromAnchor >= Math.max(4.5, acc * 0.55);
+          const qSpeed = likelyMoving ? 3.0 : 0.18;
+          this.variance = Math.max(likelyMoving ? 25 : 3.5, this.variance) + dtSec * qSpeed * qSpeed;
 
           // Kalman update step weighted by reported accuracy^2
           const measVar = acc * acc;
@@ -1178,15 +1178,15 @@
           this.samplesCount++;
 
           const distFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, this.lat, this.lon);
-          const deadband = Math.max(2.6, Math.min(8.5, acc * 0.42));
+          const deadband = Math.max(3.0, Math.min(9.5, acc * 0.45));
 
           if (this.locked) {
             const speedSaysStill = speed !== null && speed < 0.35;
             const speedSaysMoving = speed !== null && speed >= 0.85;
 
             const clearMove =
-              distFromAnchor >= Math.max(deadband * 1.85, 10.5) ||
-              (speedSaysMoving && distFromAnchor >= 2.2);
+              distFromAnchor >= Math.max(deadband * 1.95, 11.5) ||
+              (speedSaysMoving && distFromAnchor >= 2.5);
 
             if (clearMove) {
               this.locked = false;
@@ -1194,30 +1194,31 @@
               this.anchorLat = this.lat;
               this.anchorLon = this.lon;
               this.anchorAcc = acc;
-              return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+              return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, refined: false, locked: false, calibrated: this.samplesCount >= 3 };
             }
 
-            if (!speedSaysStill && distFromAnchor >= deadband * 1.2) {
+            if (!speedSaysStill && distFromAnchor >= deadband * 1.25) {
               this.moveStreak++;
-              if (this.moveStreak >= 2) {
+              if (this.moveStreak >= 3) {
                 this.locked = false;
                 this.moveStreak = 0;
                 this.anchorLat = this.lat;
                 this.anchorLon = this.lon;
                 this.anchorAcc = acc;
-                return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+                return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, refined: false, locked: false, calibrated: this.samplesCount >= 3 };
               }
             } else {
               this.moveStreak = 0;
               if (acc <= this.anchorAcc + 2 && distFromAnchor < deadband) {
-                const refineAlpha = this.samplesCount <= 5 ? 0.18 : 0.04;
+                const refineAlpha = this.samplesCount <= 5 ? 0.2 : 0.05;
                 this.anchorLat += (this.lat - this.anchorLat) * refineAlpha;
                 this.anchorLon += (this.lon - this.anchorLon) * refineAlpha;
                 this.anchorAcc = Math.min(this.anchorAcc, acc);
+                return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, refined: true, locked: true, calibrated: this.samplesCount >= 3 };
               }
             }
 
-            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: true, calibrated: this.samplesCount >= 3 };
+            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, refined: false, locked: true, calibrated: this.samplesCount >= 3 };
           } else {
             if (distFromAnchor < 0.75 || (speed !== null && speed < 0.3)) {
               if (!this.stillSince) this.stillSince = ts;
@@ -1618,14 +1619,28 @@
       let animatedZombies = [];
       let clickableTargets = [];
       let highlightRingMesh = null;
+      const targetMapOffset = { x: 0, z: 0 };
+      const currentMapOffset = { x: 0, z: 0 };
 
-      function updateMapContentOffset() {
+      function updateMapContentOffset(immediate = false) {
         if (!state.lastScannedCoords) {
-          mapContentGroup.position.set(0, 0, 0);
+          targetMapOffset.x = 0;
+          targetMapOffset.z = 0;
+          if (immediate) {
+            currentMapOffset.x = 0;
+            currentMapOffset.z = 0;
+            mapContentGroup.position.set(0, 0, 0);
+          }
           return;
         }
         const off = latLngToMeters(state.lat, state.lng, state.lastScannedCoords.lat, state.lastScannedCoords.lng);
-        mapContentGroup.position.set(-off.x, 0, -off.z);
+        targetMapOffset.x = -off.x;
+        targetMapOffset.z = -off.z;
+        if (immediate) {
+          currentMapOffset.x = targetMapOffset.x;
+          currentMapOffset.z = targetMapOffset.z;
+          mapContentGroup.position.set(currentMapOffset.x, 0, currentMapOffset.z);
+        }
       }
 
       function clearWorldGroup() {
@@ -1639,6 +1654,10 @@
             }
           });
         }
+        targetMapOffset.x = 0;
+        targetMapOffset.z = 0;
+        currentMapOffset.x = 0;
+        currentMapOffset.z = 0;
         mapContentGroup.position.set(0, 0, 0);
         animatedCrates = [];
         animatedZombies = [];
@@ -1968,12 +1987,31 @@
 
       function animate() {
         requestAnimationFrame(animate);
-        const t = clock.getElapsedTime();
+        const dt = Math.min(0.1, clock.getDelta());
+        const t = clock.elapsedTime;
 
+        // 1. Compass Sensor with Anti-Shake / Walking Gait Stabilization
         if (state.compassActive && state.hasSensorData) {
-          state.currentQuat.slerp(state.targetQuat, 0.35);
+          // Gentle slerp attenuates rapid hand-shake micro-vibrations before heading extraction
+          const slerpAlpha = 1 - Math.exp(-7.5 * dt);
+          state.currentQuat.slerp(state.targetQuat, slerpAlpha);
           const sensorHeading = extractHeadingFromQuat(state.currentQuat);
-          state.heading = sensorHeading;
+
+          const err = shortestAngleDiff(sensorHeading, state.heading);
+          const absErr = Math.abs(err);
+
+          // Deadband (< 1.8 deg) ignores micro-tremor; adaptive gain dampens walking sway (< 8 deg) while keeping real turns snappy
+          if (absErr >= 1.8) {
+            let gain;
+            if (absErr < 8) {
+              gain = 0.055;
+            } else {
+              const turnT = Math.min(1, (absErr - 8) / 32);
+              gain = 0.08 + turnT * 0.20;
+            }
+            state.heading = (state.heading + err * gain + 360) % 360;
+          }
+
           const now = Date.now();
           if (now - lastPersistHeadingTs > 1200) {
             lastPersistHeadingTs = now;
@@ -1983,8 +2021,15 @@
 
         // Smooth shortest-angle heading interpolation
         const diff = ((state.heading - state.displayHeading + 540) % 360) - 180;
-        state.displayHeading = (state.displayHeading + diff * 0.22 + 360) % 360;
+        const headingLerp = 1 - Math.exp(-10 * dt);
+        state.displayHeading = (state.displayHeading + diff * headingLerp + 360) % 360;
         worldGroup.rotation.y = THREE.MathUtils.degToRad(state.displayHeading);
+
+        // Smooth GPS Map Position Interpolation (prevents jumping when walking)
+        const posLerp = 1 - Math.exp(-3.6 * dt);
+        currentMapOffset.x += (targetMapOffset.x - currentMapOffset.x) * posLerp;
+        currentMapOffset.z += (targetMapOffset.z - currentMapOffset.z) * posLerp;
+        mapContentGroup.position.set(currentMapOffset.x, 0, currentMapOffset.z);
 
         // Update Compass Dial HUD using continuous unwrapped angle (shortest path across 0°/360°)
         const degInt = Math.round(state.displayHeading) % 360;
@@ -2982,6 +3027,8 @@
             updateHudStatus(`±${Math.round(fix.accuracy)}m • CALIBRATED`);
             if (!restoredFromSnapshot || distLoaded >= 40 || state.locations.length === 0) {
               await scanAroundPlayer();
+            } else {
+              updateMapContentOffset(false);
             }
             return;
           }
@@ -2991,6 +3038,12 @@
 
           // If stationary-locked or filtered as GPS noise, hold position rock-steady!
           if (!fix.moved) {
+            if (fix.refined) {
+              state.lat = fix.lat;
+              state.lng = fix.lon;
+              persistState();
+              updateMapContentOffset(false);
+            }
             if (fix.locked) {
               updateHudStatus(`±${Math.round(fix.accuracy)}m • LOCKED`);
             }
@@ -3000,7 +3053,7 @@
           state.lat = fix.lat;
           state.lng = fix.lon;
           persistState();
-          updateMapContentOffset();
+          updateMapContentOffset(false);
           updateHudStatus(`±${Math.round(fix.accuracy)}m • MOVING`);
 
           // Update card distances immediately without hammering Overpass
