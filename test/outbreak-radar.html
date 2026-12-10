@@ -1531,6 +1531,54 @@
       }
       scene.add(gridHelper);
 
+      // Atmospheric Drifting Mist Layer (intensifies when OSM data is unavailable)
+      const mistCanvas = document.createElement("canvas");
+      mistCanvas.width = 128;
+      mistCanvas.height = 128;
+      const mCtx = mistCanvas.getContext("2d");
+      const mGrad = mCtx.createRadialGradient(64, 64, 4, 64, 64, 64);
+      mGrad.addColorStop(0, "rgba(170, 205, 232, 0.55)");
+      mGrad.addColorStop(0.45, "rgba(110, 155, 190, 0.24)");
+      mGrad.addColorStop(1, "rgba(12, 22, 34, 0)");
+      mCtx.fillStyle = mGrad;
+      mCtx.fillRect(0, 0, 128, 128);
+      const mistTex = new THREE.CanvasTexture(mistCanvas);
+
+      const mistSprites = [];
+      const mistGroup = new THREE.Group();
+      scene.add(mistGroup);
+      for (let i = 0; i < 34; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: mistTex,
+          transparent: true,
+          opacity: 0.04,
+          depthWrite: false
+        });
+        const sp = new THREE.Sprite(mat);
+        const ang = (i / 34) * Math.PI * 2 + (i % 3) * 0.4;
+        const rad = 25 + ((i * 37) % 190);
+        const size = 55 + ((i * 23) % 65);
+        sp.position.set(Math.cos(ang) * rad, 3 + (i % 5) * 3.5, Math.sin(ang) * rad);
+        sp.scale.set(size, size * 0.55, 1);
+        sp.userData = {
+          baseX: sp.position.x,
+          baseZ: sp.position.z,
+          baseY: sp.position.y,
+          speedX: (i % 2 === 0 ? 1 : -1) * (1.2 + (i % 4) * 0.45),
+          speedZ: (i % 3 === 0 ? 1 : -1) * (0.8 + (i % 3) * 0.35),
+          phase: i * 0.7
+        };
+        mistGroup.add(sp);
+        mistSprites.push(sp);
+      }
+
+      let isMistyVoid = false;
+      function setMistMode(active) {
+        isMistyVoid = active;
+        scene.fog.density = active ? 0.0048 : 0.0013;
+        gridHelper.visible = !active;
+      }
+
       // 200m Orange Dashed Radar Ring + 100m Inner Ring
       function createRadarCircle(radius, color, dashed) {
         const pts = [];
@@ -1773,6 +1821,7 @@
 
       function renderWorld3D(mapData) {
         clearWorldGroup();
+        setMistMode(mapData.source === "MISTY VOID");
 
         const bldgMat = new THREE.MeshStandardMaterial({
           color: 0x182534,
@@ -2070,6 +2119,17 @@
           highlightRingMesh.scale.set(hs, hs, 1);
         }
 
+        // Drifting atmospheric mist
+        const targetMistOpacity = isMistyVoid ? 0.34 : 0.03;
+        for (let i = 0; i < mistSprites.length; i++) {
+          const sp = mistSprites[i];
+          const u = sp.userData;
+          sp.material.opacity += (targetMistOpacity - sp.material.opacity) * 0.05;
+          sp.position.x = u.baseX + Math.sin(t * 0.18 + u.phase) * 18 * Math.sign(u.speedX);
+          sp.position.z = u.baseZ + Math.cos(t * 0.14 + u.phase) * 16 * Math.sign(u.speedZ);
+          sp.position.y = u.baseY + Math.sin(t * 0.4 + u.phase) * 1.4;
+        }
+
         renderer.render(scene, camera);
       }
       animate();
@@ -2157,7 +2217,7 @@
           if (cached) {
             return parseOverpassElements(cached.elements, lat, lng, "CACHED OSM");
           }
-          return generateFallbackMockMap(lat, lng);
+          return generateMistyVoidMap();
         }
       }
 
@@ -2218,9 +2278,9 @@
           }
         });
 
-        // Only fall back if BOTH roads and locations are completely empty
+        // Only return empty misty void if BOTH roads and locations are empty
         if (locationMap.size === 0 && roads.length === 0) {
-          return generateFallbackMockMap(originLat, originLng);
+          return generateMistyVoidMap();
         }
 
         return {
@@ -2232,82 +2292,13 @@
         };
       }
 
-      function generateFallbackMockMap(originLat, originLng) {
-        const buildings = [];
-        const roads = [
-          // Main road (East side diagonal like Itsaraphap Rd)
-          { highway: "primary", points: [{ x: 78, z: -210 }, { x: 108, z: -70 }, { x: 138, z: 75 }, { x: 170, z: 210 }] },
-          // Soi alleys
-          { highway: "residential", points: [{ x: -180, z: -20 }, { x: -40, z: -15 }, { x: 118, z: -10 }] },
-          { highway: "residential", points: [{ x: -120, z: 72 }, { x: 15, z: 66 }, { x: 135, z: 62 }] },
-          { highway: "residential", points: [{ x: -45, z: -175 }, { x: -38, z: -20 }, { x: -30, z: 140 }] },
-          { highway: "residential", points: [{ x: 35, z: -160 }, { x: 28, z: -12 }, { x: 40, z: 120 }] }
-        ];
-
-        const waterways = [
-          { points: [{ x: -195, z: 65 }, { x: -95, z: 92 }, { x: -5, z: 105 }, { x: 95, z: 125 }, { x: 195, z: 138 }], width: 14 }
-        ];
-
-        const mockPois = [
-          { id: "mock/canal-arun", dx: -22, dz: 98, w: 0, d: 0, tags: { waterway: "canal", name: "คลองวัดอรุณ" } },
-          { id: "mock/7eleven-soi33", dx: 62, dz: -28, w: 18, d: 14, tags: { shop: "convenience", name: "ร้านสะดวกซื้อ ปากซอย 33" } },
-          { id: "mock/pharmacy-01", dx: 82, dz: 26, w: 14, d: 12, tags: { amenity: "pharmacy", name: "ร้านขายยาอิสรภาพ" } },
-          { id: "mock/taxi-33", dx: 105, dz: -52, w: 10, d: 8, tags: { amenity: "taxi", name: "วินอิสรภาพ 33" } },
-          { id: "mock/water-pt", dx: 12, dz: -88, w: 8, d: 8, tags: { amenity: "water_point", name: "จุดจ่ายน้ำชุมชนซอย 1" } },
-          { id: "mock/house-01", dx: -56, dz: -46, w: 14, d: 12, tags: { building: "house", name: "บ้านพักอาศัย ซอย 8" } },
-          { id: "mock/house-02", dx: -72, dz: 24, w: 16, d: 13, tags: { building: "house", name: "เรือนไม้ริมคลอง" } },
-          { id: "mock/apt-01", dx: -16, dz: -132, w: 24, d: 18, tags: { building: "apartments", "building:levels": "5", name: "หอพักอนันตภูมิ" } },
-          { id: "mock/garage-01", dx: 52, dz: 112, w: 20, d: 15, tags: { shop: "car_repair", name: "อู่ซ่อมรถช่างเดช" } },
-          { id: "mock/ruin-01", dx: -115, dz: -82, w: 18, d: 16, tags: { building: "yes", name: "โกดังเก่าซอย 35" } },
-          { id: "mock/clinic-02", dx: 126, dz: -105, w: 16, d: 14, tags: { amenity: "clinic", name: "คลินิกเวชกรรมบางกอกใหญ่" } }
-        ];
-
-        const locations = [];
-        mockPois.forEach(p => {
-          const ll = metersToLatLng(p.dx, p.dz, originLat, originLng);
-          const loc = classifyLocation(p.id, p.tags, ll.lat, ll.lng);
-          locations.push(loc);
-
-          if (p.w > 0 && p.d > 0) {
-            const hw = p.w / 2, hd = p.d / 2;
-            buildings.push({
-              id: p.id,
-              height: loc.height,
-              footprint: [
-                { x: p.dx - hw, z: p.dz - hd },
-                { x: p.dx + hw, z: p.dz - hd },
-                { x: p.dx + hw, z: p.dz + hd },
-                { x: p.dx - hw, z: p.dz + hd }
-              ]
-            });
-          }
-        });
-
-        // Add decorative ambient buildings for richer 3D skyline
-        const decos = [
-          [-24, 34, 14, 12, 8], [18, 22, 12, 10, 7], [-95, 10, 16, 14, 9],
-          [145, 25, 22, 16, 13], [-60, -108, 18, 14, 10], [68, -118, 20, 14, 12],
-          [-130, 125, 16, 16, 7], [10, 148, 20, 14, 9]
-        ];
-        decos.forEach(([x, z, w, d, h], i) => {
-          buildings.push({
-            id: `mock/deco-${i}`,
-            height: h,
-            footprint: [
-              { x: x - w / 2, z: z - d / 2 },
-              { x: x + w / 2, z: z - d / 2 },
-              { x: x + w / 2, z: z + d / 2 },
-              { x: x - w / 2, z: z + d / 2 }
-            ]
-          });
-        });
-
+      function generateMistyVoidMap() {
         return {
-          source: "SIMULATED (FALLBACK)",
-          buildings,
-          roads,
-          waterways,
-          locations: locations.sort((a, b) => a.distance - b.distance)
+          source: "MISTY VOID",
+          buildings: [],
+          roads: [],
+          waterways: [],
+          locations: []
         };
       }
 
@@ -2343,7 +2334,10 @@
         document.getElementById("menu-btn-count").textContent = String(filtered.length);
 
         if (filtered.length === 0) {
-          container.innerHTML = `<div class="empty-state">ไม่พบสถานที่ตามเงื่อนไขในระยะ 200 เมตร</div>`;
+          const msg = state.lastSource === "MISTY VOID"
+            ? "🌫 ไม่พบข้อมูลแผนที่จริงจาก OpenStreetMap — พื้นที่โดยรอบถูกปกคลุมด้วยหมอกทึบ"
+            : "ไม่พบสถานที่ตามเงื่อนไขในระยะ 200 เมตร";
+          container.innerHTML = `<div class="empty-state">${msg}</div>`;
           return;
         }
 
@@ -2519,7 +2513,7 @@
         document.getElementById("scan-time-text").textContent =
           `อัปเดต ${state.lastScanTime} · ${state.lastSource} (${mapData.roads.length} ถนน, ${mapData.buildings.length} อาคาร)`;
         const isRealOsm = state.lastSource === "LIVE OSM" || state.lastSource === "CACHED OSM";
-        updateHudStatus(isRealOsm ? (state.lastSource === "CACHED OSM" ? "CACHED OSM" : "RADAR LOCKED") : "FALLBACK GRID");
+        updateHudStatus(isRealOsm ? (state.lastSource === "CACHED OSM" ? "CACHED OSM" : "RADAR LOCKED") : "MISTY VOID (NO OSM)");
       }
 
       /* =====================================================================
