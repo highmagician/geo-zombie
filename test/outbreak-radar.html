@@ -1193,10 +1193,18 @@
       }
 
       const saved = loadState();
+      const initialGpsSnap = loadGpsSnapshot();
+      const initialLat = initialGpsSnap
+        ? initialGpsSnap.lat
+        : (typeof saved.lat === "number" ? saved.lat : DEFAULT_COORDS.lat);
+      const initialLng = initialGpsSnap
+        ? initialGpsSnap.lon
+        : (typeof saved.lng === "number" ? saved.lng : DEFAULT_COORDS.lng);
+
       const state = {
         mode: saved.mode || "mock", // "real" | "mock"
-        lat: typeof saved.lat === "number" ? saved.lat : DEFAULT_COORDS.lat,
-        lng: typeof saved.lng === "number" ? saved.lng : DEFAULT_COORDS.lng,
+        lat: initialLat,
+        lng: initialLng,
         heading: typeof saved.heading === "number" ? saved.heading : 0,
         displayHeading: typeof saved.heading === "number" ? saved.heading : 0,
         visitCounts: saved.visitCounts && typeof saved.visitCounts === "object" ? saved.visitCounts : {},
@@ -2534,34 +2542,120 @@
         }
       });
 
-      // Desktop & Touch Drag-to-Rotate on 3D Canvas
-      let dragging = false;
-      let lastPointerX = 0;
+      // Desktop & Touch Controls: Snap-to-Finger Angular Rotation + Pinch-Zoom + Mouse Scroll Zoom
+      const ZOOM_MIN = 65;
+      const ZOOM_MAX = 340;
+      const dragRaycaster = new THREE.Raycaster();
+      const dragNdc = new THREE.Vector2();
+      const dragGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const dragHitPt = new THREE.Vector3();
+
+      const activePointers = new Map();
+      let dragAnchorAngleDeg = null;
+      let dragAnchorHeading = 0;
+      let prevPinchDist = null;
+
+      function getGroundAngleDeg(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+        dragNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        dragNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        dragRaycaster.setFromCamera(dragNdc, camera);
+        const hit = dragRaycaster.ray.intersectPlane(dragGroundPlane, dragHitPt);
+        if (!hit) return null;
+        if (Math.hypot(hit.x, hit.z) < 5) return null; // avoid spin deadzone right on player origin
+        return THREE.MathUtils.radToDeg(Math.atan2(hit.x, -hit.z));
+      }
+
+      function getPinchDistance() {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return null;
+        return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+
+      function beginSingleFingerDrag(pt) {
+        const ang = getGroundAngleDeg(pt.x, pt.y);
+        dragAnchorAngleDeg = ang;
+        dragAnchorHeading = state.heading;
+      }
 
       canvas.addEventListener("pointerdown", (e) => {
-        dragging = true;
-        lastPointerX = e.clientX;
         canvas.setPointerCapture(e.pointerId);
-      });
-      canvas.addEventListener("pointermove", (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - lastPointerX;
-        lastPointerX = e.clientX;
-        if (state.compassActive) {
-          stopCompass();
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          prevPinchDist = null;
+          beginSingleFingerDrag({ x: e.clientX, y: e.clientY });
+        } else if (activePointers.size === 2) {
+          dragAnchorAngleDeg = null;
+          prevPinchDist = getPinchDistance();
         }
-        setHeading(state.heading - dx * 0.45, true);
       });
-      canvas.addEventListener("pointerup", () => { dragging = false; });
-      canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+          const currDist = getPinchDistance();
+          if (currDist && prevPinchDist && currDist > 10) {
+            const scale = prevPinchDist / currDist;
+            state.zoomDist = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.zoomDist * scale));
+            updateCameraPosition();
+          }
+          prevPinchDist = currDist;
+          return;
+        }
+
+        if (activePointers.size === 1) {
+          const currAng = getGroundAngleDeg(e.clientX, e.clientY);
+          if (currAng === null) return;
+          if (dragAnchorAngleDeg === null) {
+            dragAnchorAngleDeg = currAng;
+            dragAnchorHeading = state.heading;
+            return;
+          }
+          if (state.compassActive) {
+            stopCompass();
+          }
+          const deltaDeg = shortestAngleDiff(currAng, dragAnchorAngleDeg);
+          const nextHeading = ((dragAnchorHeading - deltaDeg) % 360 + 360) % 360;
+          // Snap immediately to finger with zero lag
+          state.displayHeading = nextHeading;
+          setHeading(nextHeading, true);
+        }
+      });
+
+      function onPointerEnd(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) {
+          prevPinchDist = null;
+        }
+        if (activePointers.size === 1) {
+          const remaining = Array.from(activePointers.values())[0];
+          beginSingleFingerDrag(remaining);
+        } else if (activePointers.size === 0) {
+          dragAnchorAngleDeg = null;
+        }
+      }
+      canvas.addEventListener("pointerup", onPointerEnd);
+      canvas.addEventListener("pointercancel", onPointerEnd);
+
+      // Mouse Wheel Scroll Zoom
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const step = e.deltaY * 0.16;
+        state.zoomDist = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.zoomDist + step));
+        updateCameraPosition();
+      }, { passive: false });
 
       // Zoom Buttons
       document.getElementById("btn-zoom-in").addEventListener("click", () => {
-        state.zoomDist = Math.max(70, state.zoomDist - 28);
+        state.zoomDist = Math.max(ZOOM_MIN, state.zoomDist - 28);
         updateCameraPosition();
       });
       document.getElementById("btn-zoom-out").addEventListener("click", () => {
-        state.zoomDist = Math.min(310, state.zoomDist + 28);
+        state.zoomDist = Math.min(ZOOM_MAX, state.zoomDist + 28);
         updateCameraPosition();
       });
 
@@ -2623,6 +2717,9 @@
         }
         pollSilentGps();
         silentGpsTimer = setInterval(pollSilentGps, GPS_SNAPSHOT_INTERVAL_MS);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") pollSilentGps();
+        });
       }
 
       // Live GPS (instant jump to 5-min snapshot + Kalman Filter & Stationary Anti-Jitter Lock)
@@ -2644,7 +2741,7 @@
         if (savedSnap) {
           const distFromSnap = haversineMeters(state.lat, state.lng, savedSnap.lat, savedSnap.lon);
           restoredFromSnapshot = true;
-          if (distFromSnap > 15) {
+          if (distFromSnap > 15 || state.locations.length === 0) {
             state.lat = savedSnap.lat;
             state.lng = savedSnap.lon;
             persistState();
@@ -2655,6 +2752,9 @@
           }
         } else {
           updateHudStatus("ACQUIRING & CALIBRATING GPS...");
+          if (state.locations.length === 0) {
+            scanAroundPlayer();
+          }
         }
 
         const handlePos = async (p) => {
