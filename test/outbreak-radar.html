@@ -1418,7 +1418,7 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
       const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x060a10, 0.0028);
+      scene.fog = new THREE.FogExp2(0x060a10, 0.0013);
 
       const camera = new THREE.PerspectiveCamera(46, 1, 2, 1000);
 
@@ -1433,25 +1433,31 @@
       updateCameraPosition();
 
       // Lighting
-      scene.add(new THREE.AmbientLight(0x7c9cb8, 0.85));
-      const dirLight = new THREE.DirectionalLight(0x9bd1ff, 0.9);
+      scene.add(new THREE.AmbientLight(0x88a8c4, 0.95));
+      const dirLight = new THREE.DirectionalLight(0x9bd1ff, 0.95);
       dirLight.position.set(80, 150, 90);
       scene.add(dirLight);
       const rimLight = new THREE.DirectionalLight(0xf97316, 0.45);
       rimLight.position.set(-90, 60, -80);
       scene.add(rimLight);
 
-      // Ground plane & tactical grid (fixed in radar space)
+      // Ground plane & subtle tactical grid (fixed in radar space)
       const groundMesh = new THREE.Mesh(
-        new THREE.CircleGeometry(340, 48),
-        new THREE.MeshBasicMaterial({ color: 0x070c13 })
+        new THREE.CircleGeometry(380, 48),
+        new THREE.MeshBasicMaterial({ color: 0x060b12 })
       );
       groundMesh.rotation.x = -Math.PI / 2;
-      groundMesh.position.y = -0.15;
+      groundMesh.position.y = -0.2;
       scene.add(groundMesh);
 
-      const gridHelper = new THREE.GridHelper(440, 22, 0x1b2c3d, 0x0f1a26);
-      gridHelper.position.y = -0.05;
+      const gridHelper = new THREE.GridHelper(440, 22, 0x152536, 0x0d1722);
+      gridHelper.position.y = -0.12;
+      if (Array.isArray(gridHelper.material)) {
+        gridHelper.material.forEach(m => { m.transparent = true; m.opacity = 0.22; });
+      } else {
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.22;
+      }
       scene.add(gridHelper);
 
       // 200m Orange Dashed Radar Ring + 100m Inner Ring
@@ -1534,48 +1540,127 @@
       const worldGroup = new THREE.Group();
       scene.add(worldGroup);
 
+      // Inner content group translates as player walks relative to lastScannedCoords
+      const mapContentGroup = new THREE.Group();
+      worldGroup.add(mapContentGroup);
+
       let animatedCrates = [];
       let animatedZombies = [];
       let highlightRingMesh = null;
 
-      function clearWorldGroup() {
-        while (worldGroup.children.length > 0) {
-          const obj = worldGroup.children.pop();
-          if (obj.geometry) obj.geometry.dispose();
-          if (obj.material) {
-            if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
-            else obj.material.dispose();
-          }
+      function updateMapContentOffset() {
+        if (!state.lastScannedCoords) {
+          mapContentGroup.position.set(0, 0, 0);
+          return;
         }
+        const off = latLngToMeters(state.lat, state.lng, state.lastScannedCoords.lat, state.lastScannedCoords.lng);
+        mapContentGroup.position.set(-off.x, 0, -off.z);
+      }
+
+      function clearWorldGroup() {
+        while (mapContentGroup.children.length > 0) {
+          const obj = mapContentGroup.children.pop();
+          obj.traverse(ch => {
+            if (ch.geometry) ch.geometry.dispose();
+            if (ch.material) {
+              if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
+              else ch.material.dispose();
+            }
+          });
+        }
+        mapContentGroup.position.set(0, 0, 0);
         animatedCrates = [];
         animatedZombies = [];
         highlightRingMesh = null;
       }
 
+      function getRoadWidth(tags) {
+        const highway = tags ? tags.highway : "";
+        const isOneway = tags && (tags.oneway === "yes" || tags.oneway === "1" || tags.oneway === "true");
+        if (tags && tags.lanes) {
+          const lanes = parseFloat(tags.lanes);
+          if (!Number.isNaN(lanes) && lanes > 0) {
+            return Math.min(12.0, Math.max(2.6, lanes * 2.75));
+          }
+        }
+        switch (highway) {
+          case "motorway":
+          case "trunk":
+          case "primary":
+          case "primary_link":
+            return isOneway ? 6.4 : 9.4;
+          case "secondary":
+          case "secondary_link":
+            return isOneway ? 5.6 : 8.2;
+          case "tertiary":
+          case "tertiary_link":
+            return isOneway ? 4.8 : 6.8;
+          case "residential":
+          case "unclassified":
+            return isOneway ? 4.2 : 5.2;
+          case "service":
+          case "living_street":
+            return 3.6;
+          case "footway":
+          case "path":
+          case "cycleway":
+          case "steps":
+          case "pedestrian":
+            return 2.2;
+          default:
+            return 4.4;
+        }
+      }
+
+      // Per-segment oriented quads + octagonal corner caps: zero twisting or pinching on 90° turns
       function buildRibbonGeometry(points2D, width, yOffset) {
         if (!points2D || points2D.length < 2) return null;
         const positions = [];
         const indices = [];
         const halfW = width * 0.5;
+        let vCount = 0;
 
-        for (let i = 0; i < points2D.length; i++) {
+        for (let i = 0; i < points2D.length - 1; i++) {
+          const a = points2D[i];
+          const b = points2D[i + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.05) continue;
+
+          const nx = (-dz / len) * halfW;
+          const nz = (dx / len) * halfW;
+
+          positions.push(
+            a.x + nx, yOffset, a.z + nz,
+            a.x - nx, yOffset, a.z - nz,
+            b.x + nx, yOffset, b.z + nz,
+            b.x - nx, yOffset, b.z - nz
+          );
+          indices.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
+          vCount += 4;
+        }
+
+        // Add clean round joint caps at intermediate vertices so corners & intersections connect seamlessly
+        const capSegs = 6;
+        for (let i = 1; i < points2D.length - 1; i++) {
           const p = points2D[i];
-          const prev = points2D[Math.max(0, i - 1)];
-          const next = points2D[Math.min(points2D.length - 1, i + 1)];
-          let dx = next.x - prev.x;
-          let dz = next.z - prev.z;
-          const len = Math.hypot(dx, dz) || 1;
-          const nx = -dz / len;
-          const nz = dx / len;
-
-          positions.push(p.x + nx * halfW, yOffset, p.z + nz * halfW);
-          positions.push(p.x - nx * halfW, yOffset, p.z - nz * halfW);
-
-          if (i < points2D.length - 1) {
-            const b = i * 2;
-            indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          const centerIdx = vCount;
+          positions.push(p.x, yOffset, p.z);
+          vCount++;
+          for (let s = 0; s < capSegs; s++) {
+            const ang = (s / capSegs) * Math.PI * 2;
+            positions.push(p.x + Math.cos(ang) * halfW, yOffset, p.z + Math.sin(ang) * halfW);
+            vCount++;
+          }
+          for (let s = 0; s < capSegs; s++) {
+            const c1 = centerIdx + 1 + s;
+            const c2 = centerIdx + 1 + ((s + 1) % capSegs);
+            indices.push(centerIdx, c1, c2);
           }
         }
+
+        if (indices.length === 0) return null;
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
         geo.setIndex(indices);
@@ -1583,40 +1668,82 @@
         return geo;
       }
 
+      function buildCenterline(points2D, yOffset, color, opacity, dashed) {
+        if (!points2D || points2D.length < 2) return null;
+        const pts = points2D.map(p => new THREE.Vector3(p.x, yOffset, p.z));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = dashed
+          ? new THREE.LineDashedMaterial({ color, dashSize: 4, gapSize: 3, transparent: true, opacity })
+          : new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+        const line = new THREE.Line(geo, mat);
+        if (dashed) line.computeLineDistances();
+        return line;
+      }
+
       function renderWorld3D(mapData) {
         clearWorldGroup();
 
         const bldgMat = new THREE.MeshStandardMaterial({
-          color: 0x162230,
+          color: 0x182534,
           roughness: 0.85,
-          metalness: 0.2
+          metalness: 0.18
         });
         const bldgEdgeMat = new THREE.LineBasicMaterial({
-          color: 0x5c8ab5,
+          color: 0x6294c2,
           transparent: true,
           opacity: 0.55
         });
-        const roadMinorMat = new THREE.MeshBasicMaterial({ color: 0x26313e, side: THREE.DoubleSide });
-        const roadMajorMat = new THREE.MeshBasicMaterial({ color: 0x8f7432, side: THREE.DoubleSide });
+        const roadFootMat = new THREE.MeshBasicMaterial({ color: 0x3b4d61, side: THREE.DoubleSide });
+        const roadMinorMat = new THREE.MeshBasicMaterial({ color: 0x52667a, side: THREE.DoubleSide });
+        const roadMajorMat = new THREE.MeshBasicMaterial({ color: 0xb58932, side: THREE.DoubleSide });
         const waterMat = new THREE.MeshBasicMaterial({
-          color: 0x16425b,
+          color: 0x1a6b94,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.9,
           side: THREE.DoubleSide
         });
 
-        // 1. Waterways / Canals
+        // 1. Waterways / Canals (OSM waterway & natural=water)
         mapData.waterways.forEach(w => {
-          const geo = buildRibbonGeometry(w.points, w.width || 11, 0.05);
-          if (geo) worldGroup.add(new THREE.Mesh(geo, waterMat));
+          if (w.isPolygon && w.points.length >= 3) {
+            const shape = new THREE.Shape();
+            w.points.forEach((pt, idx) => {
+              if (idx === 0) shape.moveTo(pt.x, -pt.z);
+              else shape.lineTo(pt.x, -pt.z);
+            });
+            shape.closePath();
+            const geo = new THREE.ShapeGeometry(shape);
+            geo.rotateX(-Math.PI / 2);
+            const mesh = new THREE.Mesh(geo, waterMat);
+            mesh.position.y = 0.04;
+            mapContentGroup.add(mesh);
+          } else {
+            const geo = buildRibbonGeometry(w.points, w.width || 11, 0.04);
+            if (geo) mapContentGroup.add(new THREE.Mesh(geo, waterMat));
+            const wl = buildCenterline(w.points, 0.06, 0x38bdf8, 0.45, false);
+            if (wl) mapContentGroup.add(wl);
+          }
         });
 
-        // 2. Roads
+        // 2. Roads (Real OSM Highway Hierarchy)
         mapData.roads.forEach(r => {
-          const isMajor = ["primary", "secondary", "tertiary", "trunk", "primary_link"].includes(r.highway);
-          const width = isMajor ? 8.5 : (r.highway === "footway" || r.highway === "path" ? 2.4 : 4.8);
-          const geo = buildRibbonGeometry(r.points, width, isMajor ? 0.14 : 0.10);
-          if (geo) worldGroup.add(new THREE.Mesh(geo, isMajor ? roadMajorMat : roadMinorMat));
+          const hw = r.highway || "";
+          const isMajor = ["motorway", "trunk", "primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"].includes(hw);
+          const isFoot = ["footway", "path", "cycleway", "steps", "pedestrian"].includes(hw);
+          const width = r.width || getRoadWidth({ highway: hw });
+          const yOff = isMajor ? 0.16 : (isFoot ? 0.09 : 0.12);
+          const mat = isMajor ? roadMajorMat : (isFoot ? roadFootMat : roadMinorMat);
+
+          const geo = buildRibbonGeometry(r.points, width, yOff);
+          if (geo) mapContentGroup.add(new THREE.Mesh(geo, mat));
+
+          if (isMajor) {
+            const center = buildCenterline(r.points, yOff + 0.04, 0xfde047, 0.85, true);
+            if (center) mapContentGroup.add(center);
+          } else if (!isFoot) {
+            const center = buildCenterline(r.points, yOff + 0.03, 0x94adc4, 0.38, false);
+            if (center) mapContentGroup.add(center);
+          }
         });
 
         // 3. Buildings (Extruded Polygon Footprints)
@@ -1624,7 +1751,6 @@
           if (!b.footprint || b.footprint.length < 3) return;
           const shape = new THREE.Shape();
           b.footprint.forEach((pt, idx) => {
-            // Shape(x, -z) rotated by -PI/2 around X maps cleanly to world (x, +y, z)
             if (idx === 0) shape.moveTo(pt.x, -pt.z);
             else shape.lineTo(pt.x, -pt.z);
           });
@@ -1634,11 +1760,8 @@
           const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
           extrudeGeo.rotateX(-Math.PI / 2);
 
-          const mesh = new THREE.Mesh(extrudeGeo, bldgMat);
-          worldGroup.add(mesh);
-
-          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat);
-          worldGroup.add(edges);
+          mapContentGroup.add(new THREE.Mesh(extrudeGeo, bldgMat));
+          mapContentGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat));
         });
 
         // 4. Floating Orange Supply Crates & Red Zombie Danger Markers
@@ -1671,7 +1794,7 @@
             crate.position.set(pos.x, baseY, pos.z);
             crate.add(new THREE.LineSegments(new THREE.EdgesGeometry(crateGeo), crateEdgeMat));
             crate.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
-            worldGroup.add(crate);
+            mapContentGroup.add(crate);
             animatedCrates.push(crate);
           }
 
@@ -1693,7 +1816,7 @@
             zGroup.add(ring);
 
             zGroup.userData = { phase: offsetAng };
-            worldGroup.add(zGroup);
+            mapContentGroup.add(zGroup);
             animatedZombies.push(zGroup);
           }
         });
@@ -1706,12 +1829,13 @@
         highlightRingMesh.rotation.x = -Math.PI / 2;
         highlightRingMesh.position.y = 0.6;
         highlightRingMesh.visible = false;
-        worldGroup.add(highlightRingMesh);
+        mapContentGroup.add(highlightRingMesh);
       }
 
       function focusLocationOnRadar(loc) {
         if (!highlightRingMesh || !loc) return;
-        const pos = latLngToMeters(loc.lat, loc.lng, state.lat, state.lng);
+        const origin = state.lastScannedCoords || { lat: state.lat, lng: state.lng };
+        const pos = latLngToMeters(loc.lat, loc.lng, origin.lat, origin.lng);
         highlightRingMesh.position.set(pos.x, 0.65, pos.z);
         highlightRingMesh.visible = true;
       }
@@ -1812,41 +1936,57 @@
       animate();
 
       /* =====================================================================
-       * 5. OVERPASS API FETCHER + AUTOMATIC FALLBACK MOCK GENERATOR
+       * 5. OVERPASS API FETCHER (MULTI-ENDPOINT) + AUTOMATIC FALLBACK MOCK
        * ===================================================================== */
+      const OVERPASS_ENDPOINTS = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+      ];
+
       async function fetchOverpassMap(lat, lng) {
+        const mapRadius = RADAR_RADIUS_M + 60; // Fetch roads/waterways/buildings slightly beyond 200m ring
         const query = `
-          [out:json][timeout:6];
+          [out:json][timeout:12];
           (
-            way["building"](around:${RADAR_RADIUS_M},${lat},${lng});
-            way["highway"](around:${RADAR_RADIUS_M},${lat},${lng});
-            way["waterway"](around:${RADAR_RADIUS_M},${lat},${lng});
+            way["building"](around:${mapRadius},${lat},${lng});
+            way["highway"](around:${mapRadius},${lat},${lng});
+            way["waterway"](around:${mapRadius},${lat},${lng});
+            way["natural"="water"](around:${mapRadius},${lat},${lng});
             nwr["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});
             nwr["shop"](around:${RADAR_RADIUS_M},${lat},${lng});
           );
           out geom;
         `;
 
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
-
-        try {
-          const res = await fetch("https://overpass-api.de/api/interpreter", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-            body: "data=" + encodeURIComponent(query),
-            signal: controller.signal
-          });
-          clearTimeout(timer);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          if (!data.elements || data.elements.length === 0) throw new Error("Empty OSM response");
-          return parseOverpassElements(data.elements, lat, lng);
-        } catch (err) {
-          clearTimeout(timer);
-          console.warn("Overpass fallback triggered:", err.message);
-          return generateFallbackMockMap(lat, lng);
+        for (const endpoint of OVERPASS_ENDPOINTS) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                "Accept": "application/json"
+              },
+              body: "data=" + encodeURIComponent(query),
+              signal: controller.signal
+            });
+            clearTimeout(timer);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const text = await res.text();
+            if (!text.trim().startsWith("{")) throw new Error("Non-JSON response");
+            const data = JSON.parse(text);
+            if (!Array.isArray(data.elements) || data.elements.length === 0) throw new Error("Empty OSM response");
+            return parseOverpassElements(data.elements, lat, lng);
+          } catch (err) {
+            clearTimeout(timer);
+            console.warn(`Overpass endpoint failed (${endpoint}):`, err.message);
+          }
         }
+
+        console.warn("All Overpass endpoints failed, using fallback mock map");
+        return generateFallbackMockMap(lat, lng);
       }
 
       function parseOverpassElements(elements, originLat, originLng) {
@@ -1863,12 +2003,23 @@
             const pts = el.geometry.map(g => latLngToMeters(g.lat, g.lon, originLat, originLng));
 
             if (tags.highway) {
-              roads.push({ highway: tags.highway, points: pts });
+              roads.push({
+                highway: tags.highway,
+                width: getRoadWidth(tags),
+                name: tags.name || tags["name:th"] || "",
+                points: pts
+              });
               return;
             }
 
-            if (tags.waterway) {
-              waterways.push({ points: pts, width: tags.waterway === "canal" ? 13 : 8 });
+            if (tags.waterway || tags.natural === "water") {
+              const first = el.geometry[0];
+              const last = el.geometry[el.geometry.length - 1];
+              const isClosed = el.geometry.length >= 4 && first.lat === last.lat && first.lon === last.lon;
+              const isPolygon = tags.natural === "water" || isClosed;
+              const width = tags.waterway === "river" ? 36 : (tags.waterway === "canal" ? 13 : 9);
+              waterways.push({ points: pts, width, isPolygon });
+
               const mid = el.geometry[Math.floor(el.geometry.length / 2)];
               const loc = classifyLocation(osmId, tags, mid.lat, mid.lon);
               if (loc.distance <= RADAR_RADIUS_M + 10) locationMap.set(osmId, loc);
@@ -1895,8 +2046,8 @@
           }
         });
 
-        // If OSM returned roads only with no scavenge points, enrich with fallback POIs
-        if (locationMap.size === 0) {
+        // Only fall back if BOTH roads and locations are completely empty
+        if (locationMap.size === 0 && roads.length === 0) {
           return generateFallbackMockMap(originLat, originLng);
         }
 
@@ -2190,7 +2341,7 @@
         btn.classList.remove("is-scanning");
         label.textContent = "สแกนรอบตัว 200 ม.";
         document.getElementById("scan-time-text").textContent =
-          `อัปเดตล่าสุด ${state.lastScanTime} (${state.lastSource})`;
+          `อัปเดต ${state.lastScanTime} · ${state.lastSource} (${mapData.roads.length} ถนน, ${mapData.buildings.length} อาคาร)`;
         updateHudStatus(state.lastSource === "LIVE OSM" ? "RADAR LOCKED" : "FALLBACK GRID");
       }
 
@@ -2542,6 +2693,7 @@
           state.lat = fix.lat;
           state.lng = fix.lon;
           persistState();
+          updateMapContentOffset();
           updateHudStatus(`±${Math.round(fix.accuracy)}m • MOVING`);
 
           // Update card distances immediately without hammering Overpass
