@@ -1937,58 +1937,91 @@
       /* =====================================================================
        * 5. OVERPASS API FETCHER (MULTI-ENDPOINT) + AUTOMATIC FALLBACK MOCK
        * ===================================================================== */
+      const OSM_CACHE_KEY = "outbreak_realm_osm_cache_v1";
       const OVERPASS_ENDPOINTS = [
         "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
       ];
 
-      async function fetchOverpassMap(lat, lng) {
-        const mapRadius = RADAR_RADIUS_M + 60; // Fetch roads/waterways/buildings slightly beyond 200m ring
-        const query = `
-          [out:json][timeout:12];
-          (
-            way["building"](around:${mapRadius},${lat},${lng});
-            way["highway"](around:${mapRadius},${lat},${lng});
-            way["waterway"](around:${mapRadius},${lat},${lng});
-            way["natural"="water"](around:${mapRadius},${lat},${lng});
-            nwr["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});
-            nwr["shop"](around:${RADAR_RADIUS_M},${lat},${lng});
-          );
-          out geom;
-        `;
-
-        for (const endpoint of OVERPASS_ENDPOINTS) {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 8000);
-          try {
-            const res = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-                "Accept": "application/json"
-              },
-              body: "data=" + encodeURIComponent(query),
-              signal: controller.signal
-            });
-            clearTimeout(timer);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const text = await res.text();
-            if (!text.trim().startsWith("{")) throw new Error("Non-JSON response");
-            const data = JSON.parse(text);
-            if (!Array.isArray(data.elements) || data.elements.length === 0) throw new Error("Empty OSM response");
-            return parseOverpassElements(data.elements, lat, lng);
-          } catch (err) {
-            clearTimeout(timer);
-            console.warn(`Overpass endpoint failed (${endpoint}):`, err.message);
-          }
-        }
-
-        console.warn("All Overpass endpoints failed, using fallback mock map");
-        return generateFallbackMockMap(lat, lng);
+      function saveOsmCache(lat, lng, elements) {
+        try {
+          // Keep payload compact for localStorage
+          const slim = elements.map(el => {
+            const out = { type: el.type, id: el.id, tags: el.tags };
+            if (el.type === "node") { out.lat = el.lat; out.lon = el.lon; }
+            else if (Array.isArray(el.geometry)) out.geometry = el.geometry;
+            return out;
+          });
+          localStorage.setItem(OSM_CACHE_KEY, JSON.stringify({ lat, lng, ts: Date.now(), elements: slim }));
+        } catch (_) {}
       }
 
-      function parseOverpassElements(elements, originLat, originLng) {
+      function loadOsmCache(lat, lng) {
+        try {
+          const raw = localStorage.getItem(OSM_CACHE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.elements) || parsed.elements.length === 0) return null;
+          const dist = haversineMeters(lat, lng, parsed.lat, parsed.lng);
+          if (dist > 280) return null;
+          return parsed;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function fetchOverpassMap(lat, lng) {
+        const mapRadius = RADAR_RADIUS_M + 60;
+        // Use fast way/node selectors (avoid nwr relations with `out geom;` which cause Overpass timeouts)
+        const query = `[out:json][timeout:18];(way["highway"](around:${mapRadius},${lat},${lng});way["building"](around:${mapRadius},${lat},${lng});way["waterway"](around:${mapRadius},${lat},${lng});way["natural"="water"](around:${mapRadius},${lat},${lng});node["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});node["shop"](around:${RADAR_RADIUS_M},${lat},${lng});way["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});way["shop"](around:${RADAR_RADIUS_M},${lat},${lng}););out geom;`;
+
+        const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
+        const attempts = OVERPASS_ENDPOINTS.map((endpoint, idx) => {
+          const controller = controllers[idx];
+          const timer = setTimeout(() => controller.abort(), 14000);
+          return fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+              "Accept": "application/json"
+            },
+            body: "data=" + encodeURIComponent(query),
+            signal: controller.signal
+          })
+            .then(async (res) => {
+              clearTimeout(timer);
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const text = await res.text();
+              if (!text.trim().startsWith("{")) throw new Error("Non-JSON response");
+              const data = JSON.parse(text);
+              if (!Array.isArray(data.elements) || data.elements.length === 0) throw new Error("Empty OSM response");
+              // Abort remaining slower mirrors once we have a winner
+              controllers.forEach((c, j) => { if (j !== idx) c.abort(); });
+              return data.elements;
+            })
+            .catch((err) => {
+              clearTimeout(timer);
+              throw err;
+            });
+        });
+
+        try {
+          const elements = await Promise.any(attempts);
+          saveOsmCache(lat, lng, elements);
+          return parseOverpassElements(elements, lat, lng, "LIVE OSM");
+        } catch (err) {
+          console.warn("All Overpass mirrors failed:", err);
+          const cached = loadOsmCache(lat, lng);
+          if (cached) {
+            return parseOverpassElements(cached.elements, lat, lng, "CACHED OSM");
+          }
+          return generateFallbackMockMap(lat, lng);
+        }
+      }
+
+      function parseOverpassElements(elements, originLat, originLng, sourceLabel = "LIVE OSM") {
         const buildings = [];
         const roads = [];
         const waterways = [];
@@ -2051,7 +2084,7 @@
         }
 
         return {
-          source: "LIVE OSM",
+          source: sourceLabel,
           buildings,
           roads,
           waterways,
@@ -2151,7 +2184,8 @@
         txt.textContent = `${gpsTag} | ${statusMsg}`;
 
         chip.textContent = state.lastSource;
-        chip.className = "radar-signal-chip " + (state.lastSource === "LIVE OSM" ? "live" : "fallback");
+        const isRealOsm = state.lastSource === "LIVE OSM" || state.lastSource === "CACHED OSM";
+        chip.className = "radar-signal-chip " + (isRealOsm ? "live" : "fallback");
 
         const coordStr = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
         document.getElementById("player-coords-mini").textContent = coordStr;
@@ -2341,7 +2375,8 @@
         label.textContent = "สแกนรอบตัว 200 ม.";
         document.getElementById("scan-time-text").textContent =
           `อัปเดต ${state.lastScanTime} · ${state.lastSource} (${mapData.roads.length} ถนน, ${mapData.buildings.length} อาคาร)`;
-        updateHudStatus(state.lastSource === "LIVE OSM" ? "RADAR LOCKED" : "FALLBACK GRID");
+        const isRealOsm = state.lastSource === "LIVE OSM" || state.lastSource === "CACHED OSM";
+        updateHudStatus(isRealOsm ? (state.lastSource === "CACHED OSM" ? "CACHED OSM" : "RADAR LOCKED") : "FALLBACK GRID");
       }
 
       /* =====================================================================
