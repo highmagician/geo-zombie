@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OUTBREAK: REALM — 3D Tactical Radar</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-0: #06090e;
+      --bg-1: #0c121a;
+      --bg-2: #121b26;
+      --bg-3: #192534;
+      --border: #223347;
+      --border-bright: #334e6b;
+      --text: #e6eef7;
+      --muted: #7f94ab;
+      --orange: #f97316;
+      --orange-glow: rgba(249, 115, 22, 0.35);
+      --cyan: #38bdf8;
+      --cyan-glow: rgba(56, 189, 248, 0.35);
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg-0);
+      color: var(--text);
+      font-family: var(--sans);
+      user-select: none;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      max-width: 560px;
+      margin: 0 auto;
+      background: var(--bg-0);
+      border-left: 1px solid #131d29;
+      border-right: 1px solid #131d29;
+      position: relative;
+    }
+
+    /* ==================== TOP 50%: 3D RADAR ==================== */
+    #map-section {
+      position: relative;
+      height: 50%;
+      min-height: 50%;
+      width: 100%;
+      background: radial-gradient(circle at 50% 55%, #0e1926 0%, #05080d 80%);
+      overflow: hidden;
+      border-bottom: 2px solid var(--orange);
+      box-shadow: 0 4px 24px rgba(249, 115, 22, 0.15);
+      touch-action: none;
+    }
+
+    #radar-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #radar-canvas:active { cursor: grabbing; }
+
+    /* Subtle tactical scanline overlay */
+    #map-section::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.12) 0px,
+        rgba(0, 0, 0, 0.12) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.35;
+    }
+
+    /* Top Telemetry Bar */
+    .hud-top-bar {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: rgba(8, 13, 20, 0.84);
+      border: 1px solid var(--border-bright);
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      color: var(--cyan);
+      white-space: nowrap;
+      max-width: calc(100% - 128px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      flex-shrink: 0;
+    }
+    .status-dot.scanning {
+      background: var(--orange);
+      box-shadow: 0 0 8px var(--orange);
+      animation: pulseDot 0.8s infinite alternate;
+    }
+    .status-dot.mock {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+
+    @keyframes pulseDot {
+      from { opacity: 0.4; transform: scale(0.85); }
+      to { opacity: 1; transform: scale(1.2); }
+    }
+
+    /* Top-Left Zoom & Compass Permission Controls */
+    .hud-left-controls {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .map-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border-bright);
+      background: rgba(10, 16, 24, 0.86);
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .map-btn:hover { background: var(--bg-3); border-color: var(--cyan); }
+    .map-btn:active { transform: scale(0.94); }
+
+    .compass-enable-btn {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      z-index: 10;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(8, 18, 28, 0.88);
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .compass-enable-btn.active {
+      border-color: rgba(34, 197, 94, 0.6);
+      color: var(--green);
+    }
+
+    /* Top-Right Compass Dial */
+    .hud-compass {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .compass-ring {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(8, 13, 20, 0.88);
+      border: 1.5px solid var(--border-bright);
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.6), inset 0 0 10px rgba(56, 189, 248, 0.12);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .compass-rotor {
+      position: absolute;
+      inset: 0;
+      transition: transform 0.08s linear;
+    }
+
+    .compass-n {
+      position: absolute;
+      top: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--red);
+      text-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+    }
+
+    .compass-needle {
+      position: absolute;
+      top: 13px;
+      left: 50%;
+      width: 0;
+      height: 0;
+      transform: translateX(-50%);
+      border-left: 3.5px solid transparent;
+      border-right: 3.5px solid transparent;
+      border-bottom: 10px solid var(--red);
+    }
+
+    .compass-deg {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      background: rgba(8, 13, 20, 0.85);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    /* 200m Radar Tag & Brand */
+    .hud-radar-badge {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    .radar-label-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--orange);
+      background: rgba(20, 12, 6, 0.85);
+      border: 1px solid rgba(249, 115, 22, 0.55);
+      padding: 2px 7px;
+      border-radius: 5px;
+      text-shadow: 0 0 6px var(--orange-glow);
+    }
+
+    .brand-tag {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* Debug Toggle Button */
+    .debug-toggle-btn {
+      position: absolute;
+      bottom: 44px;
+      left: 10px;
+      z-index: 12;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-bright);
+      background: rgba(15, 23, 34, 0.9);
+      color: var(--amber);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* ==================== BOTTOM 50%: LOCATION LIST ==================== */
+    #list-section {
+      height: 50%;
+      min-height: 50%;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #0b1119 0%, #070a0f 100%);
+      overflow: hidden;
+    }
+
+    .list-header {
+      padding: 10px 12px 8px;
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .list-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+
+    .list-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.01em;
+    }
+
+    .radar-signal-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .radar-signal-chip.live { color: var(--green); border-color: rgba(34, 197, 94, 0.35); }
+    .radar-signal-chip.fallback { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
+
+    .list-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .filter-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #c5d3e2;
+      cursor: pointer;
+    }
+    .filter-checkbox input {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--orange);
+      cursor: pointer;
+    }
+
+    .scan-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(249, 115, 22, 0.65);
+      background: linear-gradient(180deg, rgba(249, 115, 22, 0.25), rgba(194, 65, 12, 0.2));
+      color: #ffedd5;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .scan-btn:hover { filter: brightness(1.15); }
+    .scan-btn:active { transform: scale(0.96); }
+    .scan-btn:disabled { opacity: 0.65; cursor: wait; }
+
+    .scan-spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255, 237, 213, 0.35);
+      border-top-color: var(--orange);
+      border-radius: 50%;
+    }
+    .scan-btn.is-scanning .scan-spinner {
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .scan-meta-line {
+      margin-top: 5px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Scrollable Cards */
+    .cards-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overscroll-behavior: contain;
+    }
+    .cards-container::-webkit-scrollbar { width: 5px; }
+    .cards-container::-webkit-scrollbar-track { background: var(--bg-0); }
+    .cards-container::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 99px; }
+
+    .loc-card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .loc-card.highlighted {
+      border-color: var(--orange);
+      background: #182330;
+      box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title-group { min-width: 0; }
+
+    .card-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .card-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .dist-badge {
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .card-mid {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .resource-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .res-chip {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #d7e3f0;
+    }
+    .res-chip.empty { color: var(--muted); font-style: italic; }
+
+    .visit-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .card-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 4px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.07);
+    }
+
+    .risk-block {
+      flex: 1;
+      min-width: 110px;
+    }
+
+    .risk-label {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .risk-low { color: var(--green); }
+    .risk-med { color: var(--amber); }
+    .risk-high { color: var(--red); }
+
+    .risk-bar-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .risk-bar-fill { height: 100%; border-radius: 99px; }
+
+    .scavenge-btn {
+      flex-shrink: 0;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(249, 115, 22, 0.6);
+      background: rgba(249, 115, 22, 0.18);
+      color: #ffedd5;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .scavenge-btn:hover { background: rgba(249, 115, 22, 0.32); }
+    .scavenge-btn:active { transform: scale(0.96); }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* ==================== DEBUG / MOCK PANEL ==================== */
+    .debug-drawer {
+      position: absolute;
+      top: 52px;
+      left: 10px;
+      right: 10px;
+      z-index: 30;
+      background: rgba(9, 14, 22, 0.96);
+      border: 1px solid var(--amber);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(10px);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .debug-drawer.open { display: flex; }
+
+    .debug-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--amber);
+    }
+
+    .debug-close {
+      background: transparent;
+      border: 1px solid var(--border-bright);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 2px 7px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+
+    .debug-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .mode-btn {
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .dpad-btn {
+      padding: 7px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border-bright);
+      background: var(--bg-3);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dpad-btn:active { background: var(--orange); color: #120802; }
+
+    .slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-wrap input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+    }
+
+    .debug-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .reset-btn {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    /* ==================== SCAVENGE MODAL ==================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(3, 6, 10, 0.8);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-1);
+      border: 1px solid var(--orange);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 88dvh;
+      overflow-y: auto;
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .modal-close {
+      background: var(--bg-3);
+      border: 1px solid var(--border-bright);
+      color: var(--text);
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .seed-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .seed-box {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+    .seed-box-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .seed-box-val {
+      margin-top: 3px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--cyan);
+      word-break: break-all;
+    }
+    .seed-box-val.seed-accent { color: var(--orange); font-size: 16px; }
+
+    .loot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .loot-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .loot-name { width: 105px; flex-shrink: 0; }
+    .loot-bar-bg {
+      flex: 1;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .loot-bar-fill { height: 100%; background: var(--orange); border-radius: 99px; }
+    .loot-pct {
+      width: 36px;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .scavenge-log {
+      display: none;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #dcfce7;
+    }
+    .scavenge-log.show { display: block; }
+
+    .confirm-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid #fb923c;
+      background: linear-gradient(180deg, #f97316, #c2410c);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(249, 115, 22, 0.35);
+    }
+    .confirm-btn:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== TOP 50%: 3D RADAR ==================== -->
+    <section id="map-section">
+      <canvas id="radar-canvas"></canvas>
+
+      <div class="hud-top-bar" id="hud-status-bar">
+        <span class="status-dot" id="hud-status-dot"></span>
+        <span id="hud-status-text">GPS SIGNAL: CALIBRATED | READY</span>
+      </div>
+
+      <div class="hud-left-controls">
+        <button class="map-btn" id="btn-zoom-in" title="ซูมเข้า">+</button>
+        <button class="map-btn" id="btn-zoom-out" title="ซูมออก">−</button>
+      </div>
+
+      <button class="debug-toggle-btn" id="btn-debug-toggle">🛠 Debug</button>
+
+      <button class="compass-enable-btn" id="btn-compass">
+        <span>🧭</span>
+        <span id="compass-btn-label">เปิดเข็มทิศ (Compass)</span>
+      </button>
+
+      <div class="hud-compass">
+        <div class="compass-ring">
+          <div class="compass-rotor" id="compass-rotor">
+            <span class="compass-n">N</span>
+            <span class="compass-needle"></span>
+          </div>
+        </div>
+        <div class="compass-deg" id="compass-deg-label">0°</div>
+      </div>
+
+      <div class="hud-radar-badge">
+        <span class="radar-label-pill">200m RADAR</span>
+        <span class="brand-tag">OUTBREAK: REALM</span>
+      </div>
+
+      <!-- Collapsible Debug / Mock Panel -->
+      <div class="debug-drawer" id="debug-drawer">
+        <div class="debug-header">
+          <span>🛠 TACTICAL DEBUG / MOCK GPS</span>
+          <button class="debug-close" id="btn-debug-close">ปิด ✕</button>
+        </div>
+
+        <div class="mode-switch">
+          <button class="mode-btn" id="btn-mode-real">📡 GPS จริง</button>
+          <button class="mode-btn" id="btn-mode-mock">🧪 พิกัดจำลอง (Mock)</button>
+        </div>
+
+        <div class="dpad-grid">
+          <button class="dpad-btn" data-move="N">▲ N (+20m)</button>
+          <button class="dpad-btn" data-move="S">▼ S (+20m)</button>
+          <button class="dpad-btn" data-move="W">◀ W (+20m)</button>
+          <button class="dpad-btn" data-move="E">▶ E (+20m)</button>
+        </div>
+
+        <div class="slider-wrap">
+          <div class="debug-row">
+            <span>🧭 จำลององศาเข็มทิศ (0°–360°)</span>
+            <strong style="font-family:var(--mono);color:var(--cyan);" id="debug-heading-val">0°</strong>
+          </div>
+          <input type="range" id="debug-heading-slider" min="0" max="360" step="1" value="0" />
+        </div>
+
+        <div class="debug-footer">
+          <span id="debug-coords-text">13.74400, 100.48050</span>
+          <button class="reset-btn" id="btn-reset-storage">ล้างบันทึก Save</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== BOTTOM 50%: LOCATION LIST ==================== -->
+    <section id="list-section">
+      <div class="list-header">
+        <div class="list-title-row">
+          <h2 class="list-title" id="list-title">สถานที่ / สิ่งก่อสร้างในระยะ 200 ม. (0)</h2>
+          <span class="radar-signal-chip" id="signal-chip">STANDBY</span>
+        </div>
+
+        <div class="list-controls-row">
+          <label class="filter-checkbox">
+            <input type="checkbox" id="chk-resource-only" />
+            <span>เฉพาะที่มีทรัพยากร</span>
+          </label>
+          <button class="scan-btn" id="btn-scan">
+            <span class="scan-spinner"></span>
+            <span id="scan-btn-label">สแกนรอบตัว 200 ม.</span>
+          </button>
+        </div>
+
+        <div class="scan-meta-line">
+          <span id="scan-time-text">รอการสแกนพื้นที่...</span>
+          <span id="player-coords-mini">13.74400, 100.48050</span>
+        </div>
+      </div>
+
+      <div class="cards-container" id="cards-container">
+        <div class="empty-state">กำลังเตรียมระบบเรดาร์ 3D และสแกนพื้นที่รอบตัว...</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== SCAVENGE MODAL ==================== -->
+  <div class="modal-backdrop" id="scavenge-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="modal-name">ชื่อสถานที่</div>
+          <div class="card-sub" id="modal-sub">ประเภท · ระยะห่าง</div>
+        </div>
+        <button class="modal-close" id="btn-modal-close">✕</button>
+      </div>
+
+      <div class="seed-grid">
+        <div class="seed-box">
+          <div class="seed-box-label">Building ID</div>
+          <div class="seed-box-val" id="modal-building-id">-</div>
+        </div>
+        <div class="seed-box">
+          <div class="seed-box-label">Composite Seed (0-15)</div>
+          <div class="seed-box-val seed-accent" id="modal-seed">0 / 15</div>
+        </div>
+        <div class="seed-box">
+          <div class="seed-box-label">จำนวนครั้งเข้าสำรวจ</div>
+          <div class="seed-box-val" id="modal-visits">0 ครั้ง</div>
+        </div>
+        <div class="seed-box">
+          <div class="seed-box-label">ความเสี่ยงซอมบี้</div>
+          <div class="seed-box-val" id="modal-risk">-</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="seed-box-label" style="margin-bottom:6px;">โอกาสพบทรัพยากร (คำนวณจาก Seed ปัจจุบัน)</div>
+        <div class="loot-list" id="modal-loot-list"></div>
+      </div>
+
+      <div class="scavenge-log" id="modal-scavenge-log"></div>
+
+      <button class="confirm-btn" id="btn-confirm-visit">🎒 ยืนยันเข้าสำรวจ (+1 Visit)</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      /* =====================================================================
+       * 1. STATE & LOCALSTORAGE PERSISTENCE
+       * ===================================================================== */
+      const STORAGE_KEY = "outbreak_realm_v1_state";
+      const DEFAULT_COORDS = { lat: 13.7440, lng: 100.4805 };
+      const RADAR_RADIUS_M = 200;
+      const OVERPASS_TIMEOUT_MS = 6000;
+
+      const RESOURCE_META = {
+        water: { icon: "💧", label: "น้ำดื่ม" },
+        food:  { icon: "🥫", label: "อาหาร" },
+        meds:  { icon: "💊", label: "ยา" },
+        tools: { icon: "🔧", label: "อุปกรณ์ช่าง" },
+        fuel:  { icon: "⛽", label: "เชื้อเพลิง" }
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return {};
+      }
+
+      const saved = loadState();
+      const state = {
+        mode: saved.mode || "mock", // "real" | "mock"
+        lat: typeof saved.lat === "number" ? saved.lat : DEFAULT_COORDS.lat,
+        lng: typeof saved.lng === "number" ? saved.lng : DEFAULT_COORDS.lng,
+        heading: typeof saved.heading === "number" ? saved.heading : 0,
+        displayHeading: typeof saved.heading === "number" ? saved.heading : 0,
+        visitCounts: saved.visitCounts && typeof saved.visitCounts === "object" ? saved.visitCounts : {},
+        lastScanTime: saved.lastScanTime || null,
+        lastSource: saved.lastSource || "STANDBY",
+        resourceOnly: false,
+        compassActive: false,
+        isScanning: false,
+        zoomDist: 165,
+        locations: [],
+        selectedId: null,
+        geoWatchId: null
+      };
+
+      function persistState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            mode: state.mode,
+            lat: state.lat,
+            lng: state.lng,
+            heading: Math.round(state.heading),
+            visitCounts: state.visitCounts,
+            lastScanTime: state.lastScanTime,
+            lastSource: state.lastSource
+          }));
+        } catch (e) {}
+      }
+
+      /* =====================================================================
+       * 2. GEOGRAPHY & DETERMINISTIC HASH / COMPOSITE SEED HELPERS
+       * ===================================================================== */
+      function latLngToMeters(lat, lng, originLat, originLng) {
+        const x = (lng - originLng) * 111320 * Math.cos(originLat * Math.PI / 180);
+        const z = -(lat - originLat) * 110540; // North = -Z, South = +Z
+        return { x, z };
+      }
+
+      function metersToLatLng(dx, dz, originLat, originLng) {
+        const lat = originLat + (-dz / 110540);
+        const lng = originLng + (dx / (111320 * Math.cos(originLat * Math.PI / 180)));
+        return { lat, lng };
+      }
+
+      function haversineMeters(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLng = (lng2 - lng1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+          Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function fnv1a32(str) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+      }
+
+      function getVisitCount(buildingId) {
+        return state.visitCounts[buildingId] || 0;
+      }
+
+      function getCompositeSeed(buildingId, visitCount) {
+        return fnv1a32(`${buildingId}::visit:${visitCount}`) % 16; // 0..15
+      }
+
+      function computeLootChances(loc, visitCount) {
+        const seed = getCompositeSeed(loc.id, visitCount);
+        const depletion = Math.max(0.32, 1 - visitCount * 0.14);
+        const chances = {};
+        const keys = ["water", "food", "meds", "tools", "fuel"];
+        keys.forEach((k, idx) => {
+          const base = loc.baseLoot[k] || 0;
+          if (base <= 0) {
+            chances[k] = 0;
+            return;
+          }
+          const variance = ((fnv1a32(`${loc.id}:${seed}:${idx}`) % 21) - 10); // -10..+10
+          chances[k] = Math.max(5, Math.min(96, Math.round((base + variance) * depletion)));
+        });
+        return { seed, chances };
+      }
+
+      /* =====================================================================
+       * 3. OSM TAG -> THAI GAMEPLAY CLASSIFIER
+       * ===================================================================== */
+      function classifyLocation(id, tags, lat, lng) {
+        const t = tags || {};
+        const rawName = t["name:th"] || t.name || t["name:en"] || "";
+        const h = fnv1a32(id);
+
+        let category = "สิ่งก่อสร้าง";
+        let displayName = rawName;
+        let baseLoot = { water: 25, food: 25, meds: 0, tools: 20, fuel: 0 };
+        let riskScore = 35 + (h % 45);
+        let height = 7 + (h % 8);
+        let isWater = false;
+
+        if (t.waterway || t.natural === "water" || t.amenity === "water_point" || t.amenity === "drinking_water") {
+          category = "คลอง / แหล่งน้ำ";
+          displayName = rawName || (t.amenity === "water_point" ? "จุดจ่ายน้ำชุมชน" : "คลอง / แหล่งน้ำ");
+          baseLoot = { water: 82, food: 10, meds: 0, tools: 0, fuel: 0 };
+          riskScore = 20 + (h % 25);
+          isWater = true;
+        } else if (t.amenity === "pharmacy" || t.amenity === "clinic" || t.amenity === "hospital" || t.healthcare) {
+          category = "สถานพยาบาล / ร้านยา";
+          displayName = rawName || "คลินิก / ร้านขายยา";
+          baseLoot = { water: 45, food: 15, meds: 85, tools: 15, fuel: 0 };
+          riskScore = 68 + (h % 28);
+          height = 12 + (h % 10);
+        } else if (t.shop === "convenience" || t.shop === "supermarket" || t.shop === "bakery" || t.amenity === "restaurant" || t.amenity === "cafe") {
+          category = "ร้านค้า / เสบียงอาหาร";
+          displayName = rawName || "ร้านสะดวกซื้อ / ร้านอาหาร";
+          baseLoot = { water: 72, food: 80, meds: 25, tools: 20, fuel: 0 };
+          riskScore = 58 + (h % 35);
+          height = 8 + (h % 6);
+        } else if (t.amenity === "fuel" || t.amenity === "taxi" || t.amenity === "parking" || t.shop === "car_repair" || t.shop === "hardware") {
+          category = t.amenity === "taxi" ? "จุดจอดรถ / วินรับจ้าง" : "จุดเชื้อเพลิง / ช่างซ่อม";
+          displayName = rawName || (t.amenity === "taxi" ? "จุดจอดวิน / รถรับจ้าง" : "อู่ซ่อม / ปั๊มน้ำมัน");
+          baseLoot = { water: 20, food: 0, meds: 0, tools: 76, fuel: 74 };
+          riskScore = 48 + (h % 38);
+          height = 6 + (h % 5);
+        } else if (t.shop) {
+          category = `ร้านค้า (${t.shop})`;
+          displayName = rawName || "ร้านค้า / จุดบริการ";
+          baseLoot = { water: 50, food: 55, meds: 20, tools: 45, fuel: 0 };
+          riskScore = 45 + (h % 40);
+          height = 8 + (h % 7);
+        } else if (t.amenity === "school" || t.amenity === "place_of_worship" || t.amenity === "community_centre") {
+          category = "สถานที่ชุมชน / ศาสนสถาน";
+          displayName = rawName || "อาคารชุมชน";
+          baseLoot = { water: 60, food: 45, meds: 40, tools: 25, fuel: 0 };
+          riskScore = 52 + (h % 36);
+          height = 11 + (h % 8);
+        } else if (t.building === "apartments" || t.building === "commercial" || t.building === "retail") {
+          category = t.building === "apartments" ? "อาคารพักอาศัยสูง" : "อาคารพาณิชย์";
+          displayName = rawName || (t.building === "apartments" ? "หอพัก / อพาร์ตเมนต์" : "ตึกแถว / อาคารพาณิชย์");
+          baseLoot = { water: 55, food: 60, meds: 35, tools: 35, fuel: 15 };
+          riskScore = 60 + (h % 35);
+          height = 14 + (h % 14);
+        } else if (t.building === "house" || t.building === "residential" || t.building === "detached") {
+          category = "บ้านพักอาศัย";
+          displayName = rawName || "บ้านพักอาศัย";
+          baseLoot = { water: 48, food: 52, meds: 28, tools: 30, fuel: 0 };
+          riskScore = 22 + (h % 45);
+          height = 6 + (h % 5);
+        } else if (t.building) {
+          // Some empty ruins have no resources so checkbox filter is meaningful
+          const hasSupplies = (h % 5) !== 0;
+          category = "สิ่งปลูกสร้าง / อาคารทั่วไป";
+          displayName = rawName || `อาคารร้าง #${(h % 90) + 10}`;
+          baseLoot = hasSupplies
+            ? { water: 30, food: 35, meds: 15, tools: 40, fuel: (h % 3 === 0 ? 25 : 0) }
+            : { water: 0, food: 0, meds: 0, tools: 0, fuel: 0 };
+          riskScore = 25 + (h % 65);
+          height = 7 + (h % 10);
+        } else if (t.amenity) {
+          category = `จุดบริการ (${t.amenity})`;
+          displayName = rawName || `จุดบริการ: ${t.amenity}`;
+          baseLoot = { water: 35, food: 25, meds: 15, tools: 30, fuel: 0 };
+          riskScore = 30 + (h % 45);
+        }
+
+        if (t["building:levels"]) {
+          const lv = parseFloat(t["building:levels"]);
+          if (!isNaN(lv) && lv > 0) height = Math.min(36, Math.max(4, lv * 3.4));
+        }
+
+        const resources = Object.keys(baseLoot).filter(k => baseLoot[k] > 0);
+        let riskLevel = "low";
+        let riskText = "เสี่ยงต่ำ";
+        if (riskScore >= 70) {
+          riskLevel = "high";
+          riskText = "เสี่ยงสูง - ซอมบี้ชุกชุม";
+        } else if (riskScore >= 42) {
+          riskLevel = "med";
+          riskText = "เสี่ยงปานกลาง";
+        }
+
+        return {
+          id,
+          name: displayName,
+          category,
+          lat,
+          lng,
+          distance: Math.round(haversineMeters(state.lat, state.lng, lat, lng)),
+          baseLoot,
+          resources,
+          hasResources: resources.length > 0,
+          riskScore: Math.min(98, riskScore),
+          riskLevel,
+          riskText,
+          height,
+          isWater
+        };
+      }
+
+      /* =====================================================================
+       * 4. THREE.JS 3D TACTICAL RADAR ENGINE
+       * ===================================================================== */
+      const mapSection = document.getElementById("map-section");
+      const canvas = document.getElementById("radar-canvas");
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x060a10, 0.0028);
+
+      const camera = new THREE.PerspectiveCamera(46, 1, 2, 1000);
+
+      function updateCameraPosition() {
+        // ~50 degree bird's-eye tilt
+        const pitchRad = THREE.MathUtils.degToRad(50);
+        const y = state.zoomDist * Math.sin(pitchRad);
+        const z = state.zoomDist * Math.cos(pitchRad);
+        camera.position.set(0, y, z);
+        camera.lookAt(0, 0, -6);
+      }
+      updateCameraPosition();
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x7c9cb8, 0.85));
+      const dirLight = new THREE.DirectionalLight(0x9bd1ff, 0.9);
+      dirLight.position.set(80, 150, 90);
+      scene.add(dirLight);
+      const rimLight = new THREE.DirectionalLight(0xf97316, 0.45);
+      rimLight.position.set(-90, 60, -80);
+      scene.add(rimLight);
+
+      // Ground plane & tactical grid (fixed in radar space)
+      const groundMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(340, 48),
+        new THREE.MeshBasicMaterial({ color: 0x070c13 })
+      );
+      groundMesh.rotation.x = -Math.PI / 2;
+      groundMesh.position.y = -0.15;
+      scene.add(groundMesh);
+
+      const gridHelper = new THREE.GridHelper(440, 22, 0x1b2c3d, 0x0f1a26);
+      gridHelper.position.y = -0.05;
+      scene.add(gridHelper);
+
+      // 200m Orange Dashed Radar Ring + 100m Inner Ring
+      function createRadarCircle(radius, color, dashed) {
+        const pts = [];
+        const segs = 96;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(a) * radius, 0.35, Math.sin(a) * radius));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = dashed
+          ? new THREE.LineDashedMaterial({ color, dashSize: 7, gapSize: 5, transparent: true, opacity: 0.92 })
+          : new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.35 });
+        const line = new THREE.Line(geo, mat);
+        if (dashed) line.computeLineDistances();
+        return line;
+      }
+
+      const outerRing = createRadarCircle(RADAR_RADIUS_M, 0xf97316, true);
+      const innerRing = createRadarCircle(100, 0x38bdf8, true);
+      scene.add(outerRing);
+      scene.add(innerRing);
+
+      // Animated Radar Sweep Beam
+      const sweepGeo = new THREE.CircleGeometry(RADAR_RADIUS_M, 48, 0, Math.PI / 5);
+      sweepGeo.rotateX(-Math.PI / 2);
+      const sweepMat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const radarSweep = new THREE.Mesh(sweepGeo, sweepMat);
+      radarSweep.position.y = 0.28;
+      scene.add(radarSweep);
+
+      // Player Beacon + Forward Heading Cone (always points UP / -Z)
+      const playerGroup = new THREE.Group();
+      scene.add(playerGroup);
+
+      const beaconCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 3.4, 2.2, 16),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      beaconCore.position.y = 1.4;
+      playerGroup.add(beaconCore);
+
+      const beaconHalo = new THREE.Mesh(
+        new THREE.RingGeometry(4.2, 6.2, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+      );
+      beaconHalo.rotation.x = -Math.PI / 2;
+      beaconHalo.position.y = 0.45;
+      playerGroup.add(beaconHalo);
+
+      // Heading Cone pointing toward -Z (top of screen)
+      const coneShape = new THREE.Shape();
+      coneShape.moveTo(0, 0);
+      coneShape.lineTo(-20, 44);
+      coneShape.quadraticCurveTo(0, 52, 20, 44);
+      coneShape.closePath();
+      const coneGeo = new THREE.ShapeGeometry(coneShape);
+      coneGeo.rotateX(-Math.PI / 2); // +Y in shape -> -Z in world!
+      const headingCone = new THREE.Mesh(
+        coneGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      headingCone.position.y = 0.4;
+      playerGroup.add(headingCone);
+
+      // World Group (rotates around Y according to compass heading)
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      let animatedCrates = [];
+      let animatedZombies = [];
+      let highlightRingMesh = null;
+
+      function clearWorldGroup() {
+        while (worldGroup.children.length > 0) {
+          const obj = worldGroup.children.pop();
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+            else obj.material.dispose();
+          }
+        }
+        animatedCrates = [];
+        animatedZombies = [];
+        highlightRingMesh = null;
+      }
+
+      function buildRibbonGeometry(points2D, width, yOffset) {
+        if (!points2D || points2D.length < 2) return null;
+        const positions = [];
+        const indices = [];
+        const halfW = width * 0.5;
+
+        for (let i = 0; i < points2D.length; i++) {
+          const p = points2D[i];
+          const prev = points2D[Math.max(0, i - 1)];
+          const next = points2D[Math.min(points2D.length - 1, i + 1)];
+          let dx = next.x - prev.x;
+          let dz = next.z - prev.z;
+          const len = Math.hypot(dx, dz) || 1;
+          const nx = -dz / len;
+          const nz = dx / len;
+
+          positions.push(p.x + nx * halfW, yOffset, p.z + nz * halfW);
+          positions.push(p.x - nx * halfW, yOffset, p.z - nz * halfW);
+
+          if (i < points2D.length - 1) {
+            const b = i * 2;
+            indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function renderWorld3D(mapData) {
+        clearWorldGroup();
+
+        const bldgMat = new THREE.MeshStandardMaterial({
+          color: 0x162230,
+          roughness: 0.85,
+          metalness: 0.2
+        });
+        const bldgEdgeMat = new THREE.LineBasicMaterial({
+          color: 0x5c8ab5,
+          transparent: true,
+          opacity: 0.55
+        });
+        const roadMinorMat = new THREE.MeshBasicMaterial({ color: 0x26313e, side: THREE.DoubleSide });
+        const roadMajorMat = new THREE.MeshBasicMaterial({ color: 0x8f7432, side: THREE.DoubleSide });
+        const waterMat = new THREE.MeshBasicMaterial({
+          color: 0x16425b,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide
+        });
+
+        // 1. Waterways / Canals
+        mapData.waterways.forEach(w => {
+          const geo = buildRibbonGeometry(w.points, w.width || 11, 0.05);
+          if (geo) worldGroup.add(new THREE.Mesh(geo, waterMat));
+        });
+
+        // 2. Roads
+        mapData.roads.forEach(r => {
+          const isMajor = ["primary", "secondary", "tertiary", "trunk", "primary_link"].includes(r.highway);
+          const width = isMajor ? 8.5 : (r.highway === "footway" || r.highway === "path" ? 2.4 : 4.8);
+          const geo = buildRibbonGeometry(r.points, width, isMajor ? 0.14 : 0.10);
+          if (geo) worldGroup.add(new THREE.Mesh(geo, isMajor ? roadMajorMat : roadMinorMat));
+        });
+
+        // 3. Buildings (Extruded Polygon Footprints)
+        mapData.buildings.forEach(b => {
+          if (!b.footprint || b.footprint.length < 3) return;
+          const shape = new THREE.Shape();
+          b.footprint.forEach((pt, idx) => {
+            // Shape(x, -z) rotated by -PI/2 around X maps cleanly to world (x, +y, z)
+            if (idx === 0) shape.moveTo(pt.x, -pt.z);
+            else shape.lineTo(pt.x, -pt.z);
+          });
+          shape.closePath();
+
+          const h = b.height || 8;
+          const extrudeGeo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+          extrudeGeo.rotateX(-Math.PI / 2);
+
+          const mesh = new THREE.Mesh(extrudeGeo, bldgMat);
+          worldGroup.add(mesh);
+
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat);
+          worldGroup.add(edges);
+        });
+
+        // 4. Floating Orange Supply Crates & Red Zombie Danger Markers
+        const crateGeo = new THREE.BoxGeometry(4.2, 4.2, 4.2);
+        const crateMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xea580c,
+          emissiveIntensity: 0.75,
+          roughness: 0.35
+        });
+        const crateEdgeMat = new THREE.LineBasicMaterial({ color: 0xffedd5 });
+
+        const zombieGeo = new THREE.ConeGeometry(2.6, 5.2, 4);
+        const zombieMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const zombieRingGeo = new THREE.RingGeometry(3.2, 4.4, 16);
+        const zombieRingMat = new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide
+        });
+
+        state.locations.forEach(loc => {
+          const pos = latLngToMeters(loc.lat, loc.lng, state.lat, state.lng);
+          if (Math.hypot(pos.x, pos.z) > RADAR_RADIUS_M + 15) return;
+
+          if (loc.hasResources) {
+            const crate = new THREE.Mesh(crateGeo, crateMat);
+            const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 5.5;
+            crate.position.set(pos.x, baseY, pos.z);
+            crate.add(new THREE.LineSegments(new THREE.EdgesGeometry(crateGeo), crateEdgeMat));
+            crate.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
+            worldGroup.add(crate);
+            animatedCrates.push(crate);
+          }
+
+          if (loc.riskLevel === "high" || (loc.riskLevel === "med" && (fnv1a32(loc.id) % 2 === 0))) {
+            const zGroup = new THREE.Group();
+            const offsetAng = (fnv1a32(loc.id + "z") % 360) * Math.PI / 180;
+            const zx = pos.x + Math.cos(offsetAng) * 9;
+            const zz = pos.z + Math.sin(offsetAng) * 9;
+            zGroup.position.set(zx, 0.5, zz);
+
+            const spike = new THREE.Mesh(zombieGeo, zombieMat);
+            spike.position.y = 3.2;
+            spike.rotation.x = Math.PI;
+            zGroup.add(spike);
+
+            const ring = new THREE.Mesh(zombieRingGeo, zombieRingMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.2;
+            zGroup.add(ring);
+
+            zGroup.userData = { phase: offsetAng };
+            worldGroup.add(zGroup);
+            animatedZombies.push(zGroup);
+          }
+        });
+
+        // Selection Highlight Ring
+        highlightRingMesh = new THREE.Mesh(
+          new THREE.RingGeometry(7, 9.5, 28),
+          new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+        );
+        highlightRingMesh.rotation.x = -Math.PI / 2;
+        highlightRingMesh.position.y = 0.6;
+        highlightRingMesh.visible = false;
+        worldGroup.add(highlightRingMesh);
+      }
+
+      function focusLocationOnRadar(loc) {
+        if (!highlightRingMesh || !loc) return;
+        const pos = latLngToMeters(loc.lat, loc.lng, state.lat, state.lng);
+        highlightRingMesh.position.set(pos.x, 0.65, pos.z);
+        highlightRingMesh.visible = true;
+      }
+
+      function resizeRenderer() {
+        const w = mapSection.clientWidth || 360;
+        const h = mapSection.clientHeight || 360;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      new ResizeObserver(resizeRenderer).observe(mapSection);
+      resizeRenderer();
+
+      // Main Animation Loop
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        // Smooth shortest-angle heading interpolation
+        let diff = ((state.heading - state.displayHeading + 540) % 360) - 180;
+        state.displayHeading = (state.displayHeading + diff * 0.16 + 360) % 360;
+        worldGroup.rotation.y = THREE.MathUtils.degToRad(state.displayHeading);
+
+        // Update Compass Dial HUD
+        const degInt = Math.round(state.displayHeading) % 360;
+        document.getElementById("compass-rotor").style.transform = `rotate(${-state.displayHeading}deg)`;
+        document.getElementById("compass-deg-label").textContent = `${degInt}°`;
+
+        // Radar sweep speed boosts while scanning
+        radarSweep.rotation.y -= state.isScanning ? 0.085 : 0.018;
+        sweepMat.opacity = state.isScanning ? 0.28 : 0.11;
+
+        // Player beacon pulse
+        const pScale = 1 + Math.sin(t * 3.5) * 0.14;
+        beaconHalo.scale.set(pScale, pScale, 1);
+
+        // Bobbing supply crates
+        for (let i = 0; i < animatedCrates.length; i++) {
+          const c = animatedCrates[i];
+          c.position.y = c.userData.baseY + Math.sin(t * 2.6 + c.userData.phase) * 1.3;
+          c.rotation.y = t * 1.1 + c.userData.phase;
+        }
+
+        // Pulsing zombie markers
+        for (let i = 0; i < animatedZombies.length; i++) {
+          const z = animatedZombies[i];
+          const s = 0.85 + Math.abs(Math.sin(t * 3.2 + z.userData.phase)) * 0.35;
+          z.scale.set(s, s, s);
+        }
+
+        if (highlightRingMesh && highlightRingMesh.visible) {
+          const hs = 1 + Math.sin(t * 5) * 0.15;
+          highlightRingMesh.scale.set(hs, hs, 1);
+        }
+
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      /* =====================================================================
+       * 5. OVERPASS API FETCHER + AUTOMATIC FALLBACK MOCK GENERATOR
+       * ===================================================================== */
+      async function fetchOverpassMap(lat, lng) {
+        const query = `
+          [out:json][timeout:6];
+          (
+            way["building"](around:${RADAR_RADIUS_M},${lat},${lng});
+            way["highway"](around:${RADAR_RADIUS_M},${lat},${lng});
+            way["waterway"](around:${RADAR_RADIUS_M},${lat},${lng});
+            nwr["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});
+            nwr["shop"](around:${RADAR_RADIUS_M},${lat},${lng});
+          );
+          out geom;
+        `;
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
+
+        try {
+          const res = await fetch("https://overpass-api.de/api/interpreter", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "data=" + encodeURIComponent(query),
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data.elements || data.elements.length === 0) throw new Error("Empty OSM response");
+          return parseOverpassElements(data.elements, lat, lng);
+        } catch (err) {
+          clearTimeout(timer);
+          console.warn("Overpass fallback triggered:", err.message);
+          return generateFallbackMockMap(lat, lng);
+        }
+      }
+
+      function parseOverpassElements(elements, originLat, originLng) {
+        const buildings = [];
+        const roads = [];
+        const waterways = [];
+        const locationMap = new Map();
+
+        elements.forEach(el => {
+          const tags = el.tags || {};
+          const osmId = `${el.type}/${el.id}`;
+
+          if (el.type === "way" && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+            const pts = el.geometry.map(g => latLngToMeters(g.lat, g.lon, originLat, originLng));
+
+            if (tags.highway) {
+              roads.push({ highway: tags.highway, points: pts });
+              return;
+            }
+
+            if (tags.waterway) {
+              waterways.push({ points: pts, width: tags.waterway === "canal" ? 13 : 8 });
+              const mid = el.geometry[Math.floor(el.geometry.length / 2)];
+              const loc = classifyLocation(osmId, tags, mid.lat, mid.lon);
+              if (loc.distance <= RADAR_RADIUS_M + 10) locationMap.set(osmId, loc);
+              return;
+            }
+
+            if (tags.building || tags.amenity || tags.shop) {
+              const avgLat = el.geometry.reduce((s, g) => s + g.lat, 0) / el.geometry.length;
+              const avgLng = el.geometry.reduce((s, g) => s + g.lon, 0) / el.geometry.length;
+              const loc = classifyLocation(osmId, tags, avgLat, avgLng);
+
+              if (tags.building && pts.length >= 3) {
+                buildings.push({ id: osmId, footprint: pts, height: loc.height });
+              }
+              if (loc.distance <= RADAR_RADIUS_M) {
+                locationMap.set(osmId, loc);
+              }
+            }
+          } else if (el.type === "node" && typeof el.lat === "number" && typeof el.lon === "number") {
+            if (tags.amenity || tags.shop) {
+              const loc = classifyLocation(osmId, tags, el.lat, el.lon);
+              if (loc.distance <= RADAR_RADIUS_M) locationMap.set(osmId, loc);
+            }
+          }
+        });
+
+        // If OSM returned roads only with no scavenge points, enrich with fallback POIs
+        if (locationMap.size === 0) {
+          return generateFallbackMockMap(originLat, originLng);
+        }
+
+        return {
+          source: "LIVE OSM",
+          buildings,
+          roads,
+          waterways,
+          locations: Array.from(locationMap.values()).sort((a, b) => a.distance - b.distance)
+        };
+      }
+
+      function generateFallbackMockMap(originLat, originLng) {
+        const buildings = [];
+        const roads = [
+          // Main road (East side diagonal like Itsaraphap Rd)
+          { highway: "primary", points: [{ x: 78, z: -210 }, { x: 108, z: -70 }, { x: 138, z: 75 }, { x: 170, z: 210 }] },
+          // Soi alleys
+          { highway: "residential", points: [{ x: -180, z: -20 }, { x: -40, z: -15 }, { x: 118, z: -10 }] },
+          { highway: "residential", points: [{ x: -120, z: 72 }, { x: 15, z: 66 }, { x: 135, z: 62 }] },
+          { highway: "residential", points: [{ x: -45, z: -175 }, { x: -38, z: -20 }, { x: -30, z: 140 }] },
+          { highway: "residential", points: [{ x: 35, z: -160 }, { x: 28, z: -12 }, { x: 40, z: 120 }] }
+        ];
+
+        const waterways = [
+          { points: [{ x: -195, z: 65 }, { x: -95, z: 92 }, { x: -5, z: 105 }, { x: 95, z: 125 }, { x: 195, z: 138 }], width: 14 }
+        ];
+
+        const mockPois = [
+          { id: "mock/canal-arun", dx: -22, dz: 98, w: 0, d: 0, tags: { waterway: "canal", name: "คลองวัดอรุณ" } },
+          { id: "mock/7eleven-soi33", dx: 62, dz: -28, w: 18, d: 14, tags: { shop: "convenience", name: "ร้านสะดวกซื้อ ปากซอย 33" } },
+          { id: "mock/pharmacy-01", dx: 82, dz: 26, w: 14, d: 12, tags: { amenity: "pharmacy", name: "ร้านขายยาอิสรภาพ" } },
+          { id: "mock/taxi-33", dx: 105, dz: -52, w: 10, d: 8, tags: { amenity: "taxi", name: "วินอิสรภาพ 33" } },
+          { id: "mock/water-pt", dx: 12, dz: -88, w: 8, d: 8, tags: { amenity: "water_point", name: "จุดจ่ายน้ำชุมชนซอย 1" } },
+          { id: "mock/house-01", dx: -56, dz: -46, w: 14, d: 12, tags: { building: "house", name: "บ้านพักอาศัย ซอย 8" } },
+          { id: "mock/house-02", dx: -72, dz: 24, w: 16, d: 13, tags: { building: "house", name: "เรือนไม้ริมคลอง" } },
+          { id: "mock/apt-01", dx: -16, dz: -132, w: 24, d: 18, tags: { building: "apartments", "building:levels": "5", name: "หอพักอนันตภูมิ" } },
+          { id: "mock/garage-01", dx: 52, dz: 112, w: 20, d: 15, tags: { shop: "car_repair", name: "อู่ซ่อมรถช่างเดช" } },
+          { id: "mock/ruin-01", dx: -115, dz: -82, w: 18, d: 16, tags: { building: "yes", name: "โกดังเก่าซอย 35" } },
+          { id: "mock/clinic-02", dx: 126, dz: -105, w: 16, d: 14, tags: { amenity: "clinic", name: "คลินิกเวชกรรมบางกอกใหญ่" } }
+        ];
+
+        const locations = [];
+        mockPois.forEach(p => {
+          const ll = metersToLatLng(p.dx, p.dz, originLat, originLng);
+          const loc = classifyLocation(p.id, p.tags, ll.lat, ll.lng);
+          locations.push(loc);
+
+          if (p.w > 0 && p.d > 0) {
+            const hw = p.w / 2, hd = p.d / 2;
+            buildings.push({
+              id: p.id,
+              height: loc.height,
+              footprint: [
+                { x: p.dx - hw, z: p.dz - hd },
+                { x: p.dx + hw, z: p.dz - hd },
+                { x: p.dx + hw, z: p.dz + hd },
+                { x: p.dx - hw, z: p.dz + hd }
+              ]
+            });
+          }
+        });
+
+        // Add decorative ambient buildings for richer 3D skyline
+        const decos = [
+          [-24, 34, 14, 12, 8], [18, 22, 12, 10, 7], [-95, 10, 16, 14, 9],
+          [145, 25, 22, 16, 13], [-60, -108, 18, 14, 10], [68, -118, 20, 14, 12],
+          [-130, 125, 16, 16, 7], [10, 148, 20, 14, 9]
+        ];
+        decos.forEach(([x, z, w, d, h], i) => {
+          buildings.push({
+            id: `mock/deco-${i}`,
+            height: h,
+            footprint: [
+              { x: x - w / 2, z: z - d / 2 },
+              { x: x + w / 2, z: z - d / 2 },
+              { x: x + w / 2, z: z + d / 2 },
+              { x: x - w / 2, z: z + d / 2 }
+            ]
+          });
+        });
+
+        return {
+          source: "SIMULATED (FALLBACK)",
+          buildings,
+          roads,
+          waterways,
+          locations: locations.sort((a, b) => a.distance - b.distance)
+        };
+      }
+
+      /* =====================================================================
+       * 6. UI RENDERING (HUD, LOCATION CARDS, SCAVENGE MODAL)
+       * ===================================================================== */
+      function updateHudStatus(statusMsg) {
+        const dot = document.getElementById("hud-status-dot");
+        const txt = document.getElementById("hud-status-text");
+        const chip = document.getElementById("signal-chip");
+
+        dot.className = "status-dot" + (state.isScanning ? " scanning" : (state.mode === "mock" ? " mock" : ""));
+        const gpsTag = state.mode === "real" ? "GPS SIGNAL: CALIBRATED" : "GPS SIGNAL: MOCK MODE";
+        txt.textContent = `${gpsTag} | ${statusMsg}`;
+
+        chip.textContent = state.lastSource;
+        chip.className = "radar-signal-chip " + (state.lastSource === "LIVE OSM" ? "live" : "fallback");
+
+        const coordStr = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+        document.getElementById("player-coords-mini").textContent = coordStr;
+        document.getElementById("debug-coords-text").textContent = coordStr;
+      }
+
+      function renderLocationCards() {
+        const container = document.getElementById("cards-container");
+        const filtered = state.resourceOnly
+          ? state.locations.filter(l => l.hasResources)
+          : state.locations;
+
+        document.getElementById("list-title").textContent =
+          `สถานที่ / สิ่งก่อสร้างในระยะ 200 ม. (${filtered.length})`;
+
+        if (filtered.length === 0) {
+          container.innerHTML = `<div class="empty-state">ไม่พบสถานที่ตามเงื่อนไขในระยะ 200 เมตร</div>`;
+          return;
+        }
+
+        container.innerHTML = "";
+        filtered.forEach(loc => {
+          const visits = getVisitCount(loc.id);
+          const riskColor = loc.riskLevel === "high" ? "var(--red)" : (loc.riskLevel === "med" ? "var(--amber)" : "var(--green)");
+          const riskClass = loc.riskLevel === "high" ? "risk-high" : (loc.riskLevel === "med" ? "risk-med" : "risk-low");
+
+          const resHtml = loc.resources.length > 0
+            ? loc.resources.map(k => `<span class="res-chip">${RESOURCE_META[k].icon} ${RESOURCE_META[k].label}</span>`).join("")
+            : `<span class="res-chip empty">ไม่มีทรัพยากรที่ค้นพบได้</span>`;
+
+          const card = document.createElement("article");
+          card.className = "loc-card" + (state.selectedId === loc.id ? " highlighted" : "");
+          card.innerHTML = `
+            <div class="card-top">
+              <div class="card-title-group">
+                <div class="card-name">${escapeHtml(loc.name)}</div>
+                <div class="card-sub">${escapeHtml(loc.category)} · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}</div>
+              </div>
+              <span class="dist-badge">${loc.distance} ม.</span>
+            </div>
+            <div class="card-mid">
+              <div class="resource-chips">${resHtml}</div>
+              ${visits > 0 ? `<span class="visit-pill">สำรวจแล้ว ${visits} ครั้ง</span>` : ""}
+            </div>
+            <div class="card-bottom">
+              <div class="risk-block">
+                <div class="risk-label ${riskClass}">☣ ${loc.riskText}</div>
+                <div class="risk-bar-track">
+                  <div class="risk-bar-fill" style="width:${loc.riskScore}%;background:${riskColor};"></div>
+                </div>
+              </div>
+              <button class="scavenge-btn" type="button">สำรวจ / คุ้ยหาของ</button>
+            </div>
+          `;
+
+          card.addEventListener("click", (e) => {
+            state.selectedId = loc.id;
+            focusLocationOnRadar(loc);
+            document.querySelectorAll(".loc-card").forEach(el => el.classList.remove("highlighted"));
+            card.classList.add("highlighted");
+            if (e.target.closest(".scavenge-btn")) {
+              openScavengeModal(loc);
+            }
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* Scavenge Modal */
+      let activeModalLoc = null;
+      const modalBackdrop = document.getElementById("scavenge-modal");
+      const modalLog = document.getElementById("modal-scavenge-log");
+
+      function openScavengeModal(loc) {
+        activeModalLoc = loc;
+        modalLog.classList.remove("show");
+        modalLog.innerHTML = "";
+        updateModalContent();
+        modalBackdrop.classList.add("open");
+      }
+
+      function updateModalContent() {
+        if (!activeModalLoc) return;
+        const loc = activeModalLoc;
+        const visits = getVisitCount(loc.id);
+        const { seed, chances } = computeLootChances(loc, visits);
+
+        document.getElementById("modal-name").textContent = loc.name;
+        document.getElementById("modal-sub").textContent =
+          `${loc.category} · ระยะ ${loc.distance} ม. · ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+        document.getElementById("modal-building-id").textContent = loc.id;
+        document.getElementById("modal-seed").textContent = `#${String(seed).padStart(2, "0")} / 15`;
+        document.getElementById("modal-visits").textContent = `${visits} ครั้ง`;
+
+        const riskEl = document.getElementById("modal-risk");
+        riskEl.textContent = loc.riskText;
+        riskEl.style.color = loc.riskLevel === "high" ? "var(--red)" : (loc.riskLevel === "med" ? "var(--amber)" : "var(--green)");
+
+        const lootList = document.getElementById("modal-loot-list");
+        lootList.innerHTML = Object.keys(RESOURCE_META).map(k => {
+          const pct = chances[k];
+          return `
+            <div class="loot-row">
+              <span class="loot-name">${RESOURCE_META[k].icon} ${RESOURCE_META[k].label}</span>
+              <div class="loot-bar-bg">
+                <div class="loot-bar-fill" style="width:${pct}%;opacity:${pct > 0 ? 1 : 0.2};"></div>
+              </div>
+              <span class="loot-pct">${pct}%</span>
+            </div>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("btn-confirm-visit").addEventListener("click", () => {
+        if (!activeModalLoc) return;
+        const loc = activeModalLoc;
+        const prevVisits = getVisitCount(loc.id);
+        const { seed, chances } = computeLootChances(loc, prevVisits);
+
+        // Deterministic scavenge roll from current seed
+        const found = [];
+        Object.keys(RESOURCE_META).forEach((k, idx) => {
+          const roll = fnv1a32(`${loc.id}:roll:${seed}:${idx}`) % 100;
+          if (chances[k] > 0 && roll < chances[k]) {
+            const qty = 1 + (fnv1a32(`${loc.id}:qty:${seed}:${idx}`) % 2);
+            found.push(`${RESOURCE_META[k].icon} ${RESOURCE_META[k].label} x${qty}`);
+          }
+        });
+
+        // Increment visitCount & persist
+        state.visitCounts[loc.id] = prevVisits + 1;
+        persistState();
+
+        const nextSeed = getCompositeSeed(loc.id, state.visitCounts[loc.id]);
+        modalLog.innerHTML = `
+          <strong>✔ บันทึกการเข้าสำรวจครั้งที่ #${state.visitCounts[loc.id]} (Seed #${String(seed).padStart(2, "0")})</strong><br/>
+          ${found.length > 0 ? `พบเสบียง: ${found.join(" · ")}` : "ไม่พบเสบียงเพิ่มเติมในรอบนี้ — พื้นที่เริ่มร่อยหรอ"}<br/>
+          <span style="color:var(--muted);font-size:11px;">Seed รอบถัดไปอัปเดตเป็น #${String(nextSeed).padStart(2, "0")} / 15</span>
+        `;
+        modalLog.classList.add("show");
+
+        updateModalContent();
+        renderLocationCards();
+      });
+
+      document.getElementById("btn-modal-close").addEventListener("click", () => modalBackdrop.classList.remove("open"));
+      modalBackdrop.addEventListener("click", (e) => {
+        if (e.target === modalBackdrop) modalBackdrop.classList.remove("open");
+      });
+
+      /* =====================================================================
+       * 7. SCAN FLOW
+       * ===================================================================== */
+      async function scanAroundPlayer() {
+        if (state.isScanning) return;
+        state.isScanning = true;
+
+        const btn = document.getElementById("btn-scan");
+        const label = document.getElementById("scan-btn-label");
+        btn.disabled = true;
+        btn.classList.add("is-scanning");
+        label.textContent = "กำลังสแกน...";
+        updateHudStatus("SCANNING...");
+
+        const mapData = await fetchOverpassMap(state.lat, state.lng);
+        state.locations = mapData.locations;
+        state.lastSource = mapData.source;
+        state.lastScanTime = new Date().toLocaleTimeString("th-TH", { hour12: false });
+        state.isScanning = false;
+
+        persistState();
+        renderWorld3D(mapData);
+        renderLocationCards();
+
+        btn.disabled = false;
+        btn.classList.remove("is-scanning");
+        label.textContent = "สแกนรอบตัว 200 ม.";
+        document.getElementById("scan-time-text").textContent =
+          `อัปเดตล่าสุด ${state.lastScanTime} (${state.lastSource})`;
+        updateHudStatus(state.lastSource === "LIVE OSM" ? "RADAR LOCKED" : "FALLBACK GRID");
+      }
+
+      /* =====================================================================
+       * 8. COMPASS, DRAG-TO-ROTATE, GPS & DEBUG CONTROLS
+       * ===================================================================== */
+      function setHeading(deg, syncSlider = true) {
+        state.heading = ((deg % 360) + 360) % 360;
+        if (syncSlider) {
+          document.getElementById("debug-heading-slider").value = Math.round(state.heading);
+          document.getElementById("debug-heading-val").textContent = `${Math.round(state.heading)}°`;
+        }
+        persistState();
+      }
+
+      // DeviceOrientation Compass
+      function handleDeviceOrientation(e) {
+        if (!state.compassActive) return;
+        let heading = null;
+        if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
+          heading = e.webkitCompassHeading;
+        } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
+          heading = (360 - e.alpha) % 360;
+        }
+        if (heading !== null) {
+          setHeading(heading, true);
+        }
+      }
+
+      const compassBtn = document.getElementById("btn-compass");
+      const compassBtnLabel = document.getElementById("compass-btn-label");
+
+      compassBtn.addEventListener("click", async () => {
+        if (state.compassActive) {
+          state.compassActive = false;
+          window.removeEventListener("deviceorientationabsolute", handleDeviceOrientation, true);
+          window.removeEventListener("deviceorientation", handleDeviceOrientation, true);
+          compassBtn.classList.remove("active");
+          compassBtnLabel.textContent = "เปิดเข็มทิศ (Compass)";
+          return;
+        }
+
+        try {
+          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+            const perm = await DeviceOrientationEvent.requestPermission();
+            if (perm !== "granted") {
+              alert("ไม่ได้รับสิทธิ์ใช้งานเข็มทิศ (DeviceOrientation)");
+              return;
+            }
+          }
+          state.compassActive = true;
+          window.addEventListener("deviceorientationabsolute", handleDeviceOrientation, true);
+          window.addEventListener("deviceorientation", handleDeviceOrientation, true);
+          compassBtn.classList.add("active");
+          compassBtnLabel.textContent = "เข็มทิศทำงานอยู่";
+        } catch (err) {
+          alert("อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับเซ็นเซอร์เข็มทิศ (สามารถลากบนแผนที่เพื่อหมุนได้)");
+        }
+      });
+
+      // Desktop & Touch Drag-to-Rotate on 3D Canvas
+      let dragging = false;
+      let lastPointerX = 0;
+
+      canvas.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastPointerX = e.clientX;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastPointerX;
+        lastPointerX = e.clientX;
+        // Disable live compass briefly when user manually drags
+        if (state.compassActive) {
+          state.compassActive = false;
+          compassBtn.classList.remove("active");
+          compassBtnLabel.textContent = "เปิดเข็มทิศ (Compass)";
+        }
+        setHeading(state.heading - dx * 0.45, true);
+      });
+      canvas.addEventListener("pointerup", () => { dragging = false; });
+      canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+      // Zoom Buttons
+      document.getElementById("btn-zoom-in").addEventListener("click", () => {
+        state.zoomDist = Math.max(70, state.zoomDist - 28);
+        updateCameraPosition();
+      });
+      document.getElementById("btn-zoom-out").addEventListener("click", () => {
+        state.zoomDist = Math.min(310, state.zoomDist + 28);
+        updateCameraPosition();
+      });
+
+      // Filter & Scan Button
+      document.getElementById("chk-resource-only").addEventListener("change", (e) => {
+        state.resourceOnly = e.target.checked;
+        renderLocationCards();
+      });
+      document.getElementById("btn-scan").addEventListener("click", scanAroundPlayer);
+
+      // Debug Drawer & GPS Mode Switch
+      const debugDrawer = document.getElementById("debug-drawer");
+      const btnModeReal = document.getElementById("btn-mode-real");
+      const btnModeMock = document.getElementById("btn-mode-mock");
+
+      document.getElementById("btn-debug-toggle").addEventListener("click", () => {
+        debugDrawer.classList.toggle("open");
+      });
+      document.getElementById("btn-debug-close").addEventListener("click", () => {
+        debugDrawer.classList.remove("open");
+      });
+
+      function syncModeUI() {
+        btnModeReal.classList.toggle("active", state.mode === "real");
+        btnModeMock.classList.toggle("active", state.mode === "mock");
+      }
+
+      function startRealGps() {
+        if (!navigator.geolocation) {
+          alert("เบราว์เซอร์ไม่รองรับ Geolocation — กลับไปใช้โหมด Mock GPS");
+          state.mode = "mock";
+          syncModeUI();
+          return;
+        }
+        stopRealGps();
+        updateHudStatus("ACQUIRING GPS...");
+        state.geoWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const moved = haversineMeters(state.lat, state.lng, pos.coords.latitude, pos.coords.longitude);
+            state.lat = pos.coords.latitude;
+            state.lng = pos.coords.longitude;
+            persistState();
+            updateHudStatus(`±${Math.round(pos.coords.accuracy)}m`);
+            if (moved > 25 || state.locations.length === 0) scanAroundPlayer();
+          },
+          (err) => {
+            updateHudStatus(`GPS ERR (${err.code})`);
+          },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        );
+      }
+
+      function stopRealGps() {
+        if (state.geoWatchId !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(state.geoWatchId);
+          state.geoWatchId = null;
+        }
+      }
+
+      btnModeReal.addEventListener("click", () => {
+        state.mode = "real";
+        persistState();
+        syncModeUI();
+        startRealGps();
+      });
+
+      btnModeMock.addEventListener("click", () => {
+        state.mode = "mock";
+        stopRealGps();
+        persistState();
+        syncModeUI();
+        updateHudStatus("MOCK READY");
+        scanAroundPlayer();
+      });
+
+      // Mock D-Pad (~20 meters per press)
+      document.querySelectorAll(".dpad-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (state.mode !== "mock") {
+            state.mode = "mock";
+            stopRealGps();
+            syncModeUI();
+          }
+          const dir = btn.dataset.move;
+          const stepLat = 20 / 110540;
+          const stepLng = 20 / (111320 * Math.cos(state.lat * Math.PI / 180));
+          if (dir === "N") state.lat += stepLat;
+          if (dir === "S") state.lat -= stepLat;
+          if (dir === "E") state.lng += stepLng;
+          if (dir === "W") state.lng -= stepLng;
+          persistState();
+          updateHudStatus("MOCK MOVED 20m");
+          scanAroundPlayer();
+        });
+      });
+
+      // Mock Heading Slider
+      const headingSlider = document.getElementById("debug-heading-slider");
+      headingSlider.value = Math.round(state.heading);
+      document.getElementById("debug-heading-val").textContent = `${Math.round(state.heading)}°`;
+      headingSlider.addEventListener("input", (e) => {
+        setHeading(Number(e.target.value), false);
+        document.getElementById("debug-heading-val").textContent = `${Math.round(state.heading)}°`;
+      });
+
+      // Reset localStorage
+      document.getElementById("btn-reset-storage").addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_KEY);
+        state.visitCounts = {};
+        state.lat = DEFAULT_COORDS.lat;
+        state.lng = DEFAULT_COORDS.lng;
+        state.mode = "mock";
+        setHeading(0, true);
+        syncModeUI();
+        scanAroundPlayer();
+      });
+
+      /* =====================================================================
+       * 9. BOOTSTRAP
+       * ===================================================================== */
+      syncModeUI();
+      updateHudStatus("INITIALIZING...");
+      if (state.mode === "real") {
+        startRealGps();
+      }
+      scanAroundPlayer();
+    })();
+  </script>
+</body>
+</html>
