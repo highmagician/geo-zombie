@@ -2145,17 +2145,36 @@
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
       ];
 
+      const CACHE_KEEP_TAGS = [
+        "name", "name:th", "name:en", "highway", "building", "building:levels",
+        "waterway", "natural", "amenity", "shop", "oneway", "lanes"
+      ];
+
       function saveOsmCache(lat, lng, elements) {
         try {
-          // Keep payload compact for localStorage
           const slim = elements.map(el => {
-            const out = { type: el.type, id: el.id, tags: el.tags };
-            if (el.type === "node") { out.lat = el.lat; out.lon = el.lon; }
-            else if (Array.isArray(el.geometry)) out.geometry = el.geometry;
+            const tags = {};
+            if (el.tags) {
+              for (const k of CACHE_KEEP_TAGS) {
+                if (el.tags[k] !== undefined) tags[k] = el.tags[k];
+              }
+            }
+            const out = { type: el.type, id: el.id, tags };
+            if (el.type === "node") {
+              out.lat = Math.round(el.lat * 1e5) / 1e5;
+              out.lon = Math.round(el.lon * 1e5) / 1e5;
+            } else if (Array.isArray(el.geometry)) {
+              out.geometry = el.geometry.map(g => ({
+                lat: Math.round(g.lat * 1e5) / 1e5,
+                lon: Math.round(g.lon * 1e5) / 1e5
+              }));
+            }
             return out;
           });
           localStorage.setItem(OSM_CACHE_KEY, JSON.stringify({ lat, lng, ts: Date.now(), elements: slim }));
-        } catch (_) {}
+        } catch (e) {
+          console.warn("OSM cache save failed:", e);
+        }
       }
 
       function loadOsmCache(lat, lng) {
@@ -2165,7 +2184,7 @@
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.elements) || parsed.elements.length === 0) return null;
           const dist = haversineMeters(lat, lng, parsed.lat, parsed.lng);
-          if (dist > 280) return null;
+          if (dist > 450) return null;
           return parsed;
         } catch (_) {
           return null;
@@ -2485,9 +2504,30 @@
       /* =====================================================================
        * 7. SCAN FLOW
        * ===================================================================== */
+      let pendingRescan = false;
+
       async function scanAroundPlayer() {
-        if (state.isScanning) return;
+        if (state.isScanning) {
+          pendingRescan = true;
+          return;
+        }
         state.isScanning = true;
+        pendingRescan = false;
+
+        // Instant cache-first render on page load/refresh so the map is never blank while Overpass loads
+        if (state.locations.length === 0) {
+          const cached = loadOsmCache(state.lat, state.lng);
+          if (cached) {
+            const cachedData = parseOverpassElements(cached.elements, state.lat, state.lng, "CACHED OSM");
+            state.locations = cachedData.locations;
+            state.lastSource = cachedData.source;
+            state.lastScannedCoords = { lat: state.lat, lng: state.lng };
+            renderWorld3D(cachedData);
+            renderLocationCards();
+            document.getElementById("scan-time-text").textContent =
+              `แสดงจาก Cache (${cachedData.roads.length} ถนน, ${cachedData.buildings.length} อาคาร) · กำลังอัปเดต...`;
+          }
+        }
 
         const btn = document.getElementById("btn-scan");
         const label = document.getElementById("scan-btn-label");
@@ -2496,15 +2536,18 @@
         label.textContent = "กำลังสแกน...";
         updateHudStatus("SCANNING...");
 
-        const mapData = await fetchOverpassMap(state.lat, state.lng);
+        const scanLat = state.lat;
+        const scanLng = state.lng;
+        const mapData = await fetchOverpassMap(scanLat, scanLng);
         state.locations = mapData.locations;
         state.lastSource = mapData.source;
         state.lastScanTime = new Date().toLocaleTimeString("th-TH", { hour12: false });
         state.isScanning = false;
 
-        state.lastScannedCoords = { lat: state.lat, lng: state.lng };
+        state.lastScannedCoords = { lat: scanLat, lng: scanLng };
         persistState();
         renderWorld3D(mapData);
+        updateMapContentOffset(true);
         renderLocationCards();
 
         btn.disabled = false;
@@ -2514,6 +2557,11 @@
           `อัปเดต ${state.lastScanTime} · ${state.lastSource} (${mapData.roads.length} ถนน, ${mapData.buildings.length} อาคาร)`;
         const isRealOsm = state.lastSource === "LIVE OSM" || state.lastSource === "CACHED OSM";
         updateHudStatus(isRealOsm ? (state.lastSource === "CACHED OSM" ? "CACHED OSM" : "RADAR LOCKED") : "MISTY VOID (NO OSM)");
+
+        if (pendingRescan) {
+          pendingRescan = false;
+          scanAroundPlayer();
+        }
       }
 
       /* =====================================================================
