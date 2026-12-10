@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoRadar Library Demo</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #06090e;
+      color: #e6eef7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #map-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #radar-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #radar-canvas:active { cursor: grabbing; }
+    .hud {
+      position: absolute;
+      z-index: 10;
+      background: rgba(8, 13, 20, 0.86);
+      border: 1px solid #334e6b;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      backdrop-filter: blur(6px);
+    }
+    .hud-top { top: 10px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-family: monospace; color: #38bdf8; }
+    .hud-bl { bottom: 12px; left: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .hud-br { bottom: 12px; right: 12px; max-width: 240px; }
+    button {
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(12, 24, 38, 0.9);
+      color: #e6eef7;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.active {
+      border-color: #22c55e;
+      color: #22c55e;
+      background: rgba(8, 30, 18, 0.9);
+    }
+  </style>
+</head>
+<body>
+  <div id="map-wrap">
+    <canvas id="radar-canvas"></canvas>
+
+    <div class="hud hud-top" id="status-bar">INITIALIZING...</div>
+
+    <div class="hud hud-bl">
+      <button id="btn-gps">📍 GPS จริง</button>
+      <button id="btn-compass">🧭 เข็มทิศ: ปิด</button>
+      <button id="btn-scan">🔄 สแกน</button>
+      <button id="btn-north">▲ เดินเหนือ +20m</button>
+    </div>
+
+    <div class="hud hud-br" id="poi-info">
+      แตะอาคารหรือ POI บนแผนที่เพื่อดูข้อมูล
+    </div>
+  </div>
+
+  <script type="module">
+    import { GeoRadarEngine, latLngToMeters } from "../lib/index.js";
+
+    const canvas = document.getElementById("radar-canvas");
+    const statusBar = document.getElementById("status-bar");
+    const poiInfo = document.getElementById("poi-info");
+    const btnGps = document.getElementById("btn-gps");
+    const btnCompass = document.getElementById("btn-compass");
+
+    const radar = new GeoRadarEngine({
+      canvas,
+      mode: "mock",
+      defaultCoords: { lat: 13.7440, lng: 100.4805 },
+      radiusM: 200,
+    });
+
+    radar.on("status", ({ status, mode }) => {
+      const pos = radar.gps.getPosition();
+      statusBar.textContent = `${mode.toUpperCase()} | ${status} | ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+    });
+
+    radar.on("heading", ({ displayHeading }) => {
+      if (radar.compass.active) {
+        btnCompass.textContent = `🧭 ${Math.round(displayHeading)}°`;
+      }
+    });
+
+    radar.on("map", ({ mapData, isCachePreview }) => {
+      // Example: render simple glowing beacons for POIs
+      const origin = radar.lastScannedCoords;
+      if (!origin) return;
+      const geo = new THREE.OctahedronGeometry(2.2, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true });
+      for (const poi of mapData.pois.slice(0, 20)) {
+        const p = latLngToMeters(poi.lat, poi.lng, origin.lat, origin.lng);
+        const marker = new THREE.Mesh(geo, mat);
+        marker.position.set(p.x, (poi.height || 8) + 4, p.z);
+        marker.userData = { poiId: poi.id };
+        radar.renderer.addCustomObject(marker, true);
+      }
+      if (!isCachePreview) {
+        poiInfo.textContent = `พบ ${mapData.pois.length} สถานที่ (${mapData.source})`;
+      }
+    });
+
+    radar.on("tap", ({ poi }) => {
+      if (poi) {
+        poiInfo.innerHTML = `<strong>${poi.name}</strong><br/>ระยะ ${poi.distance} ม. · ${poi.id}`;
+      }
+    });
+
+    btnGps.addEventListener("click", () => {
+      if (radar.gps.mode === "real") {
+        radar.gps.setMode("mock");
+        btnGps.classList.remove("active");
+        btnGps.textContent = "📍 GPS จริง";
+      } else {
+        radar.gps.setMode("real");
+        btnGps.classList.add("active");
+        btnGps.textContent = "📍 GPS: เปิด";
+      }
+    });
+
+    btnCompass.addEventListener("click", async () => {
+      if (radar.compass.active) {
+        radar.compass.stop();
+        btnCompass.classList.remove("active");
+        btnCompass.textContent = "🧭 เข็มทิศ: ปิด";
+      } else {
+        try {
+          await radar.compass.start();
+          btnCompass.classList.add("active");
+          btnCompass.textContent = "🧭 เข็มทิศ: เปิด";
+        } catch (err) {
+          alert("ไม่สามารถเปิดเข็มทิศได้: " + err.message);
+        }
+      }
+    });
+
+    document.getElementById("btn-scan").addEventListener("click", () => radar.scan());
+    document.getElementById("btn-north").addEventListener("click", () => {
+      const next = radar.gps.moveMockMeters(0, -20);
+      radar.scan();
+    });
+
+    radar.start();
+  </script>
+</body>
+</html>
