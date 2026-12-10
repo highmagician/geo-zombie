@@ -973,6 +973,8 @@
        * 1. STATE & LOCALSTORAGE PERSISTENCE
        * ===================================================================== */
       const STORAGE_KEY = "outbreak_realm_v1_state";
+      const GPS_SNAPSHOT_KEY = "geo_zombie_gps_snapshot_v1";
+      const GPS_SNAPSHOT_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
       const DEFAULT_COORDS = { lat: 13.7440, lng: 100.4805 };
       const RADAR_RADIUS_M = 200;
       const OVERPASS_TIMEOUT_MS = 6000;
@@ -984,6 +986,203 @@
         tools: { icon: "🔧", label: "อุปกรณ์ช่าง" },
         fuel:  { icon: "⛽", label: "เชื้อเพลิง" }
       };
+
+      function loadGpsSnapshot() {
+        try {
+          const raw = localStorage.getItem(GPS_SNAPSHOT_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (
+            parsed &&
+            typeof parsed.lat === "number" && Number.isFinite(parsed.lat) &&
+            typeof parsed.lon === "number" && Number.isFinite(parsed.lon) &&
+            parsed.lat >= -90 && parsed.lat <= 90 &&
+            parsed.lon >= -180 && parsed.lon <= 180
+          ) {
+            return {
+              lat: parsed.lat,
+              lon: parsed.lon,
+              accuracy: (typeof parsed.accuracy === "number" && Number.isFinite(parsed.accuracy)) ? parsed.accuracy : 20,
+              ts: (typeof parsed.ts === "number" && Number.isFinite(parsed.ts)) ? parsed.ts : Date.now()
+            };
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function saveGpsSnapshot(lat, lon, accuracy = 20, force = false) {
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+        if (accuracy > 65) return false;
+        const now = Date.now();
+        const prev = loadGpsSnapshot();
+        if (!force && prev && (now - prev.ts) < GPS_SNAPSHOT_INTERVAL_MS) {
+          return false;
+        }
+        try {
+          localStorage.setItem(GPS_SNAPSHOT_KEY, JSON.stringify({
+            lat,
+            lon,
+            accuracy: Math.round(accuracy),
+            ts: now
+          }));
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      // 2D Kalman Filter + Accuracy-Weighted Calibration + Stationary Anti-Jitter Lock
+      // (Ported from street-view-relief.html)
+      class GpsCalibrator {
+        constructor() {
+          this.reset();
+        }
+        reset() {
+          this.initialized = false;
+          this.lat = 0;
+          this.lon = 0;
+          this.variance = 100; // meters^2
+          this.lastTs = 0;
+          this.anchorLat = 0;
+          this.anchorLon = 0;
+          this.anchorAcc = 50;
+          this.locked = true;
+          this.moveStreak = 0;
+          this.stillSince = 0;
+          this.outlierCandidate = null;
+          this.samplesCount = 0;
+        }
+        _distMeters(lat1, lon1, lat2, lon2) {
+          const dLat = (lat2 - lat1) * 111320;
+          const dLon = (lon2 - lon1) * 111320 * Math.cos(((lat1 + lat2) * 0.5) * Math.PI / 180);
+          return Math.hypot(dLat, dLon);
+        }
+        process(coords, timestamp) {
+          const rawLat = coords.latitude;
+          const rawLon = coords.longitude;
+          const acc = Math.max(3, Number.isFinite(coords.accuracy) ? coords.accuracy : 25);
+          const speed = (typeof coords.speed === "number" && Number.isFinite(coords.speed) && coords.speed >= 0) ? coords.speed : null;
+          const ts = timestamp || Date.now();
+
+          if (!this.initialized) {
+            this.initialized = true;
+            this.lat = rawLat;
+            this.lon = rawLon;
+            this.variance = acc * acc;
+            this.lastTs = ts;
+            this.anchorLat = rawLat;
+            this.anchorLon = rawLon;
+            this.anchorAcc = acc;
+            this.locked = true;
+            this.stillSince = ts;
+            this.samplesCount = 1;
+            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: acc, moved: true, locked: true, calibrated: false };
+          }
+
+          // Ignore very noisy fixes once initialized
+          if (acc > 45) {
+            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
+          }
+
+          const dtSec = Math.max(0.2, Math.min(30, (ts - this.lastTs) / 1000));
+          const jumpDist = this._distMeters(this.lat, this.lon, rawLat, rawLon);
+          const impliedSpeed = jumpDist / dtSec;
+
+          // Single-spike multipath outlier rejection (require 2 agreeing readings for huge sudden jumps)
+          if (jumpDist > 22 && impliedSpeed > 18 && acc > 12) {
+            if (this.outlierCandidate && this._distMeters(this.outlierCandidate.lat, this.outlierCandidate.lon, rawLat, rawLon) < 12) {
+              this.outlierCandidate = null;
+            } else {
+              this.outlierCandidate = { lat: rawLat, lon: rawLon, ts };
+              return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: this.locked, calibrated: this.samplesCount >= 3 };
+            }
+          } else {
+            this.outlierCandidate = null;
+          }
+
+          // Kalman predict step: adaptive process noise (tight when still, responsive when walking)
+          const rawDistFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, rawLat, rawLon);
+          const likelyMoving = !this.locked || (speed !== null && speed >= 0.75) || rawDistFromAnchor >= Math.max(3.5, acc * 0.45);
+          const qSpeed = likelyMoving ? 3.2 : 0.22;
+          this.variance = Math.max(likelyMoving ? 28 : 4, this.variance) + dtSec * qSpeed * qSpeed;
+
+          // Kalman update step weighted by reported accuracy^2
+          const measVar = acc * acc;
+          const K = this.variance / (this.variance + measVar);
+          this.lat += K * (rawLat - this.lat);
+          this.lon += K * (rawLon - this.lon);
+          this.variance = (1 - K) * this.variance;
+          this.lastTs = ts;
+          this.samplesCount++;
+
+          const distFromAnchor = this._distMeters(this.anchorLat, this.anchorLon, this.lat, this.lon);
+          const deadband = Math.max(2.6, Math.min(8.5, acc * 0.42));
+
+          if (this.locked) {
+            const speedSaysStill = speed !== null && speed < 0.35;
+            const speedSaysMoving = speed !== null && speed >= 0.85;
+
+            const clearMove =
+              distFromAnchor >= Math.max(deadband * 1.85, 10.5) ||
+              (speedSaysMoving && distFromAnchor >= 2.2);
+
+            if (clearMove) {
+              this.locked = false;
+              this.moveStreak = 0;
+              this.anchorLat = this.lat;
+              this.anchorLon = this.lon;
+              this.anchorAcc = acc;
+              return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+            }
+
+            if (!speedSaysStill && distFromAnchor >= deadband * 1.2) {
+              this.moveStreak++;
+              if (this.moveStreak >= 2) {
+                this.locked = false;
+                this.moveStreak = 0;
+                this.anchorLat = this.lat;
+                this.anchorLon = this.lon;
+                this.anchorAcc = acc;
+                return { lat: this.lat, lon: this.lon, accuracy: acc, moved: true, locked: false, calibrated: this.samplesCount >= 3 };
+              }
+            } else {
+              this.moveStreak = 0;
+              if (acc <= this.anchorAcc + 2 && distFromAnchor < deadband) {
+                const refineAlpha = this.samplesCount <= 5 ? 0.18 : 0.04;
+                this.anchorLat += (this.lat - this.anchorLat) * refineAlpha;
+                this.anchorLon += (this.lon - this.anchorLon) * refineAlpha;
+                this.anchorAcc = Math.min(this.anchorAcc, acc);
+              }
+            }
+
+            return { lat: this.anchorLat, lon: this.anchorLon, accuracy: this.anchorAcc, moved: false, locked: true, calibrated: this.samplesCount >= 3 };
+          } else {
+            if (distFromAnchor < 0.75 || (speed !== null && speed < 0.3)) {
+              if (!this.stillSince) this.stillSince = ts;
+              if (ts - this.stillSince >= 3500) {
+                this.locked = true;
+                this.anchorLat = this.lat;
+                this.anchorLon = this.lon;
+                this.anchorAcc = acc;
+                this.moveStreak = 0;
+                return { lat: this.anchorLat, lon: this.anchorLon, accuracy: acc, moved: false, locked: true, calibrated: true };
+              }
+            } else {
+              this.stillSince = 0;
+            }
+
+            const movedEnough = distFromAnchor >= 0.9;
+            if (movedEnough) {
+              this.anchorLat = this.lat;
+              this.anchorLon = this.lon;
+              this.anchorAcc = acc;
+            }
+            return { lat: this.lat, lon: this.lon, accuracy: acc, moved: movedEnough, locked: false, calibrated: true };
+          }
+        }
+      }
+
+      const gpsCalibrator = new GpsCalibrator();
 
       function loadState() {
         try {
@@ -1003,8 +1202,17 @@
         visitCounts: saved.visitCounts && typeof saved.visitCounts === "object" ? saved.visitCounts : {},
         lastScanTime: saved.lastScanTime || null,
         lastSource: saved.lastSource || "STANDBY",
+        lastScannedCoords: null,
         resourceOnly: false,
         compassActive: false,
+        sensorSource: "none", // "absolute-sensor" | "absolute" | "webkit" | "relative" | "none"
+        screenOrientDeg: 0,
+        compassOffsetDeg: 0,
+        hasCompassOffset: false,
+        hasSensorData: false,
+        targetQuat: new THREE.Quaternion(),
+        currentQuat: new THREE.Quaternion(),
+        rawWorldQuat: new THREE.Quaternion(),
         isScanning: false,
         zoomDist: 165,
         locations: [],
@@ -1012,6 +1220,7 @@
         geoWatchId: null
       };
 
+      let lastPersistHeadingTs = 0;
       function persistState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -1517,21 +1726,59 @@
       new ResizeObserver(resizeRenderer).observe(mapSection);
       resizeRenderer();
 
+      // Quaternion & Heading Temp Objects (from street-view-relief.html)
+      const ZEE = new THREE.Vector3(0, 0, 1);
+      const Y_AXIS = new THREE.Vector3(0, 1, 0);
+      const Q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+      const Q0 = new THREE.Quaternion();
+      const EULER_TMP = new THREE.Euler();
+      const RAW_QUAT_TMP = new THREE.Quaternion();
+      const OFFSET_QUAT_TMP = new THREE.Quaternion();
+      const SENSOR_QUAT_TMP = new THREE.Quaternion();
+      const FORWARD_TMP = new THREE.Vector3();
+      const UP_TMP = new THREE.Vector3();
+
+      function extractHeadingFromQuat(q) {
+        FORWARD_TMP.set(0, 0, -1).applyQuaternion(q);
+        const horizLen = Math.hypot(FORWARD_TMP.x, FORWARD_TMP.z);
+        if (horizLen > 0.28) {
+          return (THREE.MathUtils.radToDeg(Math.atan2(FORWARD_TMP.x, -FORWARD_TMP.z)) + 360) % 360;
+        }
+        // Fallback smoothly to top-of-phone vector when phone is held nearly flat
+        UP_TMP.set(0, 1, 0).applyQuaternion(q);
+        return (THREE.MathUtils.radToDeg(Math.atan2(UP_TMP.x, -UP_TMP.z)) + 360) % 360;
+      }
+
       // Main Animation Loop
       const clock = new THREE.Clock();
       function animate() {
         requestAnimationFrame(animate);
         const t = clock.getElapsedTime();
 
+        if (state.compassActive && state.hasSensorData) {
+          state.currentQuat.slerp(state.targetQuat, 0.35);
+          const sensorHeading = extractHeadingFromQuat(state.currentQuat);
+          state.heading = sensorHeading;
+          const now = Date.now();
+          if (now - lastPersistHeadingTs > 1200) {
+            lastPersistHeadingTs = now;
+            persistState();
+          }
+        }
+
         // Smooth shortest-angle heading interpolation
-        let diff = ((state.heading - state.displayHeading + 540) % 360) - 180;
-        state.displayHeading = (state.displayHeading + diff * 0.16 + 360) % 360;
+        const diff = ((state.heading - state.displayHeading + 540) % 360) - 180;
+        state.displayHeading = (state.displayHeading + diff * 0.22 + 360) % 360;
         worldGroup.rotation.y = THREE.MathUtils.degToRad(state.displayHeading);
 
         // Update Compass Dial HUD
         const degInt = Math.round(state.displayHeading) % 360;
         document.getElementById("compass-rotor").style.transform = `rotate(${-state.displayHeading}deg)`;
         document.getElementById("compass-deg-label").textContent = `${degInt}°`;
+        if (state.compassActive && state.hasSensorData) {
+          document.getElementById("debug-heading-slider").value = degInt;
+          document.getElementById("debug-heading-val").textContent = `${degInt}°`;
+        }
 
         // Radar sweep speed boosts while scanning
         radarSweep.rotation.y -= state.isScanning ? 0.085 : 0.018;
@@ -1934,6 +2181,7 @@
         state.lastScanTime = new Date().toLocaleTimeString("th-TH", { hour12: false });
         state.isScanning = false;
 
+        state.lastScannedCoords = { lat: state.lat, lng: state.lng };
         persistState();
         renderWorld3D(mapData);
         renderLocationCards();
@@ -1947,8 +2195,33 @@
       }
 
       /* =====================================================================
-       * 8. COMPASS, DRAG-TO-ROTATE, GPS & DEBUG CONTROLS
+       * 8. COMPASS (QUATERNION + PRIORITY GATING), DRAG-TO-ROTATE, GPS (KALMAN)
+       *    Ported from street-view-relief.html
        * ===================================================================== */
+      function shortestAngleDiff(targetDeg, currentDeg) {
+        return ((targetDeg - currentDeg + 540) % 360) - 180;
+      }
+
+      function getScreenOrientationAngle() {
+        if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+          return window.screen.orientation.angle;
+        }
+        if (typeof window.orientation === "number") return window.orientation;
+        return 0;
+      }
+
+      function computeDeviceQuaternion(alphaDeg, betaDeg, gammaDeg, orientDeg, outQuat) {
+        const alpha = THREE.MathUtils.degToRad(alphaDeg || 0);
+        const beta = THREE.MathUtils.degToRad(betaDeg || 0);
+        const gamma = THREE.MathUtils.degToRad(gammaDeg || 0);
+        const orient = THREE.MathUtils.degToRad(orientDeg || 0);
+
+        EULER_TMP.set(beta, alpha, -gamma, "YXZ");
+        outQuat.setFromEuler(EULER_TMP);
+        outQuat.multiply(Q1);
+        outQuat.multiply(Q0.setFromAxisAngle(ZEE, -orient));
+      }
+
       function setHeading(deg, syncSlider = true) {
         state.heading = ((deg % 360) + 360) % 360;
         if (syncSlider) {
@@ -1958,30 +2231,128 @@
         persistState();
       }
 
-      // DeviceOrientation Compass
-      function handleDeviceOrientation(e) {
+      let listenersAttached = false;
+      let absSensor = null;
+
+      function handleOrientationEvent(event, isAbsoluteEvent) {
         if (!state.compassActive) return;
-        let heading = null;
-        if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
-          heading = e.webkitCompassHeading;
-        } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
-          heading = (360 - e.alpha) % 360;
+        if (event.alpha === null && event.beta === null && event.gamma === null) return;
+        // Strict sensor source priority: prevent absolute & relative events from fighting!
+        if (state.sensorSource === "absolute-sensor") return;
+        if (!isAbsoluteEvent && state.sensorSource === "absolute") return;
+
+        state.screenOrientDeg = getScreenOrientationAngle();
+        computeDeviceQuaternion(event.alpha, event.beta, event.gamma, state.screenOrientDeg, RAW_QUAT_TMP);
+
+        if (isAbsoluteEvent || event.absolute === true) {
+          state.sensorSource = "absolute";
+          state.rawWorldQuat.copy(RAW_QUAT_TMP);
+        } else if (typeof event.webkitCompassHeading === "number" && !Number.isNaN(event.webkitCompassHeading)) {
+          state.sensorSource = "webkit";
+          const localHeading = extractHeadingFromQuat(RAW_QUAT_TMP);
+          const desiredOffset = event.webkitCompassHeading - localHeading;
+          if (!state.hasCompassOffset) {
+            state.compassOffsetDeg = ((desiredOffset % 360) + 360) % 360;
+            state.hasCompassOffset = true;
+          } else {
+            const delta = shortestAngleDiff(desiredOffset, state.compassOffsetDeg);
+            state.compassOffsetDeg = (state.compassOffsetDeg + delta * 0.15 + 360) % 360;
+          }
+          OFFSET_QUAT_TMP.setFromAxisAngle(Y_AXIS, -THREE.MathUtils.degToRad(state.compassOffsetDeg));
+          state.rawWorldQuat.copy(OFFSET_QUAT_TMP).multiply(RAW_QUAT_TMP);
+        } else {
+          if (state.sensorSource === "none") state.sensorSource = "relative";
+          state.rawWorldQuat.copy(RAW_QUAT_TMP);
         }
-        if (heading !== null) {
-          setHeading(heading, true);
+
+        state.targetQuat.copy(state.rawWorldQuat);
+        if (!state.hasSensorData) {
+          state.hasSensorData = true;
+          state.currentQuat.copy(state.targetQuat);
+        }
+      }
+
+      const onDeviceOrientationAbs = (e) => handleOrientationEvent(e, true);
+      const onDeviceOrientation = (e) => handleOrientationEvent(e, false);
+
+      function detachOrientationListeners() {
+        if (listenersAttached) {
+          if ("ondeviceorientationabsolute" in window) {
+            window.removeEventListener("deviceorientationabsolute", onDeviceOrientationAbs, true);
+          }
+          window.removeEventListener("deviceorientation", onDeviceOrientation, true);
+          listenersAttached = false;
+        }
+        if (absSensor) {
+          try { absSensor.stop(); } catch (_) {}
+          absSensor = null;
+        }
+      }
+
+      async function tryStartAbsoluteOrientationSensor() {
+        if (!("AbsoluteOrientationSensor" in window)) return false;
+        try {
+          if (navigator.permissions && navigator.permissions.query) {
+            const results = await Promise.all([
+              navigator.permissions.query({ name: "accelerometer" }),
+              navigator.permissions.query({ name: "magnetometer" }),
+              navigator.permissions.query({ name: "gyroscope" })
+            ]);
+            if (results.some((r) => r.state === "denied")) return false;
+          }
+
+          absSensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: "device" });
+          absSensor.addEventListener("reading", () => {
+            if (!state.compassActive || !absSensor || !absSensor.quaternion) return;
+            const [qx, qy, qz, qw] = absSensor.quaternion;
+            SENSOR_QUAT_TMP.set(qx, qy, qz, qw);
+            state.screenOrientDeg = getScreenOrientationAngle();
+            const orientRad = THREE.MathUtils.degToRad(state.screenOrientDeg || 0);
+
+            state.rawWorldQuat.copy(Q1).multiply(SENSOR_QUAT_TMP);
+            state.rawWorldQuat.multiply(Q0.setFromAxisAngle(ZEE, -orientRad));
+            state.targetQuat.copy(state.rawWorldQuat);
+
+            state.sensorSource = "absolute-sensor";
+            if (!state.hasSensorData) {
+              state.hasSensorData = true;
+              state.currentQuat.copy(state.targetQuat);
+            }
+
+            // Detach fallback listeners once hardware AbsoluteOrientationSensor is streaming
+            if (listenersAttached) {
+              if ("ondeviceorientationabsolute" in window) {
+                window.removeEventListener("deviceorientationabsolute", onDeviceOrientationAbs, true);
+              }
+              window.removeEventListener("deviceorientation", onDeviceOrientation, true);
+              listenersAttached = false;
+            }
+          });
+          absSensor.addEventListener("error", () => { absSensor = null; });
+          absSensor.start();
+          return true;
+        } catch (_) {
+          absSensor = null;
+          return false;
         }
       }
 
       const compassBtn = document.getElementById("btn-compass");
       const compassBtnLabel = document.getElementById("compass-btn-label");
 
+      function stopCompass() {
+        state.compassActive = false;
+        state.sensorSource = "none";
+        state.hasSensorData = false;
+        state.hasCompassOffset = false;
+        detachOrientationListeners();
+        compassBtn.classList.remove("active");
+        compassBtnLabel.textContent = "เปิดเข็มทิศ (Compass)";
+      }
+
       compassBtn.addEventListener("click", async () => {
         if (state.compassActive) {
-          state.compassActive = false;
-          window.removeEventListener("deviceorientationabsolute", handleDeviceOrientation, true);
-          window.removeEventListener("deviceorientation", handleDeviceOrientation, true);
-          compassBtn.classList.remove("active");
-          compassBtnLabel.textContent = "เปิดเข็มทิศ (Compass)";
+          stopCompass();
           return;
         }
 
@@ -1994,8 +2365,17 @@
             }
           }
           state.compassActive = true;
-          window.addEventListener("deviceorientationabsolute", handleDeviceOrientation, true);
-          window.addEventListener("deviceorientation", handleDeviceOrientation, true);
+          state.sensorSource = "none";
+          state.hasSensorData = false;
+          state.hasCompassOffset = false;
+          tryStartAbsoluteOrientationSensor();
+          if (!listenersAttached) {
+            listenersAttached = true;
+            if ("ondeviceorientationabsolute" in window) {
+              window.addEventListener("deviceorientationabsolute", onDeviceOrientationAbs, true);
+            }
+            window.addEventListener("deviceorientation", onDeviceOrientation, true);
+          }
           compassBtn.classList.add("active");
           compassBtnLabel.textContent = "เข็มทิศทำงานอยู่";
         } catch (err) {
@@ -2016,11 +2396,8 @@
         if (!dragging) return;
         const dx = e.clientX - lastPointerX;
         lastPointerX = e.clientX;
-        // Disable live compass briefly when user manually drags
         if (state.compassActive) {
-          state.compassActive = false;
-          compassBtn.classList.remove("active");
-          compassBtnLabel.textContent = "เปิดเข็มทิศ (Compass)";
+          stopCompass();
         }
         setHeading(state.heading - dx * 0.45, true);
       });
@@ -2061,6 +2438,43 @@
         btnModeMock.classList.toggle("active", state.mode === "mock");
       }
 
+      // Silent 5-minute background GPS snapshot recorder (only when permission is already granted)
+      let silentGpsTimer = null;
+      function pollSilentGps() {
+        if (!navigator.geolocation) return;
+        if (document.visibilityState === "hidden") return;
+        if (state.geoWatchId !== null) return;
+        const prev = loadGpsSnapshot();
+        if (prev && (Date.now() - prev.ts) < GPS_SNAPSHOT_INTERVAL_MS - 5000) return;
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            if (accuracy <= 65) {
+              saveGpsSnapshot(latitude, longitude, accuracy, true);
+            }
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 60000, timeout: 12000 }
+        );
+      }
+
+      async function startSilentGpsRecorder(permissionKnownGranted = false) {
+        if (!navigator.geolocation || silentGpsTimer !== null) return;
+        if (!permissionKnownGranted) {
+          if (!navigator.permissions || !navigator.permissions.query) return;
+          try {
+            const perm = await navigator.permissions.query({ name: "geolocation" });
+            if (perm.state !== "granted") return;
+          } catch (_) {
+            return;
+          }
+        }
+        pollSilentGps();
+        silentGpsTimer = setInterval(pollSilentGps, GPS_SNAPSHOT_INTERVAL_MS);
+      }
+
+      // Live GPS (instant jump to 5-min snapshot + Kalman Filter & Stationary Anti-Jitter Lock)
       function startRealGps() {
         if (!navigator.geolocation) {
           alert("เบราว์เซอร์ไม่รองรับ Geolocation — กลับไปใช้โหมด Mock GPS");
@@ -2069,20 +2483,102 @@
           return;
         }
         stopRealGps();
-        updateHudStatus("ACQUIRING GPS...");
-        state.geoWatchId = navigator.geolocation.watchPosition(
-          (pos) => {
-            const moved = haversineMeters(state.lat, state.lng, pos.coords.latitude, pos.coords.longitude);
-            state.lat = pos.coords.latitude;
-            state.lng = pos.coords.longitude;
+        gpsCalibrator.reset();
+
+        let hasInitialFix = false;
+        let restoredFromSnapshot = false;
+
+        // Instant jump to saved 5-minute GPS snapshot if available
+        const savedSnap = loadGpsSnapshot();
+        if (savedSnap) {
+          const distFromSnap = haversineMeters(state.lat, state.lng, savedSnap.lat, savedSnap.lon);
+          restoredFromSnapshot = true;
+          if (distFromSnap > 15) {
+            state.lat = savedSnap.lat;
+            state.lng = savedSnap.lon;
             persistState();
-            updateHudStatus(`±${Math.round(pos.coords.accuracy)}m`);
-            if (moved > 25 || state.locations.length === 0) scanAroundPlayer();
-          },
+            updateHudStatus(`SNAPSHOT ±${savedSnap.accuracy}m • CALIBRATING...`);
+            scanAroundPlayer();
+          } else {
+            updateHudStatus("CALIBRATING GPS...");
+          }
+        } else {
+          updateHudStatus("ACQUIRING & CALIBRATING GPS...");
+        }
+
+        const handlePos = async (p) => {
+          const fix = gpsCalibrator.process(p.coords, p.timestamp);
+
+          if (!hasInitialFix) {
+            hasInitialFix = true;
+            saveGpsSnapshot(fix.lat, fix.lon, fix.accuracy, true);
+            startSilentGpsRecorder(true);
+            state.lat = fix.lat;
+            state.lng = fix.lon;
+            persistState();
+
+            const distLoaded = state.lastScannedCoords
+              ? haversineMeters(state.lastScannedCoords.lat, state.lastScannedCoords.lng, fix.lat, fix.lon)
+              : 999;
+
+            updateHudStatus(`±${Math.round(fix.accuracy)}m • CALIBRATED`);
+            if (!restoredFromSnapshot || distLoaded >= 40 || state.locations.length === 0) {
+              await scanAroundPlayer();
+            }
+            return;
+          }
+
+          // Quietly refresh 5-minute GPS snapshot while tracking
+          saveGpsSnapshot(fix.lat, fix.lon, fix.accuracy, false);
+
+          // If stationary-locked or filtered as GPS noise, hold position rock-steady!
+          if (!fix.moved) {
+            if (fix.locked) {
+              updateHudStatus(`±${Math.round(fix.accuracy)}m • LOCKED`);
+            }
+            return;
+          }
+
+          state.lat = fix.lat;
+          state.lng = fix.lon;
+          persistState();
+          updateHudStatus(`±${Math.round(fix.accuracy)}m • MOVING`);
+
+          // Update card distances immediately without hammering Overpass
+          state.locations.forEach(loc => {
+            loc.distance = Math.round(haversineMeters(state.lat, state.lng, loc.lat, loc.lng));
+          });
+          state.locations.sort((a, b) => a.distance - b.distance);
+          renderLocationCards();
+
+          const movedFromLoaded = state.lastScannedCoords
+            ? haversineMeters(state.lastScannedCoords.lat, state.lastScannedCoords.lng, fix.lat, fix.lon)
+            : 999;
+
+          if (movedFromLoaded >= 45 && !state.isScanning) {
+            scanAroundPlayer();
+          }
+        };
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { if (!hasInitialFix) handlePos(pos); },
+          () => {},
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 3000 }
+        );
+
+        state.geoWatchId = navigator.geolocation.watchPosition(
+          handlePos,
           (err) => {
-            updateHudStatus(`GPS ERR (${err.code})`);
+            if (!hasInitialFix) {
+              stopRealGps();
+              if (restoredFromSnapshot) {
+                updateHudStatus("USING SNAPSHOT (LIVE GPS UNAVAILABLE)");
+              } else {
+                updateHudStatus(`GPS ERR (${err.code})`);
+              }
+            }
           },
-          { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
         );
       }
 
@@ -2091,6 +2587,7 @@
           navigator.geolocation.clearWatch(state.geoWatchId);
           state.geoWatchId = null;
         }
+        gpsCalibrator.reset();
       }
 
       btnModeReal.addEventListener("click", () => {
@@ -2135,6 +2632,7 @@
       headingSlider.value = Math.round(state.heading);
       document.getElementById("debug-heading-val").textContent = `${Math.round(state.heading)}°`;
       headingSlider.addEventListener("input", (e) => {
+        if (state.compassActive) stopCompass();
         setHeading(Number(e.target.value), false);
         document.getElementById("debug-heading-val").textContent = `${Math.round(state.heading)}°`;
       });
@@ -2146,6 +2644,8 @@
         state.lat = DEFAULT_COORDS.lat;
         state.lng = DEFAULT_COORDS.lng;
         state.mode = "mock";
+        stopRealGps();
+        stopCompass();
         setHeading(0, true);
         syncModeUI();
         scanAroundPlayer();
@@ -2155,11 +2655,13 @@
        * 9. BOOTSTRAP
        * ===================================================================== */
       syncModeUI();
+      startSilentGpsRecorder(false);
       updateHudStatus("INITIALIZING...");
       if (state.mode === "real") {
         startRealGps();
+      } else {
+        scanAroundPlayer();
       }
-      scanAroundPlayer();
     })();
   </script>
 </body>
