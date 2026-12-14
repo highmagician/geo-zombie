@@ -1596,6 +1596,8 @@
   <div id="toast"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="lib/GLTFLoader.js"></script>
+  <script src="lib/SkeletonUtils.js"></script>
   <script>
     (() => {
       "use strict";
@@ -4596,6 +4598,169 @@
       }
       randomizeZombieSpawns();
 
+      if (/[?&]debug\b/.test(location.search)) {
+        window.__geo = {
+          zombies, player, camera,
+          zombieInFront(i, dist, offsetX) {
+            const d = new THREE.Vector3();
+            camera.getWorldDirection(d);
+            d.y = 0; d.normalize();
+            const z = zombies[i || 0];
+            const side = new THREE.Vector3(-d.z, 0, d.x);
+            z.group.position.set(
+              player.pos.x + d.x * (dist || 2.2) + side.x * (offsetX || 0), 0,
+              player.pos.z + d.z * (dist || 2.2) + side.z * (offsetX || 0));
+            z.group.rotation.y = Math.atan2(-d.x, -d.z);
+            z.state = "idle"; z.wandering = false; z.wanderTimer = 99;
+          },
+        };
+        const qp = new URLSearchParams(location.search);
+        if (qp.get("zdemo")) {
+          setInterval(() => {
+            const zz = zombies[0];
+            window.__geo.zombieInFront(0, parseFloat(qp.get("zd") || "2.2"), parseFloat(qp.get("zx") || "0"));
+            const m = qp.get("zdemo");
+            if (m === "crawl") { zz.state = "crawl"; zz.crawlTimer = 5; }
+            else if (m === "chase") { zz.state = "chase"; zz.loseSightTimer = 2; zz.phase += 0.2; }
+            else if (m === "knock") { zz.state = "knockback"; zz.knockTimer = 0.5; }
+            player.hp = 100; player.dead = false; player.pitch = 0;
+          }, 30);
+        }
+      }
+
+      // =====================================================================
+      // RIGGED GLB ZOMBIE: the existing procedural skeleton (z.hips / upperBody / arms / legs)
+      // still drives all AI poses; its joint rotations are retargeted onto the GLB bones each frame.
+      // =====================================================================
+      const RIG_JOINTS = [
+        // [bone, source joint key, weight]
+        ["bone_1", "upperBody", 0.3], ["bone_2", "upperBody", 0.4], ["bone_3", "upperBody", 0.3],
+        ["bone_4", "head", 1],
+        ["bone_7", "armRPivot", 1], ["bone_8", "elbowR", 1],
+        ["bone_26", "armLPivot", 1], ["bone_27", "elbowL", 1],
+        ["bone_44", "legR", 1], ["bone_45", "kneeR", 1],
+        ["bone_48", "legL", 1], ["bone_49", "kneeL", 1],
+      ];
+      const RIG_ARMS = [
+        { chain: ["bone_7", "bone_8"], side: 1 },
+        { chain: ["bone_26", "bone_27"], side: -1 },
+      ];
+      const RIG_SCALE = 1.8;
+      const RIG_FEET_Y = 0.4948 * RIG_SCALE;
+      let zombieRigTemplate = null;
+      const _rigE = new THREE.Euler();
+      const _rigQ = new THREE.Quaternion();
+
+      function buildZombieRig(template, sharedMat) {
+        const model = THREE.SkeletonUtils.clone(template);
+        model.updateMatrixWorld(true);
+        const bones = {};
+        model.traverse((o) => {
+          if (o.isBone) bones[o.name] = o;
+          if (o.isSkinnedMesh) {
+            o.material = sharedMat;
+            o.castShadow = true;
+            o.receiveShadow = true;
+            o.frustumCulled = false;
+          }
+        });
+        const restW = {}, restPos = {};
+        const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+        Object.keys(bones).forEach((n) => {
+          bones[n].matrixWorld.decompose(p, q, s);
+          restW[n] = q.clone();
+          restPos[n] = p.clone();
+        });
+        // Posed-rest world orientation: A-pose arms are lowered to hang by the sides (matches procedural rest pose)
+        const posedW = {};
+        Object.keys(restW).forEach((n) => { posedW[n] = restW[n].clone(); });
+        RIG_ARMS.forEach((arm) => {
+          const sh = arm.chain[0], el = arm.chain[1];
+          if (!bones[sh] || !bones[el]) return;
+          const dir = restPos[el].clone().sub(restPos[sh]).normalize();
+          const target = new THREE.Vector3(arm.side * 0.14, -1, 0).normalize();
+          const rBase = new THREE.Quaternion().setFromUnitVectors(dir, target);
+          Object.keys(bones).forEach((n) => {
+            let o = bones[n];
+            while (o && o.isBone) {
+              if (o.name === sh) { posedW[n] = rBase.clone().multiply(restW[n]); break; }
+              o = o.parent;
+            }
+          });
+        });
+        // Static local rotations for the posed rest pose
+        Object.keys(bones).forEach((n) => {
+          const b = bones[n];
+          const par = b.parent && b.parent.isBone ? b.parent.name : null;
+          const pw = par ? posedW[par] : new THREE.Quaternion();
+          b.quaternion.copy(pw.clone().invert()).multiply(posedW[n]);
+        });
+        const joints = [];
+        RIG_JOINTS.forEach(([bn, src, w]) => {
+          const b = bones[bn];
+          if (!b) return;
+          const par = b.parent && b.parent.isBone ? b.parent.name : null;
+          joints.push({
+            bone: b, src, w,
+            A: par ? posedW[par].clone().invert() : new THREE.Quaternion(),
+            B: posedW[bn].clone(),
+          });
+        });
+        const wrapper = new THREE.Group();
+        wrapper.add(model);
+        wrapper.scale.setScalar(RIG_SCALE);
+        wrapper.position.y = RIG_FEET_Y;
+        return { wrapper, joints };
+      }
+
+      function attachZombieRig(z) {
+        if (!zombieRigTemplate || z.rig) return;
+        const rig = buildZombieRig(zombieRigTemplate.scene, zombieRigTemplate.mat);
+        z.group.traverse((o) => { if (o.isMesh) o.visible = false; });
+        z.group.add(rig.wrapper);
+        z.rig = rig;
+      }
+
+      function syncZombieRig(z) {
+        const rig = z.rig;
+        if (!rig) return;
+        for (let i = 0; i < rig.joints.length; i++) {
+          const j = rig.joints[i];
+          const r = z[j.src].rotation;
+          _rigE.set(r.x * j.w, r.y * j.w, r.z * j.w, "XYZ");
+          _rigQ.setFromEuler(_rigE);
+          j.bone.quaternion.copy(j.A).multiply(_rigQ).multiply(j.B);
+        }
+        rig.wrapper.position.y = RIG_FEET_Y + (z.hips.position.y - 0.78);
+      }
+
+      if (THREE.GLTFLoader && THREE.SkeletonUtils) {
+        new THREE.GLTFLoader().load(
+          "models/zombie-rigged.glb",
+          (gltf) => {
+            let srcMat = null;
+            gltf.scene.traverse((o) => { if (o.isMesh && !srcMat) srcMat = o.material; });
+            const mat = new THREE.MeshPhongMaterial({
+              color: 0xc4bcb2,
+              specular: 0x101010,
+              shininess: 5,
+              skinning: true,
+            });
+            if (srcMat && srcMat.map) {
+              mat.map = srcMat.map;
+              mat.map.encoding = THREE.LinearEncoding;
+              mat.map.needsUpdate = true;
+            }
+            if (srcMat && srcMat.normalMap) mat.normalMap = srcMat.normalMap;
+            zombieRigTemplate = { scene: gltf.scene, mat };
+            zombies.forEach(attachZombieRig);
+            applyGraphicsSettings && applyGraphicsSettings(true);
+          },
+          undefined,
+          (err) => console.warn("Zombie GLB failed to load, using procedural fallback", err)
+        );
+      }
+
       // Reusable collision resolver for both player and zombies
       function resolveEntityCollisions(pos, radius) {
         const halfW = STORE_W / 2 - radius - 0.18;
@@ -6438,7 +6603,7 @@
 
           if (dist < 2.0) {
             const dot = toVec.multiplyScalar(1 / Math.max(0.001, dist)).dot(camForward);
-            if (dot > 0.80) {
+            if (dot > 0.965) {
               const score = dist - dot * 1.4;
               if (score < bestScore) { bestScore = score; bestLoot = it; }
             }
@@ -7031,6 +7196,8 @@
             z.kneeR.rotation.x     += (0.28 + Math.max(0,  st) * 0.95 - z.kneeR.rotation.x) * blend;
           }
         }
+
+        for (let zi = 0; zi < zombies.length; zi++) syncZombieRig(zombies[zi]);
 
         // 7) Update Vitals, Noise & Alert Banner
         const targetNoise = isMoving ? (player.crouching ? 0.22 : 0.80) : 0.08;

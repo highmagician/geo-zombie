@@ -1,9 +1,12 @@
-const CACHE_NAME = "geo-zombie-raid-v1";
+const CACHE_NAME = "geo-zombie-raid-v2";
 const PRECACHE_URLS = [
   "./convenience-store-raid.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./lib/GLTFLoader.js",
+  "./lib/SkeletonUtils.js",
+  "./models/zombie-rigged.glb",
   "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
 ];
 
