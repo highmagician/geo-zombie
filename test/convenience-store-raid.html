@@ -6,10 +6,9 @@
   <title>INDOOR RAID: Soi Sathorn 11 Convenience Store — geo-zombie</title>
   <style>
     :root {
-      --hud-bg: rgba(8, 12, 18, 0.62);
-      --hud-border: rgba(255, 255, 255, 0.16);
+      --hud-bg: rgba(8, 12, 18, 0.65);
       --text: #eef3f8;
-      --muted: rgba(220, 230, 242, 0.72);
+      --muted: rgba(215, 226, 238, 0.72);
       --accent: #3ddc84;
       --warn: #f59e0b;
       --danger: #ef4444;
@@ -29,7 +28,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #06090e;
+      background: #04060a;
       color: var(--text);
       font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
@@ -45,18 +44,21 @@
       touch-action: none;
     }
 
-    /* Subtle vignette & low-HP pulse overlay */
+    /* Vignette & damage flash */
     #vignette {
       position: fixed;
       inset: 0;
       z-index: 2;
       pointer-events: none;
-      background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.62) 100%);
-      transition: box-shadow 0.25s ease;
+      background: radial-gradient(circle at 50% 50%, transparent 48%, rgba(0, 0, 0, 0.72) 100%);
+      transition: box-shadow 0.2s ease, background-color 0.12s ease;
     }
-
     #vignette.danger {
-      box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.55);
+      box-shadow: inset 0 0 95px rgba(239, 68, 68, 0.52);
+    }
+    #vignette.hit-flash {
+      background-color: rgba(220, 28, 28, 0.42);
+      box-shadow: inset 0 0 130px rgba(239, 68, 68, 0.9);
     }
 
     /* Crosshair */
@@ -73,8 +75,8 @@
     }
     #crosshair .ch-line {
       position: absolute;
-      background: rgba(255, 255, 255, 0.85);
-      box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.95);
       transition: background 0.15s ease;
     }
     #crosshair .ch-top    { left: 50%; top: 0; width: 2px; height: 8px; transform: translateX(-50%); }
@@ -95,7 +97,7 @@
     #crosshair.loot-target .ch-line,
     #crosshair.loot-target .ch-dot {
       background: var(--accent);
-      box-shadow: 0 0 8px rgba(61, 220, 132, 0.9);
+      box-shadow: 0 0 8px rgba(61, 220, 132, 0.95);
     }
 
     /* HUD Layer */
@@ -112,25 +114,40 @@
       top: max(12px, env(safe-area-inset-top));
       left: max(14px, env(safe-area-inset-left));
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: clamp(10px, 1.35vw, 13px);
+      font-size: clamp(10px, 1.3vw, 12.5px);
       line-height: 1.42;
       letter-spacing: 0.04em;
       text-transform: uppercase;
-      color: rgba(238, 243, 248, 0.92);
+      color: rgba(238, 243, 248, 0.9);
       text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
       pointer-events: none;
     }
-    .hud-telemetry .loot-progress {
+    .telemetry-badges {
       margin-top: 4px;
-      display: inline-flex;
+      display: flex;
       align-items: center;
       gap: 6px;
-      background: rgba(8, 14, 22, 0.65);
-      border: 1px solid rgba(61, 220, 132, 0.4);
-      padding: 3px 9px;
+      flex-wrap: wrap;
+    }
+    .loot-progress {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(8, 14, 22, 0.72);
+      border: 1px solid rgba(61, 220, 132, 0.45);
+      padding: 2px 8px;
       border-radius: 4px;
       color: var(--accent);
       font-weight: 700;
+    }
+    .fps-badge {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(8, 14, 22, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 2px 7px;
+      border-radius: 4px;
+      color: #cbd5e1;
+      font-weight: 600;
     }
 
     /* Top-Center Status Banner */
@@ -139,29 +156,33 @@
       top: max(16px, env(safe-area-inset-top));
       left: 50%;
       transform: translateX(-50%);
-      font-size: clamp(11px, 1.5vw, 15px);
+      font-size: clamp(11px, 1.45vw, 14.5px);
       font-weight: 800;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
       text-align: center;
       padding: 6px 16px;
       border-radius: 4px;
-      background: linear-gradient(90deg, transparent, rgba(10, 14, 20, 0.72) 20%, rgba(10, 14, 20, 0.72) 80%, transparent);
+      background: linear-gradient(90deg, transparent, rgba(8, 12, 18, 0.76) 20%, rgba(8, 12, 18, 0.76) 80%, transparent);
       color: #f8fafc;
       text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
       white-space: nowrap;
-      max-width: 62vw;
+      max-width: 64vw;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: color 0.2s ease, opacity 0.25s ease;
+      transition: color 0.18s ease;
     }
     #status-banner.alert {
       color: #fca5a5;
-      text-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+      text-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+    }
+    #status-banner.warn {
+      color: #fde68a;
+      text-shadow: 0 0 12px rgba(245, 158, 11, 0.85);
     }
     #status-banner.success {
       color: var(--accent);
-      text-shadow: 0 0 12px rgba(61, 220, 132, 0.8);
+      text-shadow: 0 0 12px rgba(61, 220, 132, 0.85);
     }
 
     /* Top-Right Minimap Radar */
@@ -169,12 +190,12 @@
       position: absolute;
       top: max(12px, env(safe-area-inset-top));
       right: max(14px, env(safe-area-inset-right));
-      width: clamp(108px, 18vw, 148px);
-      height: clamp(108px, 18vw, 148px);
+      width: clamp(106px, 17.5vw, 146px);
+      height: clamp(106px, 17.5vw, 146px);
       border-radius: 50%;
-      background: rgba(10, 16, 24, 0.72);
-      border: 1.5px solid rgba(255, 255, 255, 0.3);
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), inset 0 0 20px rgba(0, 0, 0, 0.55);
+      background: rgba(8, 14, 22, 0.76);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(0, 0, 0, 0.6);
       pointer-events: none;
     }
     #radar-canvas {
@@ -188,7 +209,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 10px;
       font-weight: 800;
-      color: rgba(255, 255, 255, 0.88);
+      color: rgba(255, 255, 255, 0.86);
       text-shadow: 0 1px 3px #000;
     }
     .radar-n { top: -14px; left: 50%; transform: translateX(-50%); color: #f87171; }
@@ -206,21 +227,17 @@
       display: none;
       align-items: center;
       gap: 10px;
-      background: rgba(10, 18, 26, 0.86);
-      border: 1px solid rgba(61, 220, 132, 0.75);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(61, 220, 132, 0.25);
+      background: rgba(10, 18, 26, 0.88);
+      border: 1px solid rgba(61, 220, 132, 0.8);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 16px rgba(61, 220, 132, 0.28);
       padding: 8px 16px;
       border-radius: 999px;
       color: #fff;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
     }
-    #loot-prompt.visible {
-      display: flex;
-    }
+    #loot-prompt.visible { display: flex; }
     #loot-prompt .key-pill {
       background: var(--accent);
       color: #052010;
@@ -238,7 +255,7 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 12px;
+      gap: 11px;
       pointer-events: none;
     }
 
@@ -247,7 +264,7 @@
       width: clamp(114px, 18vw, 138px);
       height: clamp(114px, 18vw, 138px);
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(12, 18, 26, 0.45) 70%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(10, 16, 24, 0.48) 70%);
       border: 1.5px solid rgba(255, 255, 255, 0.34);
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
       pointer-events: auto;
@@ -255,8 +272,7 @@
     }
     .joy-arrow {
       position: absolute;
-      width: 0;
-      height: 0;
+      width: 0; height: 0;
       opacity: 0.55;
       pointer-events: none;
     }
@@ -267,10 +283,8 @@
 
     #joystick-knob {
       position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 44%;
-      height: 44%;
+      top: 50%; left: 50%;
+      width: 44%; height: 44%;
       border-radius: 50%;
       transform: translate(-50%, -50%);
       background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.65), rgba(185, 198, 212, 0.38));
@@ -282,11 +296,12 @@
     .vitals {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: clamp(10px, 1.3vw, 12px);
-      line-height: 1.45;
+      line-height: 1.48;
       letter-spacing: 0.04em;
       text-shadow: 0 1px 4px #000;
       color: rgba(238, 243, 248, 0.92);
     }
+    #hp-val.low { color: #f87171; font-weight: 800; }
     .noise-bars {
       display: inline-flex;
       gap: 2px;
@@ -300,7 +315,7 @@
       background: rgba(255, 255, 255, 0.2);
       border-radius: 1px;
     }
-    .noise-bars span.on { background: var(--accent); }
+    .noise-bars span.on   { background: var(--accent); }
     .noise-bars span.warn { background: var(--warn); }
     .noise-bars span.high { background: var(--danger); }
 
@@ -341,7 +356,7 @@
       width: clamp(46px, 7.5vw, 56px);
       height: clamp(46px, 7.5vw, 56px);
       border-radius: 50%;
-      background: rgba(12, 18, 26, 0.62);
+      background: rgba(12, 18, 26, 0.65);
       border: 1.5px solid rgba(255, 255, 255, 0.36);
       display: flex;
       align-items: center;
@@ -350,13 +365,16 @@
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
       transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
     }
-    .tac-btn:active .tac-circle {
-      transform: scale(0.92);
-    }
+    .tac-btn:active .tac-circle { transform: scale(0.92); }
     .tac-btn.active .tac-circle {
       border-color: var(--accent);
       background: rgba(61, 220, 132, 0.22);
       box-shadow: 0 0 16px rgba(61, 220, 132, 0.35);
+    }
+    .tac-btn.lure-warn .tac-circle {
+      border-color: var(--warn);
+      background: rgba(245, 158, 11, 0.28);
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.6);
     }
     .tac-btn.primary .tac-circle {
       width: clamp(58px, 9vw, 68px);
@@ -384,7 +402,7 @@
       line-height: 1.15;
     }
 
-    /* Gyro / Touch Pan Toggle Pill (matching reference image bottom-right) */
+    /* Gyro / Touch Pan Toggle Pill */
     .mode-toggle {
       display: flex;
       flex-direction: column;
@@ -392,11 +410,10 @@
       gap: 4px;
       pointer-events: auto;
       cursor: pointer;
-      background: rgba(8, 14, 20, 0.55);
+      background: rgba(8, 14, 20, 0.6);
       border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 12px;
       padding: 6px 10px;
-      backdrop-filter: blur(4px);
     }
     .toggle-track {
       width: 50px;
@@ -413,18 +430,14 @@
     }
     .toggle-thumb {
       position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 19px;
-      height: 19px;
+      top: 2px; left: 2px;
+      width: 19px; height: 19px;
       border-radius: 50%;
       background: #fff;
       box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
       transition: transform 0.2s ease;
     }
-    .mode-toggle.gyro-on .toggle-thumb {
-      transform: translateX(24px);
-    }
+    .mode-toggle.gyro-on .toggle-thumb { transform: translateX(24px); }
     .mode-title {
       font-size: 10px;
       font-weight: 800;
@@ -432,35 +445,31 @@
       text-transform: uppercase;
       text-shadow: 0 1px 3px #000;
     }
-    .mode-sub {
-      font-size: 9px;
-      color: var(--muted);
-    }
+    .mode-sub { font-size: 9px; color: var(--muted); }
 
-    /* Inventory / Loot Modal */
-    #bag-modal {
+    /* Modals & Overlays */
+    .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 30;
-      background: rgba(4, 7, 12, 0.72);
-      backdrop-filter: blur(6px);
+      z-index: 35;
+      background: rgba(4, 7, 12, 0.78);
       display: none;
       align-items: center;
       justify-content: center;
       padding: 18px;
       pointer-events: auto;
     }
-    #bag-modal.open { display: flex; }
+    .modal-backdrop.open { display: flex; }
     .modal-card {
       width: 100%;
       max-width: 440px;
       max-height: 82vh;
       overflow-y: auto;
-      background: rgba(14, 20, 28, 0.95);
+      background: rgba(14, 20, 28, 0.96);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 14px;
       padding: 18px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
     }
     .modal-head {
       display: flex;
@@ -486,11 +495,7 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .loot-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
+    .loot-list { display: flex; flex-direction: column; gap: 7px; }
     .loot-row {
       display: flex;
       align-items: center;
@@ -505,10 +510,7 @@
       border-color: rgba(61, 220, 132, 0.45);
       background: rgba(61, 220, 132, 0.1);
     }
-    .loot-row .loc {
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .loot-row .loc { font-size: 11px; color: var(--muted); }
     .loot-row .tag {
       font-size: 11px;
       font-weight: 700;
@@ -516,33 +518,29 @@
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.1);
     }
-    .loot-row.found .tag {
-      background: var(--accent);
-      color: #052010;
-    }
+    .loot-row.found .tag { background: var(--accent); color: #052010; }
 
-    /* Intro / Start Overlay */
-    #intro-overlay {
+    /* Intro & Game Over Overlays */
+    #intro-overlay, #gameover-overlay {
       position: fixed;
       inset: 0;
       z-index: 40;
-      background: radial-gradient(circle at 50% 45%, rgba(16, 24, 36, 0.72), rgba(5, 8, 12, 0.92));
-      backdrop-filter: blur(5px);
+      background: radial-gradient(circle at 50% 45%, rgba(12, 18, 28, 0.78), rgba(4, 6, 10, 0.94));
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
       pointer-events: auto;
     }
-    #intro-overlay.hidden { display: none; }
+    #intro-overlay.hidden, #gameover-overlay.hidden { display: none; }
     .intro-box {
       max-width: 460px;
       width: 100%;
-      background: rgba(12, 18, 26, 0.92);
+      background: rgba(12, 18, 26, 0.94);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 16px;
       padding: 24px 22px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
       text-align: center;
     }
     .intro-badge {
@@ -558,17 +556,13 @@
       margin-bottom: 10px;
       letter-spacing: 0.06em;
     }
-    .intro-box h1 {
-      font-size: 20px;
-      margin-bottom: 6px;
-      letter-spacing: 0.02em;
+    .intro-badge.dead {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.5);
     }
-    .intro-box p {
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.55;
-      margin-bottom: 14px;
-    }
+    .intro-box h1 { font-size: 20px; margin-bottom: 6px; letter-spacing: 0.02em; }
+    .intro-box p { font-size: 13px; color: var(--muted); line-height: 1.55; margin-bottom: 14px; }
     .controls-guide {
       text-align: left;
       background: rgba(255, 255, 255, 0.04);
@@ -579,19 +573,9 @@
       font-size: 12.5px;
       line-height: 1.65;
     }
-    .controls-guide li {
-      list-style: none;
-      margin-bottom: 4px;
-    }
-    .controls-guide strong {
-      color: var(--accent);
-    }
-    .start-actions {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
+    .controls-guide li { list-style: none; margin-bottom: 4px; }
+    .controls-guide strong { color: var(--accent); }
+    .start-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
     .btn-primary {
       background: var(--accent);
       color: #052010;
@@ -602,6 +586,17 @@
       font-weight: 800;
       cursor: pointer;
       box-shadow: 0 6px 20px rgba(61, 220, 132, 0.35);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 24px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
     }
     .btn-secondary {
       background: rgba(56, 189, 248, 0.16);
@@ -620,8 +615,8 @@
       bottom: max(18px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translate(-50%, 16px);
-      z-index: 35;
-      background: rgba(10, 16, 24, 0.9);
+      z-index: 38;
+      background: rgba(10, 16, 24, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: #fff;
       font-size: 12.5px;
@@ -636,10 +631,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #toast.show {
-      opacity: 1;
-      transform: translate(-50%, 0);
-    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
   </style>
 </head>
 <body>
@@ -658,13 +650,15 @@
   <div class="hud-layer">
     <div class="hud-telemetry">
       <div>GPS: 13.7381° N, 100.5254° E</div>
-      <div>DUSK / 18:48</div>
+      <div>DUSK / 18:48 — POWER FAILURE</div>
       <div>INDOOR RAID: SOI SATHORN 11 CONVENIENCE STORE</div>
-      <div>SEED: #09-1101 (LAYOUT 13/16)</div>
-      <div class="loot-progress" id="loot-counter">LOOT: 0 / 10</div>
+      <div class="telemetry-badges">
+        <span class="loot-progress" id="loot-counter">LOOT: 0 / 10</span>
+        <span class="fps-badge" id="fps-counter">FPS: --</span>
+      </div>
     </div>
 
-    <div id="status-banner">SCAVENGE SUPPLIES — STAY ALERT</div>
+    <div id="status-banner">SCAVENGE SUPPLIES — WATCH YOUR FLASHLIGHT</div>
 
     <div class="radar-wrap">
       <canvas id="radar-canvas" width="160" height="160"></canvas>
@@ -732,7 +726,7 @@
   </div>
 
   <!-- Backpack / Loot List Modal -->
-  <div id="bag-modal">
+  <div id="bag-modal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-head">
         <h2>รายการเสบียงในร้าน (SCAVENGE LIST)</h2>
@@ -748,17 +742,29 @@
       <div class="intro-badge">INDOOR RAID PROTOTYPE</div>
       <h1>ร้านสะดวกซื้อร้าง — ซอยสาทร 11</h1>
       <p>
-        สำรวจร้านสะดวกซื้อร้างช่วงพลบค่ำ เก็บเสบียงให้ครบทั้ง 10 ชิ้น พร้อมระวังผู้ติดเชื้อที่หลบอยู่ตามซอกชั้นวาง
+        ไฟในร้านดับเกือบหมด ใช้ไฟฉายส่องหาเสบียงทั้ง 10 ชิ้น แต่ระวัง <strong>แสงไฟฉายจะดึงดูดผู้ติดเชื้อ!</strong> หากโดนจับตัวจะเสีย HP และผลักผู้ติดเชื้อถอยออกไป
       </p>
       <ul class="controls-guide">
-        <li>🕹️ <strong>เดิน:</strong> ลาก Joystick ซ้ายล่าง (หรือปุ่ม WASD / ลูกศร)</li>
-        <li>👆 <strong>หันหน้า (Touch Pan):</strong> ลากนิ้วบนพื้นที่ว่างในหน้าจอ</li>
-        <li>📱 <strong>หันหน้า (Gyroscope):</strong> กดสวิตช์ Gyro ขวาล่างเพื่อหันตามการหมุนมือถือ</li>
-        <li>✋ <strong>เก็บของ:</strong> เดินเข้าใกล้ไอเทมเรืองแสงแล้วกดปุ่ม <strong>เก็บของ</strong> (หรือปุ่ม E)</li>
+        <li>🕹️ <strong>เดิน:</strong> ลาก Joystick ซ้ายล่าง (หรือ WASD / ลูกศร)</li>
+        <li>👆 <strong>หันหน้า:</strong> ลากนิ้วบนพื้นที่ว่าง หรือเปิด <strong>Gyroscope</strong></li>
+        <li>🔦 <strong>ไฟฉาย (F):</strong> ส่องหาของในความมืด — ปิดไฟเพื่อซ่อนตัวจากผู้ติดเชื้อ</li>
+        <li>✋ <strong>เก็บของ (E):</strong> เดินเข้าใกล้ไอเทมแล้วกดปุ่ม <strong>เก็บของ</strong></li>
       </ul>
       <div class="start-actions">
         <button class="btn-primary" id="btn-start-touch" type="button">เริ่มสำรวจ (Touch Pan)</button>
         <button class="btn-secondary" id="btn-start-gyro" type="button">เริ่มด้วย Gyroscope 📱</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameover-overlay" class="hidden">
+    <div class="intro-box">
+      <div class="intro-badge dead">CRITICAL INJURY — HP 0%</div>
+      <h1>คุณถูกผู้ติดเชื้อรุมทำร้าย</h1>
+      <p id="gameover-summary">เก็บเสบียงได้ 0 / 10 ชิ้น</p>
+      <div class="start-actions">
+        <button class="btn-danger" id="btn-restart" type="button">เริ่มสำรวจใหม่อีกครั้ง ↻</button>
       </div>
     </div>
   </div>
@@ -771,72 +777,200 @@
       "use strict";
 
       // =========================================================================
-      // 1. PROCEDURAL TEXTURE GENERATORS (Canvas2D -> THREE.CanvasTexture)
+      // 1. REALISTIC PROCEDURAL TEXTURES (Canvas2D + Bump Maps, Cached Once)
       // =========================================================================
-      function makeFloorTexture() {
+      function seededRand(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function makeFloorTextures() {
+        const rand = seededRand(101);
         const c = document.createElement("canvas");
         c.width = 512; c.height = 512;
         const ctx = c.getContext("2d");
-        ctx.fillStyle = "#8a877d";
-        ctx.fillRect(0, 0, 512, 512);
 
-        // Ceramic tile grid (4x4 per repeat)
+        const b = document.createElement("canvas");
+        b.width = 512; b.height = 512;
+        const bctx = b.getContext("2d");
+        bctx.fillStyle = "#b0b0b0";
+        bctx.fillRect(0, 0, 512, 512);
+
         const step = 128;
-        for (let y = 0; y < 512; y += step) {
-          for (let x = 0; x < 512; x += step) {
-            const shade = 124 + ((x * 7 + y * 13) % 16) - 8;
-            ctx.fillStyle = `rgb(${shade}, ${shade - 3}, ${shade - 10})`;
+        for (let ty = 0; ty < 4; ty++) {
+          for (let tx = 0; tx < 4; tx++) {
+            const x = tx * step;
+            const y = ty * step;
+            const base = 112 + Math.floor((rand() - 0.5) * 18);
+            const g = ctx.createLinearGradient(x, y, x + step, y + step);
+            g.addColorStop(0, `rgb(${base + 5}, ${base + 2}, ${base - 4})`);
+            g.addColorStop(1, `rgb(${base - 8}, ${base - 10}, ${base - 15})`);
+            ctx.fillStyle = g;
             ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+
+            // Subtle terrazzo / ceramic speckles
+            for (let s = 0; s < 55; s++) {
+              const sx = x + 4 + rand() * (step - 8);
+              const sy = y + 4 + rand() * (step - 8);
+              const shade = rand() > 0.5 ? "rgba(255,255,255,0.06)" : "rgba(20,18,15,0.12)";
+              ctx.fillStyle = shade;
+              ctx.fillRect(sx, sy, 2 + rand() * 3, 2 + rand() * 3);
+            }
+
+            // Cracked tile detail on a couple of tiles
+            if ((tx === 1 && ty === 2) || (tx === 3 && ty === 0)) {
+              ctx.strokeStyle = "rgba(28, 24, 20, 0.72)";
+              ctx.lineWidth = 1.6;
+              bctx.strokeStyle = "#202020";
+              bctx.lineWidth = 2;
+              const pts = [
+                [x + 12, y + 18], [x + 48, y + 54], [x + 74, y + 66], [x + 114, y + 108]
+              ];
+              ctx.beginPath(); bctx.beginPath();
+              pts.forEach(([px, py], i) => {
+                if (i === 0) { ctx.moveTo(px, py); bctx.moveTo(px, py); }
+                else { ctx.lineTo(px, py); bctx.lineTo(px, py); }
+              });
+              ctx.stroke(); bctx.stroke();
+            }
           }
         }
-        // Grout lines
-        ctx.strokeStyle = "#3e3c37";
-        ctx.lineWidth = 3;
+
+        // Deep dirty grout lines (color + bump)
+        ctx.strokeStyle = "#2d2a26";
+        ctx.lineWidth = 4;
+        bctx.strokeStyle = "#303030";
+        bctx.lineWidth = 5;
         for (let i = 0; i <= 512; i += step) {
           ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+          bctx.beginPath(); bctx.moveTo(i, 0); bctx.lineTo(i, 512); bctx.stroke();
+          bctx.beginPath(); bctx.moveTo(0, i); bctx.lineTo(512, i); bctx.stroke();
         }
-        // Dirt, scuffs & grime stains
-        for (let i = 0; i < 420; i++) {
-          const x = Math.random() * 512;
-          const y = Math.random() * 512;
-          const r = 2 + Math.random() * 14;
-          ctx.fillStyle = `rgba(38, 32, 26, ${0.04 + Math.random() * 0.12})`;
+
+        // Dirt patches, boot scuffs, & dark dried stain
+        for (let i = 0; i < 240; i++) {
+          const x = rand() * 512;
+          const y = rand() * 512;
+          const r = 3 + rand() * 18;
+          ctx.fillStyle = `rgba(34, 28, 22, ${0.03 + rand() * 0.1})`;
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
         }
+        // Subtle dried dark-reddish stain patch
+        const sg = ctx.createRadialGradient(340, 390, 4, 340, 390, 38);
+        sg.addColorStop(0, "rgba(72, 22, 18, 0.38)");
+        sg.addColorStop(1, "rgba(72, 22, 18, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(340, 390, 38, 0, Math.PI * 2); ctx.fill();
+
+        const map = new THREE.CanvasTexture(c);
+        const bump = new THREE.CanvasTexture(b);
+        [map, bump].forEach((t) => {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(7, 9);
+        });
+        return { map, bump };
+      }
+
+      function makeWallTexture() {
+        const rand = seededRand(202);
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext("2d");
+
+        // Aged grimy concrete-plaster wall
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0, "#464c52");
+        g.addColorStop(0.55, "#676b6d");
+        g.addColorStop(0.88, "#525558");
+        g.addColorStop(1, "#2a2e33");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Faded convenience store wall accent stripe near top (iconic Thai minimart vibe!)
+        ctx.fillStyle = "rgba(180, 52, 42, 0.42)";
+        ctx.fillRect(0, 52, 512, 18);
+        ctx.fillStyle = "rgba(42, 130, 82, 0.38)";
+        ctx.fillRect(0, 72, 512, 14);
+        ctx.fillStyle = "rgba(218, 128, 42, 0.34)";
+        ctx.fillRect(0, 88, 512, 10);
+
+        // Water leaks / vertical grime streaks
+        for (let i = 0; i < 42; i++) {
+          const sx = rand() * 512;
+          const sw = 4 + rand() * 14;
+          const sh = 60 + rand() * 260;
+          const lg = ctx.createLinearGradient(0, 0, 0, sh);
+          lg.addColorStop(0, `rgba(22, 20, 18, ${0.12 + rand() * 0.16})`);
+          lg.addColorStop(1, "rgba(22, 20, 18, 0)");
+          ctx.fillStyle = lg;
+          ctx.fillRect(sx, 0, sw, sh);
+        }
+
+        // Plaster grain
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.08)";
+          ctx.fillRect(rand() * 512, rand() * 512, 2, 2);
+        }
+
+        // Baseboard rubber trim
+        ctx.fillStyle = "#1f2328";
+        ctx.fillRect(0, 480, 512, 32);
+
         const tex = new THREE.CanvasTexture(c);
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(7, 9);
+        tex.repeat.set(3, 1);
         return tex;
       }
 
       function makeCeilingTexture() {
+        const rand = seededRand(303);
         const c = document.createElement("canvas");
         c.width = 512; c.height = 512;
         const ctx = c.getContext("2d");
-        ctx.fillStyle = "#5f6569";
+        ctx.fillStyle = "#4c5257";
         ctx.fillRect(0, 0, 512, 512);
 
         const step = 128;
         for (let y = 0; y < 512; y += step) {
           for (let x = 0; x < 512; x += step) {
-            // Occasional missing dark ceiling tile
             const missing = (x === 256 && y === 128);
-            ctx.fillStyle = missing ? "#121519" : "#6c7276";
-            ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
-            if (!missing) {
-              // Water stain / acoustic speckles
-              for (let s = 0; s < 35; s++) {
-                ctx.fillStyle = "rgba(20, 24, 28, 0.18)";
-                ctx.fillRect(x + 6 + Math.random() * (step - 12), y + 6 + Math.random() * (step - 12), 2, 2);
+            if (missing) {
+              ctx.fillStyle = "#090b0f";
+              ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
+              // Faint exposed conduit pipe inside dark gap
+              ctx.fillStyle = "#22272e";
+              ctx.fillRect(x + 3, y + 48, step - 6, 12);
+            } else {
+              ctx.fillStyle = "#5a6065";
+              ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
+              // Water-damage ring on some panels
+              if (rand() < 0.35) {
+                const wx = x + 30 + rand() * 68;
+                const wy = y + 30 + rand() * 68;
+                const rg = ctx.createRadialGradient(wx, wy, 4, wx, wy, 36);
+                rg.addColorStop(0, "rgba(58, 44, 30, 0.34)");
+                rg.addColorStop(1, "rgba(58, 44, 30, 0)");
+                ctx.fillStyle = rg;
+                ctx.beginPath(); ctx.arc(wx, wy, 36, 0, Math.PI * 2); ctx.fill();
+              }
+              // Acoustic pinholes
+              for (let s = 0; s < 55; s++) {
+                ctx.fillStyle = "rgba(15, 18, 22, 0.28)";
+                ctx.fillRect(x + 6 + rand() * (step - 12), y + 6 + rand() * (step - 12), 2, 2);
               }
             }
           }
         }
-        ctx.strokeStyle = "#3c4247";
-        ctx.lineWidth = 4;
+        // T-bar grid
+        ctx.strokeStyle = "#31373d";
+        ctx.lineWidth = 5;
         for (let i = 0; i <= 512; i += step) {
           ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
@@ -848,16 +982,19 @@
       }
 
       function makeShelfProductsTexture(variant = 0) {
+        const rand = seededRand(400 + variant * 53);
         const c = document.createElement("canvas");
         c.width = 512; c.height = 512;
         const ctx = c.getContext("2d");
-        ctx.fillStyle = "#1c2026";
+
+        // Deep dark pegboard backplate
+        ctx.fillStyle = "#14181e";
         ctx.fillRect(0, 0, 512, 512);
 
         const palettes = [
-          ["#e63946", "#f4a261", "#2a9d8f", "#e9c46a", "#457b9d", "#d62828"],
-          ["#f77f00", "#fcbf49", "#d62828", "#0077b6", "#52b788", "#9b5de5"],
-          ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#f4a261", "#e76f51"],
+          ["#d62828", "#f77f00", "#fcbf49", "#2a9d8f", "#1d4ed8", "#9333ea"],
+          ["#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0284c7", "#be123c"],
+          ["#e11d48", "#f59e0b", "#10b981", "#2563eb", "#7c3aed", "#c2410c"],
         ];
         const pal = palettes[variant % palettes.length];
         const rows = 4;
@@ -865,175 +1002,316 @@
 
         for (let r = 0; r < rows; r++) {
           const yTop = r * rowH;
-          // Shelf lip + yellow price strip
-          ctx.fillStyle = "#b8bec4";
-          ctx.fillRect(0, yTop + rowH - 14, 512, 14);
-          ctx.fillStyle = "#eab308";
-          ctx.fillRect(0, yTop + rowH - 9, 512, 5);
 
-          // Products on shelf (with occasional gaps for ransacked look!)
-          let x = 8;
+          // Interior shelf shadow gradient
+          const sh = ctx.createLinearGradient(0, yTop, 0, yTop + rowH - 16);
+          sh.addColorStop(0, "rgba(0,0,0,0.68)");
+          sh.addColorStop(0.35, "rgba(18,22,28,0.18)");
+          sh.addColorStop(1, "rgba(0,0,0,0.28)");
+          ctx.fillStyle = sh;
+          ctx.fillRect(0, yTop, 512, rowH - 16);
+
+          // Products (chip bags, cup noodles, cans, cartons)
+          let x = 10;
           while (x < 490) {
-            if (Math.random() < 0.22) {
-              x += 28 + Math.random() * 24;
+            if (rand() < 0.25) {
+              x += 28 + rand() * 34; // Ransacked empty gap
               continue;
             }
-            const w = 22 + Math.random() * 22;
-            const h = 52 + Math.random() * 44;
-            const py = yTop + rowH - 14 - h;
-            const col = pal[Math.floor(Math.random() * pal.length)];
+            const col = pal[Math.floor(rand() * pal.length)];
+            const kind = (r + variant) % 3;
+            const w = kind === 0 ? 30 + rand() * 16 : 22 + rand() * 14;
+            const h = kind === 1 ? 46 + rand() * 18 : 62 + rand() * 32;
+            const py = yTop + rowH - 16 - h;
+
+            // Cast shadow behind item
+            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+            ctx.fillRect(x + 4, py + 3, w, h);
+
+            // Foil/package gradient for 3D volume
+            const pg = ctx.createLinearGradient(x, py, x + w, py);
+            pg.addColorStop(0, "rgba(0,0,0,0.28)");
+            pg.addColorStop(0.28, "rgba(255,255,255,0.22)");
+            pg.addColorStop(0.65, "rgba(0,0,0,0)");
+            pg.addColorStop(1, "rgba(0,0,0,0.38)");
 
             ctx.fillStyle = col;
             ctx.fillRect(x, py, w, h);
-            // Label band
-            ctx.fillStyle = "rgba(255,255,255,0.82)";
-            ctx.fillRect(x + 3, py + h * 0.24, w - 6, h * 0.28);
-            ctx.fillStyle = "rgba(0,0,0,0.28)";
-            ctx.fillRect(x + 5, py + h * 0.34, w - 10, 4);
-            // Side shading
-            ctx.fillStyle = "rgba(0,0,0,0.25)";
-            ctx.fillRect(x + w - 4, py, 4, h);
+            ctx.fillStyle = pg;
+            ctx.fillRect(x, py, w, h);
 
-            x += w + 4 + Math.random() * 5;
+            // Top foil crimp or cup lid
+            ctx.fillStyle = kind === 0 ? "rgba(235,240,245,0.65)" : "rgba(255,255,255,0.85)";
+            ctx.fillRect(x, py, w, 5);
+
+            // Brand label band + fake graphic
+            ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+            ctx.fillRect(x + 3, py + h * 0.25, w - 6, h * 0.30);
+            ctx.fillStyle = col;
+            ctx.fillRect(x + 5, py + h * 0.32, w - 10, 5);
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(x + 5, py + h * 0.44, (w - 10) * 0.7, 3);
+
+            x += w + 4 + rand() * 5;
+          }
+
+          // Metal shelf lip + price tag strip + individual price stickers
+          ctx.fillStyle = "#9aa3ab";
+          ctx.fillRect(0, yTop + rowH - 16, 512, 16);
+          ctx.fillStyle = "#475569";
+          ctx.fillRect(0, yTop + rowH - 16, 512, 2);
+          ctx.fillStyle = "#d97706";
+          ctx.fillRect(0, yTop + rowH - 11, 512, 7);
+
+          for (let px = 14; px < 485; px += 62) {
+            ctx.fillStyle = "#fef9c3";
+            ctx.fillRect(px, yTop + rowH - 11, 32, 8);
+            ctx.fillStyle = "#dc2626";
+            ctx.fillRect(px + 3, yTop + rowH - 9, 14, 4);
           }
         }
+
+        // Vertical steel uprights
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(0, 0, 8, 512);
+        ctx.fillRect(504, 0, 8, 512);
+
         const tex = new THREE.CanvasTexture(c);
         tex.anisotropy = 4;
         return tex;
       }
 
       function makeCoolerDoorTexture(seed = 0) {
+        const rand = seededRand(600 + seed * 37);
         const c = document.createElement("canvas");
         c.width = 256; c.height = 512;
         const ctx = c.getContext("2d");
 
-        // Illuminated cold interior gradient
+        // Dimmer moody illuminated fridge interior
         const grad = ctx.createLinearGradient(0, 0, 0, 512);
-        grad.addColorStop(0, "#d8f3ff");
-        grad.addColorStop(0.5, "#9bd6ec");
-        grad.addColorStop(1, "#5c99b5");
+        grad.addColorStop(0, "#b8e6fb");
+        grad.addColorStop(0.5, "#6eaec9");
+        grad.addColorStop(1, "#325870");
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 256, 512);
 
-        const drinkColors = ["#dc2626", "#16a34a", "#2563eb", "#f59e0b", "#7c3aed", "#ec4899", "#0ea5e9"];
+        const drinkColors = ["#b91c1c", "#15803d", "#1d4ed8", "#d97706", "#0284c7", "#7e22ce", "#0f766e"];
         const shelves = 6;
         for (let s = 0; s < shelves; s++) {
-          const y = 34 + s * 76;
-          // Metal rack
-          ctx.fillStyle = "#334155";
-          ctx.fillRect(10, y + 54, 236, 6);
-          // Bottles / Cans
-          for (let bx = 18; bx < 226; bx += 26) {
-            if (((bx + s * 17 + seed * 31) % 7) === 0) continue; // missing bottle
-            const col = drinkColors[(s + Math.floor(bx / 52) + seed) % drinkColors.length];
-            const bh = 38 + ((bx + s) % 10);
+          const y = 30 + s * 76;
+          // Wire rack + shadow
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(10, y + 54, 236, 7);
+          ctx.fillStyle = "rgba(0,0,0,0.32)";
+          ctx.fillRect(10, y + 61, 236, 5);
+
+          for (let bx = 18; bx < 224; bx += 25) {
+            if (rand() < 0.2) continue;
+            const col = drinkColors[(s + Math.floor(bx / 50) + seed) % drinkColors.length];
+            const bh = 38 + Math.floor(rand() * 11);
+            const by = y + 54 - bh;
+
+            // Bottle body with cylindrical highlight
             ctx.fillStyle = col;
-            ctx.fillRect(bx, y + 54 - bh, 18, bh);
-            // Cap
-            ctx.fillStyle = "#f8fafc";
-            ctx.fillRect(bx + 5, y + 54 - bh - 5, 8, 5);
+            ctx.fillRect(bx, by, 18, bh);
+            ctx.fillStyle = "rgba(255,255,255,0.28)";
+            ctx.fillRect(bx + 3, by, 4, bh);
+            ctx.fillStyle = "rgba(0,0,0,0.3)";
+            ctx.fillRect(bx + 14, by, 4, bh);
+
+            // Neck & cap
+            ctx.fillStyle = "#e2e8f0";
+            ctx.fillRect(bx + 5, by - 6, 8, 6);
             // Label
-            ctx.fillStyle = "rgba(255,255,255,0.75)";
-            ctx.fillRect(bx + 2, y + 54 - bh * 0.6, 14, 11);
+            ctx.fillStyle = "rgba(255,255,255,0.82)";
+            ctx.fillRect(bx + 1, by + bh * 0.35, 16, 12);
           }
         }
 
-        // Glass door frame + reflection streak
-        ctx.strokeStyle = "#1e293b";
-        ctx.lineWidth = 14;
-        ctx.strokeRect(7, 7, 242, 498);
+        // Condensation & dirt smudges on glass
+        for (let i = 0; i < 65; i++) {
+          ctx.fillStyle = `rgba(220, 240, 255, ${0.03 + rand() * 0.06})`;
+          ctx.beginPath();
+          ctx.arc(rand() * 256, rand() * 512, 8 + rand() * 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+        // Aluminum frame + glass streak + handle
+        ctx.strokeStyle = "#18202a";
+        ctx.lineWidth = 16;
+        ctx.strokeRect(8, 8, 240, 496);
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(16, 16, 224, 480);
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
         ctx.beginPath();
-        ctx.moveTo(24, 16); ctx.lineTo(90, 16); ctx.lineTo(36, 496); ctx.lineTo(16, 496);
+        ctx.moveTo(28, 18); ctx.lineTo(86, 18); ctx.lineTo(38, 494); ctx.lineTo(18, 494);
         ctx.closePath(); ctx.fill();
 
-        // Door handle
         ctx.fillStyle = "#94a3b8";
-        ctx.fillRect(222, 210, 9, 92);
+        ctx.fillRect(220, 200, 10, 108);
 
-        const tex = new THREE.CanvasTexture(c);
-        return tex;
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeCardboardTexture() {
+        const rand = seededRand(707);
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+
+        ctx.fillStyle = "#8a6642";
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Corrugated cardboard fibers
+        for (let y = 0; y < 256; y += 3) {
+          ctx.fillStyle = y % 6 === 0 ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.03)";
+          ctx.fillRect(0, y, 256, 2);
+        }
+        // Packing tape seam across center
+        ctx.fillStyle = "rgba(196, 164, 118, 0.62)";
+        ctx.fillRect(0, 114, 256, 28);
+        ctx.strokeStyle = "rgba(55, 38, 20, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 128); ctx.lineTo(256, 128); ctx.stroke();
+
+        // Stencil shipping marks & dirt corners
+        ctx.fillStyle = "rgba(24, 20, 16, 0.45)";
+        ctx.fillRect(22, 26, 66, 10);
+        ctx.fillRect(22, 42, 42, 6);
+        for (let i = 0; i < 90; i++) {
+          ctx.fillStyle = `rgba(30, 20, 12, ${rand() * 0.12})`;
+          ctx.fillRect(rand() * 256, rand() * 256, 6 + rand() * 14, 6 + rand() * 14);
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeZombieTextures() {
+        const rand = seededRand(808);
+        // Dirty tattered blood-stained shirt
+        const sc = document.createElement("canvas");
+        sc.width = 128; sc.height = 128;
+        const sctx = sc.getContext("2d");
+        sctx.fillStyle = "#7a7365";
+        sctx.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 160; i++) {
+          sctx.fillStyle = `rgba(30, 26, 22, ${rand() * 0.25})`;
+          sctx.fillRect(rand() * 128, rand() * 128, 4 + rand() * 12, 4 + rand() * 12);
+        }
+        // Dried blood splatter on chest
+        for (let i = 0; i < 18; i++) {
+          sctx.fillStyle = `rgba(112, 18, 16, ${0.35 + rand() * 0.45})`;
+          sctx.beginPath();
+          sctx.arc(40 + rand() * 48, 25 + rand() * 65, 4 + rand() * 14, 0, Math.PI * 2);
+          sctx.fill();
+        }
+
+        // Pale necrotic face texture
+        const fc = document.createElement("canvas");
+        fc.width = 128; fc.height = 128;
+        const fctx = fc.getContext("2d");
+        fctx.fillStyle = "#6c7663";
+        fctx.fillRect(0, 0, 128, 128);
+        // Sunken dark eye sockets + faint eerie pupils
+        fctx.fillStyle = "#1c1f1a";
+        fctx.fillRect(26, 40, 26, 20);
+        fctx.fillRect(76, 40, 26, 20);
+        fctx.fillStyle = "#facc15";
+        fctx.fillRect(36, 47, 7, 6);
+        fctx.fillRect(85, 47, 7, 6);
+        // Bloodied gaunt mouth
+        fctx.fillStyle = "#2b0d0d";
+        fctx.fillRect(38, 82, 52, 20);
+        fctx.fillStyle = "rgba(130, 18, 18, 0.7)";
+        fctx.fillRect(34, 96, 60, 16);
+        // Grime
+        for (let i = 0; i < 80; i++) {
+          fctx.fillStyle = `rgba(25, 22, 18, ${rand() * 0.22})`;
+          fctx.fillRect(rand() * 128, rand() * 128, 4, 4);
+        }
+
+        return {
+          shirt: new THREE.CanvasTexture(sc),
+          face: new THREE.CanvasTexture(fc),
+        };
       }
 
       function makeStorefrontBackdropTexture() {
+        const rand = seededRand(909);
         const c = document.createElement("canvas");
         c.width = 1024; c.height = 512;
         const ctx = c.getContext("2d");
 
-        // Bangkok dusk twilight sky
+        // Darker late-dusk Bangkok sky
         const sky = ctx.createLinearGradient(0, 0, 0, 320);
-        sky.addColorStop(0, "#121c33");
-        sky.addColorStop(0.55, "#2b304d");
-        sky.addColorStop(0.85, "#874c3e");
-        sky.addColorStop(1, "#c26c3b");
+        sky.addColorStop(0, "#090f1e");
+        sky.addColorStop(0.55, "#1b2038");
+        sky.addColorStop(0.86, "#5c332d");
+        sky.addColorStop(1, "#8c4a2b");
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, 1024, 320);
 
-        // Asphalt street & sidewalk
-        ctx.fillStyle = "#1e222a";
+        // Asphalt street & wet curb
+        ctx.fillStyle = "#14171d";
         ctx.fillRect(0, 320, 1024, 192);
-        ctx.fillStyle = "#323741";
-        ctx.fillRect(0, 320, 1024, 28);
+        ctx.fillStyle = "#252a33";
+        ctx.fillRect(0, 320, 1024, 26);
 
-        // Opposite Thai shophouses silhouettes
+        // Opposite Thai shophouses
         const bldgs = [
-          [20, 120, 140, 200], [165, 150, 110, 170], [280, 95, 160, 225],
-          [450, 165, 130, 155], [590, 110, 150, 210], [745, 140, 120, 180],
-          [870, 100, 140, 220]
+          [15, 118, 145, 202], [165, 148, 110, 172], [280, 92, 160, 228],
+          [450, 162, 130, 158], [590, 108, 150, 212], [745, 138, 120, 182],
+          [870, 98, 145, 222]
         ];
         bldgs.forEach(([x, y, w, h]) => {
-          ctx.fillStyle = "#161a24";
+          ctx.fillStyle = "#10141d";
           ctx.fillRect(x, y, w, h);
-          // Dim warm windows
-          for (let wy = y + 20; wy < y + h - 30; wy += 36) {
+          for (let wy = y + 22; wy < y + h - 30; wy += 36) {
             for (let wx = x + 14; wx < x + w - 20; wx += 28) {
-              if (Math.random() < 0.25) {
-                ctx.fillStyle = "rgba(255, 196, 110, 0.35)";
+              if (rand() < 0.18) {
+                ctx.fillStyle = "rgba(255, 186, 98, 0.28)";
                 ctx.fillRect(wx, wy, 14, 18);
               }
             }
           }
         });
 
-        // Warm sodium streetlights + glow halos
+        // Dim sodium streetlights
         [180, 520, 860].forEach((lx) => {
-          ctx.fillStyle = "#0e1218";
+          ctx.fillStyle = "#0b0e13";
           ctx.fillRect(lx - 4, 120, 8, 205);
           ctx.fillRect(lx, 120, 34, 5);
-          const glow = ctx.createRadialGradient(lx + 32, 128, 4, lx + 32, 128, 86);
-          glow.addColorStop(0, "rgba(255, 215, 140, 0.95)");
-          glow.addColorStop(0.35, "rgba(255, 165, 80, 0.35)");
-          glow.addColorStop(1, "rgba(255, 150, 60, 0)");
+          const glow = ctx.createRadialGradient(lx + 32, 128, 3, lx + 32, 128, 76);
+          glow.addColorStop(0, "rgba(255, 200, 120, 0.85)");
+          glow.addColorStop(0.35, "rgba(255, 145, 65, 0.25)");
+          glow.addColorStop(1, "rgba(255, 130, 50, 0)");
           ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(lx + 32, 128, 86, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(lx + 32, 128, 76, 0, Math.PI * 2); ctx.fill();
         });
 
-        // Overhead power lines (classic Bangkok soi detail!)
-        ctx.strokeStyle = "rgba(10, 12, 16, 0.7)";
+        // Overhead power lines
+        ctx.strokeStyle = "rgba(6, 8, 12, 0.8)";
         ctx.lineWidth = 2;
-        [150, 168, 182].forEach((wy) => {
+        [148, 166, 180].forEach((wy) => {
           ctx.beginPath();
           ctx.moveTo(0, wy);
           ctx.quadraticCurveTo(512, wy + 28, 1024, wy - 6);
           ctx.stroke();
         });
 
-        // Parked red motorbike silhouette outside the glass door
-        ctx.fillStyle = "#6e1d24";
+        // Parked red motorbike silhouette
+        ctx.fillStyle = "#5c161c";
         ctx.fillRect(360, 316, 62, 26);
-        ctx.fillStyle = "#111";
+        ctx.fillStyle = "#0d0e11";
         ctx.beginPath(); ctx.arc(372, 348, 16, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(412, 348, 16, 0, Math.PI * 2); ctx.fill();
 
-        const tex = new THREE.CanvasTexture(c);
-        return tex;
+        return new THREE.CanvasTexture(c);
       }
 
       // =========================================================================
-      // 2. AUDIO SYNTHESIZER (Subtle atmospheric footsteps & loot pickup sounds)
+      // 2. AUDIO SYNTHESIZER (Footsteps, Pickup, Flashlight Click, Grab & Shove)
       // =========================================================================
       let audioCtx = null;
       function ensureAudio() {
@@ -1046,67 +1324,52 @@
         }
       }
 
-      function playPickupSound() {
+      function playTone(type, f0, f1, dur, vol) {
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.type = type;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
         osc.connect(gain).connect(audioCtx.destination);
         osc.start(now);
-        osc.stop(now + 0.19);
+        osc.stop(now + dur + 0.01);
       }
 
-      function playFootstep(crouching) {
-        if (!audioCtx) return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(crouching ? 75 : 105, now);
-        osc.frequency.exponentialRampToValueAtTime(38, now + 0.06);
-        gain.gain.setValueAtTime(crouching ? 0.03 : 0.065, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.08);
-      }
-
-      function playFlashlightClick() {
-        if (!audioCtx) return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "square";
-        osc.frequency.setValueAtTime(1400, now);
-        gain.gain.setValueAtTime(0.06, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.03);
+      function playPickupSound() { playTone("triangle", 520, 920, 0.16, 0.14); }
+      function playFootstep(crouch) { playTone("sine", crouch ? 72 : 102, 36, 0.065, crouch ? 0.028 : 0.06); }
+      function playFlashlightClick() { playTone("square", 1450, 900, 0.025, 0.055); }
+      function playShoveHitSound() {
+        playTone("sawtooth", 140, 42, 0.22, 0.18);
+        playTone("square", 95, 32, 0.16, 0.14);
       }
 
       // =========================================================================
-      // 3. THREE.JS SCENE SETUP
+      // 3. THREE.JS SCENE SETUP (Optimized for High Mobile Framerate)
       // =========================================================================
+      const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
       const canvas = document.getElementById("game-canvas");
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: !isMobile,
+        powerPreference: "high-performance",
+      });
+      // Cap pixel ratio aggressively on mobile for smooth 60fps
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
-      renderer.shadowMap.enabled = false; // Crisp & fast 60fps on mobile
+      renderer.toneMappingExposure = 1.02;
+      renderer.shadowMap.enabled = false;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0b1019);
-      scene.fog = new THREE.FogExp2(0x0e141f, 0.052);
+      scene.background = new THREE.Color(0x05080e);
+      scene.fog = new THREE.FogExp2(0x060a12, 0.068);
 
-      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 48);
-      // Player starts near front-left entrance facing down the main aisle (matching reference shot!)
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 36);
+
       const STORE_W = 14;   // X: -7 to +7
       const STORE_D = 18;   // Z: -9 (back coolers) to +9 (front wall)
       const STORE_H = 3.5;
@@ -1114,7 +1377,7 @@
       const player = {
         pos: new THREE.Vector3(-2.1, 1.62, 6.2),
         radius: 0.36,
-        yaw: -0.22,     // radians (0 = looking -Z towards back coolers)
+        yaw: -0.22,
         pitch: -0.04,
         crouching: false,
         hp: 100,
@@ -1123,131 +1386,120 @@
         bobPhase: 0,
         lastStepPhase: 0,
         flashlightOn: true,
+        dead: false,
+        hitShake: 0,
+        hitFlashTimer: 0,
+        shoveBannerTimer: 0,
       };
 
       // =========================================================================
-      // 4. LIGHTING (Dusk Window Spill + Coolers + Flickering Fluorescents + Flashlight)
+      // 4. DARK ATMOSPHERIC LIGHTING (Only 5 Lightweight Lights -> High FPS!)
       // =========================================================================
-      const hemiLight = new THREE.HemisphereLight(0x6b83a6, 0x26201a, 0.42);
+      // Very dim ambient so the store is genuinely dark and the flashlight is essential!
+      const hemiLight = new THREE.HemisphereLight(0x3a4c6b, 0x12100d, 0.14);
       scene.add(hemiLight);
 
-      // Warm dusk spill through left storefront windows (X = -7)
-      const duskLight1 = new THREE.PointLight(0xd98a54, 0.95, 13, 1.5);
-      duskLight1.position.set(-5.8, 2.2, 4.5);
-      scene.add(duskLight1);
+      // Faint dusk spill through storefront window
+      const duskLight = new THREE.PointLight(0xc27646, 0.42, 11, 1.8);
+      duskLight.position.set(-5.6, 2.0, 2.5);
+      scene.add(duskLight);
 
-      const duskLight2 = new THREE.PointLight(0x8aa0d4, 0.75, 13, 1.5);
-      duskLight2.position.set(-5.8, 2.2, -1.5);
-      scene.add(duskLight2);
+      // Faint cyan glow from back coolers
+      const coolerLight = new THREE.PointLight(0x5ec2eb, 0.52, 10, 1.8);
+      coolerLight.position.set(1.2, 1.9, -7.2);
+      scene.add(coolerLight);
 
-      // Cool cyan glow from back & right beverage coolers
-      const coolerLightBack = new THREE.PointLight(0x88dcff, 1.15, 11, 1.6);
-      coolerLightBack.position.set(0.5, 2.0, -7.4);
-      scene.add(coolerLightBack);
+      // Ceiling fixtures: almost all dead; only ONE dim flickering tube in the middle!
+      const fixtureHousingMat = new THREE.MeshLambertMaterial({ color: 0x3a424a });
+      const fixtureDeadMat = new THREE.MeshLambertMaterial({ color: 0x22282e });
+      const flickerTubeMat = new THREE.MeshBasicMaterial({ color: 0x99cfe0 });
 
-      const coolerLightRight = new THREE.PointLight(0x7fd4ff, 0.85, 10, 1.6);
-      coolerLightRight.position.set(5.4, 2.0, -3.5);
-      scene.add(coolerLightRight);
-
-      // Overhead fluorescent fixtures (some working, some flickering, some dead)
-      const flickeringLights = [];
       const fixturePositions = [
-        [-3.2, 3.38,  4.2, "dim"],
-        [ 2.5, 3.38,  4.2, "dead"],
-        [-3.2, 3.38, -0.8, "flicker"],
-        [ 2.5, 3.38, -0.8, "on"],
-        [-3.2, 3.38, -5.6, "dead"],
-        [ 2.5, 3.38, -5.6, "flicker"],
+        [-3.2, 3.38,  4.2, false],
+        [ 2.5, 3.38,  4.2, false],
+        [-3.2, 3.38, -0.8, true],   // Only dim flickering ceiling light
+        [ 2.5, 3.38, -0.8, false],
+        [-3.2, 3.38, -5.6, false],
+        [ 2.5, 3.38, -5.6, false],
       ];
 
-      const fixtureMatOn = new THREE.MeshBasicMaterial({ color: 0xe6f7ff });
-      const fixtureMatDead = new THREE.MeshStandardMaterial({ color: 0x333b42, roughness: 0.7 });
-      const fixtureHousingMat = new THREE.MeshStandardMaterial({ color: 0x475059, roughness: 0.6, metalness: 0.3 });
+      const housingGeo = new THREE.BoxGeometry(0.32, 0.08, 1.65);
+      const tubeGeo = new THREE.BoxGeometry(0.18, 0.04, 1.55);
+      let flickerLight = null;
 
-      fixturePositions.forEach(([x, y, z, mode], idx) => {
-        const group = new THREE.Group();
-        group.position.set(x, y, z);
-
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 1.65), fixtureHousingMat);
-        group.add(housing);
-
-        const tubeMat = mode === "dead" ? fixtureMatDead : fixtureMatOn.clone();
-        const tube = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.55), tubeMat);
+      fixturePositions.forEach(([x, y, z, isFlicker]) => {
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        g.add(new THREE.Mesh(housingGeo, fixtureHousingMat));
+        const tube = new THREE.Mesh(tubeGeo, isFlicker ? flickerTubeMat : fixtureDeadMat);
         tube.position.y = -0.05;
-        group.add(tube);
-        scene.add(group);
+        g.add(tube);
+        scene.add(g);
 
-        if (mode !== "dead") {
-          const baseInt = mode === "dim" ? 0.38 : 0.72;
-          const pt = new THREE.PointLight(0xdff4ff, baseInt, 9.5, 1.7);
-          pt.position.set(x, y - 0.35, z);
-          scene.add(pt);
-          if (mode === "flicker") {
-            flickeringLights.push({ light: pt, tubeMat, baseInt, seed: idx * 7.3 });
-          }
+        if (isFlicker) {
+          flickerLight = new THREE.PointLight(0xbbe6ff, 0.22, 8.5, 2.0);
+          flickerLight.position.set(x, y - 0.35, z);
+          scene.add(flickerLight);
         }
       });
 
-      // Player's Tactical Flashlight (SpotLight + subtle fill PointLight)
-      const flashlight = new THREE.SpotLight(0xfff4e0, 2.8, 17, Math.PI / 5.2, 0.48, 1.35);
+      // Powerful Tactical Flashlight (SpotLight — main light source!)
+      const flashlight = new THREE.SpotLight(0xfff5e4, 3.6, 18.5, Math.PI / 5.4, 0.45, 1.25);
       const flashlightTarget = new THREE.Object3D();
       scene.add(flashlight);
       scene.add(flashlightTarget);
       flashlight.target = flashlightTarget;
 
-      const flashFill = new THREE.PointLight(0xffe8c8, 0.32, 4.5, 2.0);
-      scene.add(flashFill);
-
       // =========================================================================
-      // 5. STORE GEOMETRY & COLLIDERS
+      // 5. STORE GEOMETRY & COLLIDERS (Phong / Lambert for Crisp High FPS)
       // =========================================================================
-      const colliders = []; // { minX, maxX, minZ, maxZ, label }
+      const colliders = [];
       function addCollider(cx, cz, w, d, label = "") {
         colliders.push({
-          minX: cx - w / 2,
-          maxX: cx + w / 2,
-          minZ: cz - d / 2,
-          maxZ: cz + d / 2,
+          minX: cx - w / 2, maxX: cx + w / 2,
+          minZ: cz - d / 2, maxZ: cz + d / 2,
           cx, cz, w, d, label
         });
       }
 
-      // Floor & Ceiling
+      const floorTex = makeFloorTextures();
       const floor = new THREE.Mesh(
         new THREE.PlaneGeometry(STORE_W, STORE_D),
-        new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.78, metalness: 0.08 })
+        new THREE.MeshPhongMaterial({
+          map: floorTex.map,
+          bumpMap: floorTex.bump,
+          bumpScale: 0.015,
+          specular: new THREE.Color(0x3a3e44),
+          shininess: 22,
+        })
       );
       floor.rotation.x = -Math.PI / 2;
       scene.add(floor);
 
       const ceiling = new THREE.Mesh(
         new THREE.PlaneGeometry(STORE_W, STORE_D),
-        new THREE.MeshStandardMaterial({ map: makeCeilingTexture(), roughness: 0.92 })
+        new THREE.MeshLambertMaterial({ map: makeCeilingTexture() })
       );
       ceiling.rotation.x = Math.PI / 2;
       ceiling.position.y = STORE_H;
       scene.add(ceiling);
 
-      // Walls
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0x545a61, roughness: 0.88 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0x222831, roughness: 0.6, metalness: 0.35 });
+      const wallMat = new THREE.MeshLambertMaterial({ map: makeWallTexture() });
+      const trimMat = new THREE.MeshPhongMaterial({ color: 0x1e242c, shininess: 30 });
 
-      // Back wall (Z = -9)
       const backWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
       backWall.position.set(0, STORE_H / 2, -STORE_D / 2);
       scene.add(backWall);
 
-      // Right wall (X = +7)
       const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, STORE_H, STORE_D), wallMat);
       rightWall.position.set(STORE_W / 2, STORE_H / 2, 0);
       scene.add(rightWall);
 
-      // Front wall (Z = +9)
       const frontWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
       frontWall.position.set(0, STORE_H / 2, STORE_D / 2);
       scene.add(frontWall);
 
-      // Left Storefront Glass Wall (X = -7) + Outside Dusk Street Backdrop
+      // Left Storefront Glass Wall + Outside Dusk Street Backdrop
       const backdrop = new THREE.Mesh(
         new THREE.PlaneGeometry(STORE_D + 6, STORE_H + 2.4),
         new THREE.MeshBasicMaterial({ map: makeStorefrontBackdropTexture() })
@@ -1256,20 +1508,14 @@
       backdrop.position.set(-STORE_W / 2 - 2.6, STORE_H / 2 + 0.3, 0);
       scene.add(backdrop);
 
-      // Glass pane + metal mullions on Left wall
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x89a8c4,
-        transparent: true,
-        opacity: 0.16,
-        roughness: 0.15,
-        metalness: 0.5,
-      });
-      const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(STORE_D, STORE_H - 0.55), glassMat);
+      const leftGlass = new THREE.Mesh(
+        new THREE.PlaneGeometry(STORE_D, STORE_H - 0.55),
+        new THREE.MeshBasicMaterial({ color: 0x7a9bb8, transparent: true, opacity: 0.12 })
+      );
       leftGlass.rotation.y = Math.PI / 2;
       leftGlass.position.set(-STORE_W / 2 + 0.05, STORE_H / 2 + 0.12, 0);
       scene.add(leftGlass);
 
-      // Lower kickplate + upper header + vertical mullions
       const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, STORE_D), wallMat);
       lowerWall.position.set(-STORE_W / 2, 0.275, 0);
       scene.add(lowerWall);
@@ -1277,33 +1523,32 @@
       upperHeader.position.set(-STORE_W / 2, STORE_H - 0.175, 0);
       scene.add(upperHeader);
 
+      const mullionGeo = new THREE.BoxGeometry(0.14, STORE_H, 0.12);
       for (let z = -STORE_D / 2; z <= STORE_D / 2; z += 2.25) {
-        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, STORE_H, 0.12), trimMat);
+        const mullion = new THREE.Mesh(mullionGeo, trimMat);
         mullion.position.set(-STORE_W / 2 + 0.04, STORE_H / 2, z);
         scene.add(mullion);
       }
-      // Horizontal mid-transom bar
       const transom = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, STORE_D), trimMat);
       transom.position.set(-STORE_W / 2 + 0.04, 2.35, 0);
       scene.add(transom);
 
-      // Double entrance door handles near Z = 4.5
+      const handleMat = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 60 });
       [-0.14, 0.14].forEach((dz) => {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.04), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.2 }));
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.04), handleMat);
         handle.position.set(-STORE_W / 2 + 0.12, 1.18, 4.5 + dz);
         scene.add(handle);
       });
 
-      // Structural concrete column (like the one between storefront and aisles in the reference image)
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, STORE_H, 0.55), wallMat);
       pillar.position.set(-6.5, STORE_H / 2, 1.8);
       scene.add(pillar);
 
       // =========================================================================
-      // 6. CHECKOUT COUNTER (Front-Left)
+      // 6. CHECKOUT COUNTER
       // =========================================================================
-      const counterMat = new THREE.MeshStandardMaterial({ color: 0x7a7e82, roughness: 0.72 });
-      const counterTopMat = new THREE.MeshStandardMaterial({ color: 0xa6abb0, roughness: 0.45 });
+      const counterMat = new THREE.MeshLambertMaterial({ color: 0x6c7278 });
+      const counterTopMat = new THREE.MeshPhongMaterial({ color: 0x9aa0a6, shininess: 28 });
 
       function buildCounterBlock(x, z, w, d) {
         const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.92, d), counterMat);
@@ -1318,8 +1563,7 @@
       buildCounterBlock(-5.1, 6.2, 2.2, 1.15);
       buildCounterBlock(-4.2, 7.6, 0.95, 1.9);
 
-      // Cash Register / POS Monitor on counter
-      const posMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.5 });
+      const posMat = new THREE.MeshLambertMaterial({ color: 0x1b2128 });
       const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), posMat);
       posBase.position.set(-5.3, 1.06, 6.1);
       scene.add(posBase);
@@ -1329,29 +1573,33 @@
       scene.add(posScreen);
       const posGlow = new THREE.Mesh(
         new THREE.PlaneGeometry(0.30, 0.22),
-        new THREE.MeshBasicMaterial({ color: 0x1b4d3e })
+        new THREE.MeshBasicMaterial({ color: 0x12382c })
       );
       posGlow.position.set(-5.3, 1.28, 6.05);
       posGlow.rotation.x = -0.18;
       scene.add(posGlow);
 
       // =========================================================================
-      // 7. GONDOLA SHELVING AISLES (With procedural snack & cup noodle textures)
+      // 7. GONDOLA SHELVES
       // =========================================================================
-      const shelfTex0 = makeShelfProductsTexture(0);
-      const shelfTex1 = makeShelfProductsTexture(1);
-      const shelfTex2 = makeShelfProductsTexture(2);
-      const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.6, metalness: 0.25 });
+      const shelfTex = [
+        makeShelfProductsTexture(0),
+        makeShelfProductsTexture(1),
+        makeShelfProductsTexture(2),
+      ];
+      const shelfFrameMat = new THREE.MeshPhongMaterial({ color: 0x869099, shininess: 24 });
 
       function buildGondola(x, z, lengthZ, height = 1.85, variant = 0) {
         const widthX = 1.12;
-        const tex = [shelfTex0, shelfTex1, shelfTex2][variant % 3];
-        const prodMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72 });
+        const prodMat = new THREE.MeshPhongMaterial({
+          map: shelfTex[variant % 3],
+          specular: new THREE.Color(0x282c32),
+          shininess: 18,
+        });
 
         const g = new THREE.Group();
         g.position.set(x, 0, z);
 
-        // Main body
         const body = new THREE.Mesh(
           new THREE.BoxGeometry(widthX, height, lengthZ),
           [prodMat, prodMat, shelfFrameMat, shelfFrameMat, prodMat, prodMat]
@@ -1359,7 +1607,6 @@
         body.position.y = height / 2;
         g.add(body);
 
-        // Top metal cap
         const cap = new THREE.Mesh(new THREE.BoxGeometry(widthX + 0.06, 0.06, lengthZ + 0.06), shelfFrameMat);
         cap.position.y = height + 0.03;
         g.add(cap);
@@ -1368,15 +1615,16 @@
         addCollider(x, z, widthX + 0.08, lengthZ + 0.08, "shelf");
       }
 
-      // 3 main aisles like a real Thai convenience store
-      buildGondola(-2.4, -0.8, 7.2, 1.82, 0);   // Left-center snack aisle (featured in reference!)
-      buildGondola( 1.2, -0.8, 7.2, 1.82, 1);   // Center-right grocery aisle
-      buildGondola( 4.3,  2.2, 4.4, 1.78, 2);   // Right-front cup noodles & snacks aisle
+      buildGondola(-2.4, -0.8, 7.2, 1.82, 0);
+      buildGondola( 1.2, -0.8, 7.2, 1.82, 1);
+      buildGondola( 4.3,  2.2, 4.4, 1.78, 2);
 
       // =========================================================================
-      // 8. ILLUMINATED BEVERAGE COOLERS (Back wall & Right wall)
+      // 8. BEVERAGE COOLERS (Dimmer atmospheric emissive glow)
       // =========================================================================
-      const coolerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252c35, roughness: 0.5, metalness: 0.35 });
+      const coolerBodyMat = new THREE.MeshLambertMaterial({ color: 0x202730 });
+      const coolerHeaderMat = new THREE.MeshBasicMaterial({ color: 0x5ab2db });
+      const coolerDoorTextures = [0, 1, 2, 3].map((i) => makeCoolerDoorTexture(i));
 
       function buildCoolerBank(x, z, count, rotY = 0) {
         const doorW = 1.05;
@@ -1392,47 +1640,39 @@
         cabinet.position.y = h / 2;
         group.add(cabinet);
 
+        const doorGeo = new THREE.PlaneGeometry(doorW - 0.06, h - 0.28);
         for (let i = 0; i < count; i++) {
-          const tex = makeCoolerDoorTexture(i + Math.round(x + z));
-          const doorMat = new THREE.MeshStandardMaterial({
+          const tex = coolerDoorTextures[(i + Math.abs(Math.round(x))) % coolerDoorTextures.length];
+          const doorMat = new THREE.MeshPhongMaterial({
             map: tex,
-            emissive: new THREE.Color(0x5ec6f2),
+            emissive: new THREE.Color(0x3a94bd),
             emissiveMap: tex,
-            emissiveIntensity: 0.55,
-            roughness: 0.25,
+            emissiveIntensity: 0.36,
+            shininess: 50,
           });
-          const door = new THREE.Mesh(new THREE.PlaneGeometry(doorW - 0.06, h - 0.28), doorMat);
+          const door = new THREE.Mesh(doorGeo, doorMat);
           door.position.set(-totalW / 2 + doorW * (i + 0.5), h / 2 + 0.02, d / 2 + 0.01);
           group.add(door);
         }
 
-        // Top glowing header strip
-        const header = new THREE.Mesh(
-          new THREE.BoxGeometry(totalW, 0.18, 0.04),
-          new THREE.MeshBasicMaterial({ color: 0x8ad8ff })
-        );
-        header.position.set(0, h - 0.09, d / 2 + 0.01);
+        const header = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.16, 0.04), coolerHeaderMat);
+        header.position.set(0, h - 0.08, d / 2 + 0.01);
         group.add(header);
 
         scene.add(group);
-
-        if (Math.abs(Math.sin(rotY)) > 0.5) {
-          addCollider(x, z, d + 0.1, totalW + 0.15, "cooler");
-        } else {
-          addCollider(x, z, totalW + 0.15, d + 0.1, "cooler");
-        }
+        if (Math.abs(Math.sin(rotY)) > 0.5) addCollider(x, z, d + 0.1, totalW + 0.15, "cooler");
+        else addCollider(x, z, totalW + 0.15, d + 0.1, "cooler");
       }
 
-      // Back wall coolers (Z = -8.45)
       buildCoolerBank(-1.6, -8.45, 4, 0);
       buildCoolerBank( 3.2, -8.45, 3, 0);
-      // Right wall coolers (X = 6.45)
       buildCoolerBank( 6.45, -4.2, 4, -Math.PI / 2);
 
       // =========================================================================
-      // 9. ABANDONED DEBRIS (Cardboard boxes, fallen cans, snack bags, shopping basket)
+      // 9. ABANDONED DEBRIS (Shared Geometries & Realistic Cardboard Texture)
       // =========================================================================
-      const boxMat = new THREE.MeshStandardMaterial({ color: 0x8c6844, roughness: 0.9 });
+      const cardboardMat = new THREE.MeshLambertMaterial({ map: makeCardboardTexture() });
+      const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
       const debrisBoxes = [
         [-0.7, 2.7, 0.55, 0.42, 0.48, 0.3],
         [-3.9, 3.6, 0.50, 0.38, 0.44, -0.4],
@@ -1442,161 +1682,245 @@
         [-5.2, -5.3, 0.44, 0.34, 0.40, 0.5],
       ];
       debrisBoxes.forEach(([x, z, w, h, d, ry]) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+        const m = new THREE.Mesh(unitBoxGeo, cardboardMat);
+        m.scale.set(w, h, d);
         m.position.set(x, h / 2, z);
         m.rotation.y = ry;
         scene.add(m);
       });
 
-      // Overturned wire shopping cart / basket in main aisle (just like reference image!)
-      const wireMat = new THREE.MeshStandardMaterial({ color: 0x7b8694, roughness: 0.45, metalness: 0.7, wireframe: true });
-      const cart = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.46, 0.92), wireMat);
+      const cart = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.46, 0.92),
+        new THREE.MeshBasicMaterial({ color: 0x687482, wireframe: true })
+      );
       cart.position.set(-0.35, 0.28, 0.8);
       cart.rotation.set(0.12, 0.55, 1.38);
       scene.add(cart);
 
-      // Scattered fallen snack bags & drink cans on floor
-      const snackColors = [0xdc2626, 0xeab308, 0x2563eb, 0x16a34a, 0xf97316];
-      for (let i = 0; i < 36; i++) {
-        const sx = (Math.random() - 0.5) * (STORE_W - 2.2);
-        const sz = (Math.random() - 0.5) * (STORE_D - 2.4);
+      // Shared geometries & materials for scattered floor debris (zero redundant buffers)
+      const canGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.13, 7);
+      const bagGeo = new THREE.BoxGeometry(0.17, 0.035, 0.22);
+      const debrisMats = [0xb91c1c, 0xca8a04, 0x1d4ed8, 0x15803d, 0xc2410c].map(
+        (col) => new THREE.MeshLambertMaterial({ color: col })
+      );
+      const debrisRand = seededRand(505);
+      for (let i = 0; i < 28; i++) {
+        const sx = (debrisRand() - 0.5) * (STORE_W - 2.2);
+        const sz = (debrisRand() - 0.5) * (STORE_D - 2.4);
         const isCan = i % 3 === 0;
-        const mat = new THREE.MeshStandardMaterial({ color: snackColors[i % snackColors.length], roughness: 0.6 });
-        const mesh = isCan
-          ? new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.13, 8), mat)
-          : new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.22), mat);
+        const mesh = new THREE.Mesh(isCan ? canGeo : bagGeo, debrisMats[i % debrisMats.length]);
         mesh.position.set(sx, isCan ? 0.04 : 0.02, sz);
-        mesh.rotation.y = Math.random() * Math.PI * 2;
+        mesh.rotation.y = debrisRand() * Math.PI * 2;
         if (isCan) mesh.rotation.z = Math.PI / 2;
         scene.add(mesh);
       }
 
       // =========================================================================
-      // 10. LOOTABLE SUPPLIES (10 Scavenge Items across the store)
+      // 10. LOOTABLE SUPPLIES (10 Scavenge Items)
       // =========================================================================
       const lootSpecs = [
-        { id: "water",   name: "น้ำดื่มแพ็ค (Bottled Water)",     loc: "ตู้แช่ด้านหลัง",      pos: [-1.5, 0.95, -7.75], color: 0x38bdf8, shape: "bottle" },
-        { id: "noodles", name: "บะหมี่ถ้วย (Cup Noodles)",         loc: "ชั้นขนมด้านขวา",      pos: [ 3.65, 1.15, 2.4],  color: 0xf97316, shape: "cup" },
-        { id: "medkit",  name: "ชุดปฐมพยาบาล (Medkit)",            loc: "หลังเคาน์เตอร์คิดเงิน", pos: [-4.95, 1.10, 6.4],  color: 0xef4444, shape: "box" },
-        { id: "battery", name: "ถ่านไฟฉาย AA (Batteries)",         loc: "หน้าเคาน์เตอร์",       pos: [-3.95, 1.08, 7.45], color: 0xfacc15, shape: "pack" },
-        { id: "canned",  name: "ปลากระป๋อง (Canned Food)",         loc: "ทางเดินกลางซ้าย",      pos: [-1.72, 1.05, -0.6], color: 0xfb7185, shape: "can" },
-        { id: "energy",  name: "เครื่องดื่มชูกำลัง (Energy Drink)", loc: "ตู้แช่ฝั่งขวา",        pos: [ 5.82, 1.05, -3.6], color: 0x22c55e, shape: "bottle" },
-        { id: "snacks",  name: "ขนมอบกรอบ (Snack Pack)",           loc: "หัวชั้นขนม",           pos: [-2.4,  1.12,  2.95], color: 0xf59e0b, shape: "pack" },
-        { id: "bandages",name: "ผ้าพันแผล (Bandages)",             loc: "ชั้นของใช้ตรงกลาง",    pos: [ 0.52, 1.12, -2.2], color: 0xe2e8f0, shape: "box" },
-        { id: "radio",   name: "วิทยุสื่อสาร (Walkie-Talkie)",     loc: "ลังมุมซ้ายหลัง",       pos: [-5.55, 0.58, -4.8], color: 0x3ddc84, shape: "pack" },
-        { id: "ammo",    name: "กล่องเสบียงฉุกเฉิน (Supply Case)",  loc: "มุมตู้แช่ขวาหลัง",     pos: [ 4.2,  0.55, -7.6], color: 0xa78bfa, shape: "box" },
+        { id: "water",    name: "น้ำดื่มแพ็ค (Bottled Water)",     loc: "ตู้แช่ด้านหลัง",      pos: [-1.5, 0.95, -7.75], color: 0x38bdf8, shape: "bottle" },
+        { id: "noodles",  name: "บะหมี่ถ้วย (Cup Noodles)",         loc: "ชั้นขนมด้านขวา",      pos: [ 3.65, 1.15, 2.4],  color: 0xf97316, shape: "cup" },
+        { id: "medkit",   name: "ชุดปฐมพยาบาล (Medkit)",            loc: "หลังเคาน์เตอร์คิดเงิน", pos: [-4.95, 1.10, 6.4],  color: 0xef4444, shape: "box" },
+        { id: "battery",  name: "ถ่านไฟฉาย AA (Batteries)",         loc: "หน้าเคาน์เตอร์",       pos: [-3.95, 1.08, 7.45], color: 0xfacc15, shape: "pack" },
+        { id: "canned",   name: "ปลากระป๋อง (Canned Food)",         loc: "ทางเดินกลางซ้าย",      pos: [-1.72, 1.05, -0.6], color: 0xfb7185, shape: "can" },
+        { id: "energy",   name: "เครื่องดื่มชูกำลัง (Energy Drink)", loc: "ตู้แช่ฝั่งขวา",        pos: [ 5.82, 1.05, -3.6], color: 0x22c55e, shape: "bottle" },
+        { id: "snacks",   name: "ขนมอบกรอบ (Snack Pack)",           loc: "หัวชั้นขนม",           pos: [-2.4,  1.12,  2.95], color: 0xf59e0b, shape: "pack" },
+        { id: "bandages", name: "ผ้าพันแผล (Bandages)",             loc: "ชั้นของใช้ตรงกลาง",    pos: [ 0.52, 1.12, -2.2], color: 0xe2e8f0, shape: "box" },
+        { id: "radio",    name: "วิทยุสื่อสาร (Walkie-Talkie)",     loc: "ลังมุมซ้ายหลัง",       pos: [-5.55, 0.58, -4.8], color: 0x3ddc84, shape: "pack" },
+        { id: "ammo",     name: "กล่องเสบียงฉุกเฉิน (Supply Case)",  loc: "มุมตู้แช่ขวาหลัง",     pos: [ 4.2,  0.55, -7.6], color: 0xa78bfa, shape: "box" },
       ];
+
+      const lootGeos = {
+        bottle: new THREE.CylinderGeometry(0.06, 0.065, 0.26, 10),
+        cup:    new THREE.CylinderGeometry(0.085, 0.06, 0.16, 10),
+        can:    new THREE.CylinderGeometry(0.07, 0.07, 0.15, 10),
+        pack:   new THREE.BoxGeometry(0.22, 0.24, 0.09),
+        box:    new THREE.BoxGeometry(0.28, 0.18, 0.22),
+      };
+      const ringGeo = new THREE.RingGeometry(0.15, 0.20, 18);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x3ddc84, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
 
       const lootItems = lootSpecs.map((spec) => {
         const group = new THREE.Group();
         group.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
 
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshLambertMaterial({
           color: spec.color,
           emissive: new THREE.Color(spec.color),
-          emissiveIntensity: 0.35,
-          roughness: 0.35,
+          emissiveIntensity: 0.28,
         });
-
-        let mesh;
-        if (spec.shape === "bottle") {
-          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.26, 12), mat);
-        } else if (spec.shape === "cup") {
-          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.16, 12), mat);
-        } else if (spec.shape === "can") {
-          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.15, 12), mat);
-        } else if (spec.shape === "pack") {
-          mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.09), mat);
-        } else {
-          mesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.22), mat);
-        }
+        const mesh = new THREE.Mesh(lootGeos[spec.shape], mat);
         group.add(mesh);
 
-        // Glowing beacon ring
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.16, 0.21, 24),
-          new THREE.MeshBasicMaterial({ color: 0x3ddc84, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
-        );
+        const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.rotation.x = -Math.PI / 2;
         ring.position.y = -0.14;
         group.add(ring);
 
         scene.add(group);
-        return { ...spec, group, mesh, ring, collected: false, baseY: spec.pos[1] };
+        return { ...spec, group, mesh, ring, collected: false };
       });
 
       // =========================================================================
-      // 11. LURKING ZOMBIES (Stylized silhouettes in back aisles for tension!)
+      // 11. ZOMBIES: REALISTIC TEXTURES + STATE MACHINE + KNOCKBACK + LIGHT LURE
       // =========================================================================
+      const zTex = makeZombieTextures();
+      const zSkinMat = new THREE.MeshLambertMaterial({ color: 0x67725e });
+      const zFaceMat = new THREE.MeshLambertMaterial({ map: zTex.face });
+      const zShirtMat = new THREE.MeshLambertMaterial({ map: zTex.shirt });
+      const zPantsMat = new THREE.MeshLambertMaterial({ color: 0x262c33 });
+
+      const zHeadMats = [zSkinMat, zSkinMat, zSkinMat, zSkinMat, zFaceMat, zSkinMat];
+      const zLegGeo = new THREE.BoxGeometry(0.15, 0.78, 0.17);
+      const zTorsoGeo = new THREE.BoxGeometry(0.46, 0.62, 0.24);
+      const zHeadGeo = new THREE.BoxGeometry(0.26, 0.28, 0.26);
+      const zArmGeo = new THREE.BoxGeometry(0.12, 0.58, 0.12);
+
       function createZombie(x, z, patrolAxis = "x", range = 1.8) {
-        const g = new THREE.Group();
-        g.position.set(x, 0, z);
+        const root = new THREE.Group();
+        root.position.set(x, 0, z);
 
-        const skinMat = new THREE.MeshStandardMaterial({ color: 0x6f7a68, roughness: 0.85 });
-        const shirtMat = new THREE.MeshStandardMaterial({ color: 0x7c7264, roughness: 0.9 });
-        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2f353b, roughness: 0.9 });
-        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
-
-        // Legs
-        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.78, 0.18), pantsMat);
+        // Lower body (legs)
+        const legL = new THREE.Mesh(zLegGeo, zPantsMat);
         legL.position.set(-0.12, 0.39, 0);
-        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.78, 0.18), pantsMat);
+        const legR = new THREE.Mesh(zLegGeo, zPantsMat);
         legR.position.set(0.12, 0.39, 0);
-        g.add(legL, legR);
+        root.add(legL, legR);
 
-        // Torso (slightly hunched forward)
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), shirtMat);
-        torso.position.set(0, 1.08, 0.04);
-        torso.rotation.x = 0.16;
-        g.add(torso);
+        // Upper body pivot (at waist Y=0.78 so knockback recoil tilts realistically!)
+        const upperBody = new THREE.Group();
+        upperBody.position.set(0, 0.78, 0);
 
-        // Head
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), skinMat);
-        head.position.set(0, 1.54, 0.11);
-        g.add(head);
+        const torso = new THREE.Mesh(zTorsoGeo, zShirtMat);
+        torso.position.set(0, 0.31, 0.03);
+        torso.rotation.x = 0.14;
+        upperBody.add(torso);
 
-        // Subtle pale eyes
-        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.02), eyeMat);
-        eyeL.position.set(-0.055, 1.56, 0.24);
-        const eyeR = eyeL.clone();
-        eyeR.position.x = 0.055;
-        g.add(eyeL, eyeR);
+        const head = new THREE.Mesh(zHeadGeo, zHeadMats);
+        head.position.set(0, 0.76, 0.10);
+        upperBody.add(head);
 
-        // Outstretched arms
-        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.58, 0.13), skinMat);
-        armL.position.set(-0.30, 1.15, 0.22);
-        armL.rotation.x = -1.1;
-        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.58, 0.13), skinMat);
-        armR.position.set(0.30, 1.15, 0.22);
-        armR.rotation.x = -0.95;
-        g.add(armL, armR);
+        // Arm pivots at shoulders
+        const armLPivot = new THREE.Group();
+        armLPivot.position.set(-0.29, 0.54, 0.04);
+        const armL = new THREE.Mesh(zArmGeo, zSkinMat);
+        armL.position.set(0, -0.24, 0);
+        armLPivot.add(armL);
 
-        scene.add(g);
+        const armRPivot = new THREE.Group();
+        armRPivot.position.set(0.29, 0.54, 0.04);
+        const armR = new THREE.Mesh(zArmGeo, zSkinMat);
+        armR.position.set(0, -0.24, 0);
+        armRPivot.add(armR);
+
+        upperBody.add(armLPivot, armRPivot);
+        root.add(upperBody);
+        scene.add(root);
+
         return {
-          group: g, legL, legR, armL, armR, head,
-          homeX: x, homeZ: z, patrolAxis, range,
+          group: root,
+          upperBody,
+          legL, legR,
+          armLPivot, armRPivot,
+          head,
+          homeX: x, homeZ: z,
+          patrolAxis, range,
+          patrolDir: 1,
+          state: "patrol",       // "patrol" | "investigate" | "chase" | "knockback"
+          lureTarget: new THREE.Vector3(x, 0, z),
+          lureTimer: 0,
+          knockVelX: 0,
+          knockVelZ: 0,
+          knockTimer: 0,         // > 0 while flying back & stunned
+          grabCooldown: 0,
           phase: Math.random() * Math.PI * 2,
-          alerted: false,
+          luredByLight: false,
         };
       }
 
-      const zombies = [
-        createZombie(-0.6, -5.8, "x", 1.7),
-        createZombie( 3.1, -6.2, "x", 1.3),
-        createZombie(-4.7, -2.5, "z", 2.0),
+      const zombieSpawns = [
+        [-0.6, -5.8, "x", 1.7],
+        [ 3.1, -6.2, "x", 1.3],
+        [-4.7, -2.5, "z", 2.0],
       ];
+      const zombies = zombieSpawns.map((s) => createZombie(...s));
+
+      // Fast 2D ray-vs-AABB line-of-sight check (so flashlight doesn't lure through solid shelves)
+      function hasLineOfSight(x0, z0, x1, z1) {
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          if (b.label === "counter") continue; // Can shine over low checkout counter
+          let tmin = 0;
+          let tmax = 1;
+          if (Math.abs(dx) < 1e-6) {
+            if (x0 < b.minX || x0 > b.maxX) continue;
+          } else {
+            let t1 = (b.minX - x0) / dx;
+            let t2 = (b.maxX - x0) / dx;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1);
+            tmax = Math.min(tmax, t2);
+            if (tmin > tmax) continue;
+          }
+          if (Math.abs(dz) < 1e-6) {
+            if (z0 < b.minZ || z0 > b.maxZ) continue;
+          } else {
+            let t1 = (b.minZ - z0) / dz;
+            let t2 = (b.maxZ - z0) / dz;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1);
+            tmax = Math.min(tmax, t2);
+            if (tmin > tmax) continue;
+          }
+          if (tmin <= tmax && tmax >= 0 && tmin <= 1) return false;
+        }
+        return true;
+      }
+
+      // Reusable collision resolver for both player and zombies
+      function resolveEntityCollisions(pos, radius) {
+        const halfW = STORE_W / 2 - radius - 0.18;
+        const halfD = STORE_D / 2 - radius - 0.18;
+        pos.x = THREE.MathUtils.clamp(pos.x, -halfW, halfW);
+        pos.z = THREE.MathUtils.clamp(pos.z, -halfD, halfD);
+
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          const closestX = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
+          const closestZ = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
+          const dx = pos.x - closestX;
+          const dz = pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < radius * radius) {
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const push = radius - dist;
+              pos.x += (dx / dist) * push;
+              pos.z += (dz / dist) * push;
+            } else {
+              const dl = Math.abs(pos.x - b.minX);
+              const dr = Math.abs(b.maxX - pos.x);
+              const dt = Math.abs(pos.z - b.minZ);
+              const db = Math.abs(b.maxZ - pos.z);
+              const m = Math.min(dl, dr, dt, db);
+              if (m === dl) pos.x = b.minX - radius;
+              else if (m === dr) pos.x = b.maxX + radius;
+              else if (m === dt) pos.z = b.minZ - radius;
+              else pos.z = b.maxZ + radius;
+            }
+          }
+        }
+      }
 
       // =========================================================================
       // 12. CONTROLS: MULTI-TOUCH JOYSTICK + DRAG LOOK + GYROSCOPE + KEYBOARD
       // =========================================================================
       const joyZone = document.getElementById("joystick-zone");
       const joyKnob = document.getElementById("joystick-knob");
-      const joyState = {
-        active: false,
-        pointerId: null,
-        vx: 0, // -1..1 (strafe)
-        vy: 0, // -1..1 (forward/backward; +1 = forward)
-      };
+      const joyState = { active: false, pointerId: null, vx: 0, vy: 0 };
 
       function updateJoystickFromClient(clientX, clientY) {
         const rect = joyZone.getBoundingClientRect();
@@ -1606,13 +1930,10 @@
         let dx = clientX - cx;
         let dy = clientY - cy;
         const dist = Math.hypot(dx, dy);
-        if (dist > maxR) {
-          dx = (dx / dist) * maxR;
-          dy = (dy / dist) * maxR;
-        }
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
         joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
         joyState.vx = dx / maxR;
-        joyState.vy = -dy / maxR; // up on screen = forward (+1)
+        joyState.vy = -dy / maxR;
       }
 
       function resetJoystick() {
@@ -1636,20 +1957,10 @@
         e.stopPropagation();
         updateJoystickFromClient(e.clientX, e.clientY);
       });
-      joyZone.addEventListener("pointerup", (e) => {
-        if (e.pointerId === joyState.pointerId) resetJoystick();
-      });
-      joyZone.addEventListener("pointercancel", (e) => {
-        if (e.pointerId === joyState.pointerId) resetJoystick();
-      });
+      joyZone.addEventListener("pointerup", (e) => { if (e.pointerId === joyState.pointerId) resetJoystick(); });
+      joyZone.addEventListener("pointercancel", (e) => { if (e.pointerId === joyState.pointerId) resetJoystick(); });
 
-      // Touch / Mouse Drag Look on empty screen (independent pointerId!)
-      const dragLook = {
-        active: false,
-        pointerId: null,
-        lastX: 0,
-        lastY: 0,
-      };
+      const dragLook = { active: false, pointerId: null, lastX: 0, lastY: 0 };
       const LOOK_SENSITIVITY = 0.0042;
       const MAX_PITCH = THREE.MathUtils.degToRad(78);
 
@@ -1662,23 +1973,19 @@
         dragLook.lastY = e.clientY;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       });
-
       canvas.addEventListener("pointermove", (e) => {
         if (!dragLook.active || e.pointerId !== dragLook.pointerId) return;
         const dx = e.clientX - dragLook.lastX;
         const dy = e.clientY - dragLook.lastY;
         dragLook.lastX = e.clientX;
         dragLook.lastY = e.clientY;
-
         if (gyro.enabled) {
-          // Even in Gyro mode, horizontal drag lets the player recenter/turn comfortably!
           gyro.yawOffset -= dx * LOOK_SENSITIVITY;
         } else {
           player.yaw -= dx * LOOK_SENSITIVITY;
           player.pitch = THREE.MathUtils.clamp(player.pitch - dy * LOOK_SENSITIVITY, -MAX_PITCH, MAX_PITCH);
         }
       });
-
       function endDragLook(e) {
         if (dragLook.active && e.pointerId === dragLook.pointerId) {
           dragLook.active = false;
@@ -1688,25 +1995,19 @@
       canvas.addEventListener("pointerup", endDragLook);
       canvas.addEventListener("pointercancel", endDragLook);
 
-      // Keyboard fallback for desktop testing
       const keys = {};
       window.addEventListener("keydown", (e) => {
         const k = e.key.toLowerCase();
         keys[k] = true;
-        if (k === "e" || k === " ") {
-          attemptPickup();
-        } else if (k === "f") {
-          toggleFlashlight();
-        } else if (k === "c" || k === "shift") {
-          toggleCrouch();
-        }
+        if (player.dead) return;
+        if (k === "e" || k === " ") attemptPickup();
+        else if (k === "f") toggleFlashlight();
+        else if (k === "c" || k === "shift") toggleCrouch();
       });
-      window.addEventListener("keyup", (e) => {
-        keys[e.key.toLowerCase()] = false;
-      });
+      window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 
       // =========================================================================
-      // 13. GYROSCOPE LOOK CONTROLLER (Quaternion-based, iOS & Android safe)
+      // 13. GYROSCOPE LOOK CONTROLLER
       // =========================================================================
       const gyro = {
         enabled: false,
@@ -1734,20 +2035,17 @@
       function onDeviceOrientation(e) {
         if (!gyro.enabled) return;
         if (e.alpha === null && e.beta === null && e.gamma === null) return;
-
         const alpha = THREE.MathUtils.degToRad(e.alpha || 0);
         const beta  = THREE.MathUtils.degToRad(e.beta || 0);
         const gamma = THREE.MathUtils.degToRad(e.gamma || 0);
         const orient = getScreenOrientationRad();
 
-        // Standard W3C DeviceOrientation -> Three.js camera quaternion
         gyro._euler.set(beta, alpha, -gamma, "YXZ");
         gyro.targetQuat.setFromEuler(gyro._euler);
         gyro.targetQuat.multiply(gyro._q1);
         gyro.targetQuat.multiply(gyro._q0.setFromAxisAngle(gyro._zee, -orient));
 
         if (gyro.needsCalibrate) {
-          // Align sensor's current yaw with player's current yaw so toggling Gyro doesn't jump!
           gyro._fwd.set(0, 0, -1).applyQuaternion(gyro.targetQuat);
           const sensorYaw = Math.atan2(-gyro._fwd.x, -gyro._fwd.z);
           gyro.yawOffset = player.yaw - sensorYaw;
@@ -1771,17 +2069,15 @@
       async function setGyroEnabled(wantEnable) {
         if (!wantEnable) {
           gyro.enabled = false;
-          window.removeEventListener("deviceorientation", onDeviceOrientation);
+          window.removeEventListener("deviceorientation", onDeviceOrientation, true);
           updateGyroUI();
           showToast("เปลี่ยนเป็นโหมด Touch Pan (ลากหน้าจอเพื่อหันหน้า)");
           return;
         }
-
         if (typeof window.DeviceOrientationEvent === "undefined") {
           showToast("อุปกรณ์นี้ไม่รองรับ Gyroscope — ใช้การลากหน้าจอแทน");
           return;
         }
-
         try {
           if (typeof window.DeviceOrientationEvent.requestPermission === "function") {
             const res = await window.DeviceOrientationEvent.requestPermission();
@@ -1790,19 +2086,16 @@
               return;
             }
           }
-        } catch (err) {
+        } catch (_) {
           showToast("ไม่สามารถขอสิทธิ์ Gyroscope ได้");
           return;
         }
-
         gyro.enabled = true;
         gyro.hasData = false;
         gyro.needsCalibrate = true;
         window.addEventListener("deviceorientation", onDeviceOrientation, true);
         updateGyroUI();
         showToast("เปิดโหมด Gyroscope แล้ว — หมุนมือถือเพื่อหันหน้า");
-
-        // Fallback hint if desktop browser fires no sensor events
         setTimeout(() => {
           if (gyro.enabled && !gyro.hasData) {
             showToast("ไม่พบสัญญาณ Gyroscope (สามารถลากหน้าจอหันได้เช่นกัน)");
@@ -1817,9 +2110,10 @@
       });
 
       // =========================================================================
-      // 14. HUD ACTIONS, LOOT INTERACTION & COLLISION
+      // 14. HUD ACTIONS, LOOT INTERACTION & RESTART
       // =========================================================================
       const lootCounterEl = document.getElementById("loot-counter");
+      const fpsCounterEl = document.getElementById("fps-counter");
       const statusBannerEl = document.getElementById("status-banner");
       const lootPromptEl = document.getElementById("loot-prompt");
       const lootPromptNameEl = document.getElementById("loot-prompt-name");
@@ -1835,6 +2129,9 @@
       const noiseBarsEls = Array.from(document.querySelectorAll("#noise-bars span"));
       const vignetteEl = document.getElementById("vignette");
       const toastEl = document.getElementById("toast");
+      const introOverlay = document.getElementById("intro-overlay");
+      const gameoverOverlay = document.getElementById("gameover-overlay");
+      const gameoverSummaryEl = document.getElementById("gameover-summary");
 
       let toastTimer = null;
       function showToast(msg) {
@@ -1860,9 +2157,10 @@
         ensureAudio();
         player.flashlightOn = !player.flashlightOn;
         flashlight.visible = player.flashlightOn;
-        flashFill.visible = player.flashlightOn;
         btnFlashlight.classList.toggle("active", player.flashlightOn);
+        if (!player.flashlightOn) btnFlashlight.classList.remove("lure-warn");
         playFlashlightClick();
+        showToast(player.flashlightOn ? "เปิดไฟฉาย (ระวังแสงล่อผู้ติดเชื้อ!)" : "ปิดไฟฉาย — ซ่อนตัวในความมืด");
       }
 
       function toggleCrouch() {
@@ -1874,18 +2172,13 @@
 
       btnFlashlight.addEventListener("click", (e) => { e.stopPropagation(); toggleFlashlight(); });
       btnCrouch.addEventListener("click", (e) => { e.stopPropagation(); toggleCrouch(); });
-      btnBag.addEventListener("click", (e) => {
-        e.stopPropagation();
-        renderBagList();
-        bagModal.classList.add("open");
-      });
+      btnBag.addEventListener("click", (e) => { e.stopPropagation(); renderBagList(); bagModal.classList.add("open"); });
       document.getElementById("btn-close-bag").addEventListener("click", () => bagModal.classList.remove("open"));
       bagModal.addEventListener("click", (e) => { if (e.target === bagModal) bagModal.classList.remove("open"); });
 
       let focusedLoot = null;
-
       function attemptPickup() {
-        if (!focusedLoot || focusedLoot.collected) return;
+        if (player.dead || !focusedLoot || focusedLoot.collected) return;
         ensureAudio();
         focusedLoot.collected = true;
         focusedLoot.group.visible = false;
@@ -1909,8 +2202,46 @@
       btnPickup.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
       lootPromptEl.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
 
-      // Intro overlay start buttons
-      const introOverlay = document.getElementById("intro-overlay");
+      function resetGame() {
+        player.pos.set(-2.1, 1.62, 6.2);
+        player.yaw = -0.22;
+        player.pitch = -0.04;
+        player.hp = 100;
+        player.stamina = 100;
+        player.crouching = false;
+        player.dead = false;
+        player.hitShake = 0;
+        player.hitFlashTimer = 0;
+        player.shoveBannerTimer = 0;
+        btnCrouch.classList.remove("active");
+        vignetteEl.classList.remove("danger", "hit-flash");
+        resetJoystick();
+
+        lootItems.forEach((it) => {
+          it.collected = false;
+          it.group.visible = true;
+        });
+        lootCounterEl.textContent = `LOOT: 0 / ${lootItems.length}`;
+
+        zombies.forEach((z, idx) => {
+          const [sx, sz] = zombieSpawns[idx];
+          z.group.position.set(sx, 0, sz);
+          z.state = "patrol";
+          z.lureTimer = 0;
+          z.knockTimer = 0;
+          z.knockVelX = 0;
+          z.knockVelZ = 0;
+          z.grabCooldown = 0;
+          z.luredByLight = false;
+          z.upperBody.rotation.set(0, 0, 0);
+        });
+
+        gameoverOverlay.classList.add("hidden");
+        statusBannerEl.textContent = "SCAVENGE SUPPLIES — WATCH YOUR FLASHLIGHT";
+        statusBannerEl.className = "";
+        showToast("เริ่มสำรวจใหม่ — ระวังผู้ติดเชื้อ!");
+      }
+
       document.getElementById("btn-start-touch").addEventListener("click", () => {
         ensureAudio();
         introOverlay.classList.add("hidden");
@@ -1920,48 +2251,13 @@
         introOverlay.classList.add("hidden");
         await setGyroEnabled(true);
       });
-
-      // AABB Circle vs Box sliding collision
-      function resolveCollisions(pos) {
-        const r = player.radius;
-        // Keep inside store walls
-        const halfW = STORE_W / 2 - r - 0.18;
-        const halfD = STORE_D / 2 - r - 0.18;
-        pos.x = THREE.MathUtils.clamp(pos.x, -halfW, halfW);
-        pos.z = THREE.MathUtils.clamp(pos.z, -halfD, halfD);
-
-        // Push out of shelves, counters, coolers
-        for (let i = 0; i < colliders.length; i++) {
-          const b = colliders[i];
-          const closestX = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
-          const closestZ = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
-          const dx = pos.x - closestX;
-          const dz = pos.z - closestZ;
-          const distSq = dx * dx + dz * dz;
-          if (distSq < r * r) {
-            if (distSq > 1e-6) {
-              const dist = Math.sqrt(distSq);
-              const push = r - dist;
-              pos.x += (dx / dist) * push;
-              pos.z += (dz / dist) * push;
-            } else {
-              // Inside box center fallback: push along shallowest axis
-              const dl = Math.abs(pos.x - b.minX);
-              const dr = Math.abs(b.maxX - pos.x);
-              const dt = Math.abs(pos.z - b.minZ);
-              const db = Math.abs(b.maxZ - pos.z);
-              const m = Math.min(dl, dr, dt, db);
-              if (m === dl) pos.x = b.minX - r;
-              else if (m === dr) pos.x = b.maxX + r;
-              else if (m === dt) pos.z = b.minZ - r;
-              else pos.z = b.maxZ + r;
-            }
-          }
-        }
-      }
+      document.getElementById("btn-restart").addEventListener("click", () => {
+        ensureAudio();
+        resetGame();
+      });
 
       // =========================================================================
-      // 15. TACTICAL MINIMAP RADAR RENDERER
+      // 15. TACTICAL MINIMAP RADAR (Throttled to ~15fps to save CPU/GPU!)
       // =========================================================================
       const radarCanvas = document.getElementById("radar-canvas");
       const rCtx = radarCanvas.getContext("2d");
@@ -1971,11 +2267,10 @@
         const h = radarCanvas.height;
         const cx = w / 2;
         const cy = h / 2;
-        const scale = 6.2; // pixels per meter
+        const scale = 6.2;
 
         rCtx.clearRect(0, 0, w, h);
 
-        // Subtle radar rings & crosshairs
         rCtx.strokeStyle = "rgba(255, 255, 255, 0.12)";
         rCtx.lineWidth = 1;
         [24, 48, 72].forEach((r) => {
@@ -1984,25 +2279,23 @@
         rCtx.beginPath(); rCtx.moveTo(cx, 6); rCtx.lineTo(cx, h - 6); rCtx.stroke();
         rCtx.beginPath(); rCtx.moveTo(6, cy); rCtx.lineTo(w - 6, cy); rCtx.stroke();
 
-        // Store footprint (North-up fixed)
         rCtx.save();
         rCtx.translate(cx, cy);
 
-        // Store outline
         rCtx.fillStyle = "rgba(180, 200, 220, 0.14)";
-        rCtx.strokeStyle = "rgba(220, 235, 250, 0.5)";
+        rCtx.strokeStyle = "rgba(220, 235, 250, 0.48)";
         rCtx.lineWidth = 1.5;
         rCtx.fillRect((-STORE_W / 2) * scale, (-STORE_D / 2) * scale, STORE_W * scale, STORE_D * scale);
         rCtx.strokeRect((-STORE_W / 2) * scale, (-STORE_D / 2) * scale, STORE_W * scale, STORE_D * scale);
 
-        // Shelves / counters / coolers
         rCtx.fillStyle = "rgba(200, 215, 230, 0.34)";
-        for (const b of colliders) {
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
           rCtx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
         }
 
-        // Uncollected Loot (green dots)
-        for (const it of lootItems) {
+        for (let i = 0; i < lootItems.length; i++) {
+          const it = lootItems[i];
           if (it.collected) continue;
           rCtx.fillStyle = "#3ddc84";
           rCtx.beginPath();
@@ -2010,38 +2303,32 @@
           rCtx.fill();
         }
 
-        // Zombies (pulsing red dots)
-        for (const z of zombies) {
-          rCtx.fillStyle = "#ef4444";
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          rCtx.fillStyle = z.state === "knockback" ? "#facc15" : (z.luredByLight ? "#fb923c" : "#ef4444");
           rCtx.beginPath();
-          rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.2, 0, Math.PI * 2);
+          rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.3, 0, Math.PI * 2);
           rCtx.fill();
         }
 
-        // Player position + FOV cone
         const px = player.pos.x * scale;
         const pz = player.pos.z * scale;
-        // In Three.js, yaw=0 faces -Z (up on radar). Positive yaw turns left (-X).
         const headingRad = -player.yaw - Math.PI / 2;
 
-        // FOV wedge
-        rCtx.fillStyle = "rgba(255, 255, 255, 0.18)";
+        // Flashlight / FOV wedge (brighter when flashlight ON)
+        rCtx.fillStyle = player.flashlightOn ? "rgba(255, 244, 200, 0.28)" : "rgba(255, 255, 255, 0.12)";
         rCtx.beginPath();
         rCtx.moveTo(px, pz);
-        rCtx.arc(px, pz, 28, headingRad - 0.55, headingRad + 0.55);
+        rCtx.arc(px, pz, player.flashlightOn ? 34 : 22, headingRad - 0.5, headingRad + 0.5);
         rCtx.closePath();
         rCtx.fill();
 
-        // Player arrow
         rCtx.save();
         rCtx.translate(px, pz);
         rCtx.rotate(headingRad + Math.PI / 2);
         rCtx.fillStyle = "#ffffff";
         rCtx.beginPath();
-        rCtx.moveTo(0, -6);
-        rCtx.lineTo(4.2, 4.5);
-        rCtx.lineTo(0, 2);
-        rCtx.lineTo(-4.2, 4.5);
+        rCtx.moveTo(0, -6); rCtx.lineTo(4.2, 4.5); rCtx.lineTo(0, 2); rCtx.lineTo(-4.2, 4.5);
         rCtx.closePath();
         rCtx.fill();
         rCtx.restore();
@@ -2050,55 +2337,77 @@
       }
 
       // =========================================================================
-      // 16. MAIN ANIMATION LOOP
+      // 16. MAIN ANIMATION LOOP (Zero Per-Frame Allocations)
       // =========================================================================
       const clock = new THREE.Clock();
       const camForward = new THREE.Vector3();
       const camRight = new THREE.Vector3();
       const moveVec = new THREE.Vector3();
       const tmpEuler = new THREE.Euler(0, 0, 0, "YXZ");
-      const toLoot = new THREE.Vector3();
+      const toVec = new THREE.Vector3();
+      const flashOffset = new THREE.Vector3();
+
+      let radarAccum = 0;
+      let fpsFrames = 0;
+      let fpsTime = 0;
 
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
         const elapsed = clock.elapsedTime;
 
-        // 1) Update Camera Orientation (Gyro or Touch Pan)
-        if (gyro.enabled && gyro.hasData) {
-          gyro.currentQuat.slerp(gyro.targetQuat, Math.min(1, dt * 10));
-          gyro._offsetQuat.setFromAxisAngle(gyro._yAxis, gyro.yawOffset);
-          camera.quaternion.copy(gyro._offsetQuat).multiply(gyro.currentQuat);
-
-          // Sync yaw/pitch from active quaternion so switching back to Touch Pan is seamless
-          tmpEuler.setFromQuaternion(camera.quaternion, "YXZ");
-          player.yaw = tmpEuler.y;
-          player.pitch = THREE.MathUtils.clamp(tmpEuler.x, -MAX_PITCH, MAX_PITCH);
-        } else {
-          tmpEuler.set(player.pitch, player.yaw, 0, "YXZ");
-          camera.quaternion.setFromEuler(tmpEuler);
+        // FPS counter (updates every 0.5s)
+        fpsFrames++;
+        fpsTime += dt;
+        if (fpsTime >= 0.5) {
+          fpsCounterEl.textContent = `FPS: ${Math.round(fpsFrames / fpsTime)}`;
+          fpsFrames = 0;
+          fpsTime = 0;
         }
 
-        // 2) Gather Movement Input (Joystick + Keyboard)
-        let inX = joyState.vx;
-        let inY = joyState.vy;
-        if (keys["w"] || keys["arrowup"]) inY += 1;
-        if (keys["s"] || keys["arrowdown"]) inY -= 1;
-        if (keys["d"] || keys["arrowright"]) inX += 1;
-        if (keys["a"] || keys["arrowleft"]) inX -= 1;
+        // 1) Camera Orientation
+        if (!player.dead) {
+          if (gyro.enabled && gyro.hasData) {
+            gyro.currentQuat.slerp(gyro.targetQuat, Math.min(1, dt * 10));
+            gyro._offsetQuat.setFromAxisAngle(gyro._yAxis, gyro.yawOffset);
+            camera.quaternion.copy(gyro._offsetQuat).multiply(gyro.currentQuat);
+            tmpEuler.setFromQuaternion(camera.quaternion, "YXZ");
+            player.yaw = tmpEuler.y;
+            player.pitch = THREE.MathUtils.clamp(tmpEuler.x, -MAX_PITCH, MAX_PITCH);
+          } else {
+            // Subtle camera jolt when shoved/hit
+            const shakeX = player.hitShake > 0 ? (Math.random() - 0.5) * 0.14 * player.hitShake : 0;
+            const shakeY = player.hitShake > 0 ? (Math.random() - 0.5) * 0.10 * player.hitShake : 0;
+            tmpEuler.set(player.pitch + shakeY, player.yaw + shakeX, 0, "YXZ");
+            camera.quaternion.setFromEuler(tmpEuler);
+          }
+        }
+        if (player.hitShake > 0) player.hitShake = Math.max(0, player.hitShake - dt * 3.5);
+        if (player.hitFlashTimer > 0) {
+          player.hitFlashTimer -= dt;
+          if (player.hitFlashTimer <= 0) vignetteEl.classList.remove("hit-flash");
+        }
+        if (player.shoveBannerTimer > 0) player.shoveBannerTimer -= dt;
 
+        // 2) Player Movement
+        let inX = 0, inY = 0;
+        if (!player.dead && introOverlay.classList.contains("hidden")) {
+          inX = joyState.vx;
+          inY = joyState.vy;
+          if (keys["w"] || keys["arrowup"]) inY += 1;
+          if (keys["s"] || keys["arrowdown"]) inY -= 1;
+          if (keys["d"] || keys["arrowright"]) inX += 1;
+          if (keys["a"] || keys["arrowleft"]) inX -= 1;
+        }
         const mag = Math.hypot(inX, inY);
         if (mag > 1) { inX /= mag; inY /= mag; }
-
         const isMoving = mag > 0.08;
         const baseSpeed = player.crouching ? 1.65 : 3.2;
 
-        // Move relative to camera's horizontal facing direction
         camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
         camForward.y = 0;
         if (camForward.lengthSq() > 1e-5) camForward.normalize();
         else camForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-
         camRight.set(-camForward.z, 0, camForward.x);
 
         if (isMoving) {
@@ -2107,9 +2416,8 @@
             .addScaledVector(camRight, inX)
             .multiplyScalar(baseSpeed * dt);
           player.pos.add(moveVec);
-          resolveCollisions(player.pos);
+          resolveEntityCollisions(player.pos, player.radius);
 
-          // Head bobbing & footstep sound
           const bobRate = player.crouching ? 6.5 : 10.2;
           player.bobPhase += dt * bobRate * Math.min(1, mag);
           const stepIndex = Math.floor(player.bobPhase / Math.PI);
@@ -2117,64 +2425,55 @@
             player.lastStepPhase = stepIndex;
             playFootstep(player.crouching);
           }
-
-          player.stamina = Math.max(20, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
+          player.stamina = Math.max(15, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
         } else {
           player.stamina = Math.min(100, player.stamina + 9 * dt);
         }
 
-        // Smooth eye height (stand vs crouch) + head-bob
         const targetEyeY = player.crouching ? 1.12 : 1.62;
         const bobOffset = isMoving ? Math.sin(player.bobPhase) * (player.crouching ? 0.02 : 0.042) : 0;
         player.pos.y += (targetEyeY - player.pos.y) * Math.min(1, dt * 9);
         camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
 
-        // 3) Update Flashlight attached to camera
+        // 3) Update Flashlight (Zero allocations)
+        camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
         if (player.flashlightOn) {
-          camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
           camRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
-          flashlight.position.copy(camera.position)
-            .addScaledVector(camRight, 0.16)
-            .add(new THREE.Vector3(0, -0.14, 0));
-          flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 6.5);
-          flashFill.position.copy(camera.position).addScaledVector(camForward, 0.5);
+          flashOffset.copy(camera.position).addScaledVector(camRight, 0.16);
+          flashOffset.y -= 0.14;
+          flashlight.position.copy(flashOffset);
+          flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 7.0);
         }
 
-        // 4) Flickering Ceiling Fluorescents
-        for (const f of flickeringLights) {
-          const n = Math.sin(elapsed * 23 + f.seed) * Math.sin(elapsed * 7.1 + f.seed * 2);
-          const dip = n > 0.72 ? 0.12 : 1.0;
-          f.light.intensity = f.baseInt * dip;
-          f.tubeMat.color.setHex(dip < 0.5 ? 0x3b4852 : 0xe6f7ff);
+        // 4) Single Dim Flickering Ceiling Fluorescent
+        if (flickerLight) {
+          const n = Math.sin(elapsed * 21.3) * Math.sin(elapsed * 6.7);
+          const dip = n > 0.62 ? 0.04 : 0.22;
+          flickerLight.intensity = dip;
+          flickerTubeMat.color.setHex(dip < 0.1 ? 0x263138 : 0x89bfd1);
         }
 
-        // 5) Animate Loot Items & Check Nearest Aimed Loot
+        // 5) Animate Loot & Check Nearest Aimed Item
         let bestLoot = null;
         let bestScore = Infinity;
-        camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
-
-        for (const it of lootItems) {
+        for (let i = 0; i < lootItems.length; i++) {
+          const it = lootItems[i];
           if (it.collected) continue;
           it.mesh.rotation.y = elapsed * 1.4;
-          it.mesh.position.y = Math.sin(elapsed * 2.6 + it.pos[0]) * 0.035;
-          const s = 1 + Math.sin(elapsed * 4.2) * 0.12;
-          it.ring.scale.set(s, s, 1);
+          it.mesh.position.y = Math.sin(elapsed * 2.6 + it.pos[0]) * 0.032;
 
-          toLoot.subVectors(it.group.position, camera.position);
-          const dist = toLoot.length();
+          toVec.subVectors(it.group.position, camera.position);
+          const dist = toVec.length();
           if (dist < 2.65) {
-            const dot = toLoot.normalize().dot(camForward);
+            const dot = toVec.multiplyScalar(1 / dist).dot(camForward);
             if (dot > 0.62) {
               const score = dist - dot * 1.4;
-              if (score < bestScore) {
-                bestScore = score;
-                bestLoot = it;
-              }
+              if (score < bestScore) { bestScore = score; bestLoot = it; }
             }
           }
         }
 
-        focusedLoot = bestLoot;
+        focusedLoot = player.dead ? null : bestLoot;
         if (focusedLoot) {
           lootPromptNameEl.textContent = focusedLoot.name;
           lootPromptEl.classList.add("visible");
@@ -2186,92 +2485,236 @@
           btnPickup.classList.remove("ready");
         }
 
-        // 6) Animate Zombies & Proximity Tension
+        // 6) Zombie AI State Machine (Patrol / Flashlight Lure / Chase / Grab + Shove Knockback!)
         let minZombieDist = Infinity;
-        for (const z of zombies) {
+        let anyLuredByLight = false;
+        const gameActive = !player.dead && introOverlay.classList.contains("hidden");
+
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          if (z.grabCooldown > 0) z.grabCooldown -= dt;
+
           const dx = player.pos.x - z.group.position.x;
           const dz = player.pos.z - z.group.position.z;
           const dist = Math.hypot(dx, dz);
           if (dist < minZombieDist) minZombieDist = dist;
 
-          // Detect player if close or noisy
-          const detectRange = player.crouching ? 3.2 : 5.4;
-          z.alerted = dist < detectRange;
+          // --- STATE: KNOCKBACK (Shoved back with stagger animation!) ---
+          if (z.state === "knockback") {
+            z.knockTimer -= dt;
+            // Slide backward with friction & wall/shelf collision
+            z.group.position.x += z.knockVelX * dt;
+            z.group.position.z += z.knockVelZ * dt;
+            resolveEntityCollisions(z.group.position, 0.34);
 
-          if (z.alerted && dist > 1.15) {
-            // Slow creepy shamble toward player
-            const spd = 0.72 * dt;
-            z.group.position.x += (dx / dist) * spd;
-            z.group.position.z += (dz / dist) * spd;
-            z.group.rotation.y = Math.atan2(dx, dz);
-            z.phase += dt * 5.2;
-          } else {
-            // Idle patrol in back aisles
-            z.phase += dt * 1.8;
-            if (z.patrolAxis === "x") {
-              const nx = z.homeX + Math.sin(z.phase * 0.45) * z.range;
-              z.group.rotation.y = Math.cos(z.phase * 0.45) > 0 ? Math.PI / 2 : -Math.PI / 2;
-              z.group.position.x = nx;
-            } else {
-              const nz = z.homeZ + Math.sin(z.phase * 0.45) * z.range;
-              z.group.rotation.y = Math.cos(z.phase * 0.45) > 0 ? 0 : Math.PI;
-              z.group.position.z = nz;
+            const friction = Math.exp(-4.8 * dt);
+            z.knockVelX *= friction;
+            z.knockVelZ *= friction;
+
+            // Dramatic knockback recoil animation (lean back, arms thrown up/back, head snaps back, wobble)
+            const t = THREE.MathUtils.clamp(z.knockTimer / 1.15, 0, 1);
+            const recoil = Math.sin(t * Math.PI); // peaks mid-knockback, recovers smoothly
+            z.upperBody.rotation.x = -0.62 * recoil;
+            z.upperBody.rotation.z = Math.sin(elapsed * 22 + i) * 0.18 * recoil;
+            z.head.rotation.x = -0.45 * recoil;
+            z.armLPivot.rotation.x = -2.25 * recoil - 1.1 * (1 - recoil);
+            z.armLPivot.rotation.z = -0.55 * recoil;
+            z.armRPivot.rotation.x = -2.05 * recoil - 0.95 * (1 - recoil);
+            z.armRPivot.rotation.z =  0.55 * recoil;
+            z.legL.rotation.x =  0.35 * recoil;
+            z.legR.rotation.x = -0.35 * recoil;
+
+            if (z.knockTimer <= 0) {
+              z.upperBody.rotation.set(0, 0, 0);
+              z.head.rotation.set(0, 0, 0);
+              z.armLPivot.rotation.z = 0;
+              z.armRPivot.rotation.z = 0;
+              z.state = "chase";
+            }
+            continue;
+          }
+
+          // --- CHECK FLASHLIGHT LURE & DETECTION ---
+          let litByBeam = false;
+          if (gameActive && player.flashlightOn && dist < 13.5 && dist > 0.5) {
+            toVec.set(
+              z.group.position.x - camera.position.x,
+              1.1 - camera.position.y,
+              z.group.position.z - camera.position.z
+            ).normalize();
+            const dot = toVec.dot(camForward);
+            if (dot > 0.80 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z)) {
+              litByBeam = true;
             }
           }
 
-          // Shambling limb sway
-          z.legL.rotation.x = Math.sin(z.phase) * 0.35;
-          z.legR.rotation.x = -Math.sin(z.phase) * 0.35;
-          z.armL.rotation.x = -1.1 + Math.sin(z.phase * 0.8) * 0.14;
-          z.armR.rotation.x = -0.95 - Math.sin(z.phase * 0.8) * 0.14;
-          z.head.rotation.z = Math.sin(z.phase * 0.6) * 0.12;
-
-          // Gentle damage if player bumps right into a zombie
-          if (dist < 1.05) {
-            player.hp = Math.max(15, player.hp - 12 * dt);
+          z.luredByLight = litByBeam;
+          if (litByBeam) {
+            anyLuredByLight = true;
+            z.lureTarget.set(player.pos.x, 0, player.pos.z);
+            z.lureTimer = 4.5; // Remembers & walks toward where the light came from!
+            z.state = dist < 7.5 ? "chase" : "investigate";
           }
+
+          // Proximity / noise detection (much shorter when flashlight OFF & crouching!)
+          const detectRange = player.flashlightOn
+            ? (player.crouching ? 4.8 : 6.8)
+            : (player.crouching ? 2.4 : 4.2);
+
+          if (gameActive && dist < detectRange && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z)) {
+            z.state = "chase";
+            z.lureTarget.set(player.pos.x, 0, player.pos.z);
+            z.lureTimer = 3.2;
+          }
+
+          // --- EXECUTE STATE: CHASE ---
+          if (z.state === "chase" && gameActive) {
+            // Grab & Shove when reaching player!
+            if (dist < 1.18 && z.grabCooldown <= 0) {
+              // 1) Reduce HP (down to 0%)
+              const dmg = 20;
+              player.hp = Math.max(0, player.hp - dmg);
+              player.hitShake = 1.0;
+              player.hitFlashTimer = 0.28;
+              player.shoveBannerTimer = 1.6;
+              vignetteEl.classList.add("hit-flash");
+              playShoveHitSound();
+
+              // 2) Push zombie away with knockback velocity & animation!
+              const awayX = dist > 0.01 ? -dx / dist : -Math.sin(player.yaw);
+              const awayZ = dist > 0.01 ? -dz / dist : -Math.cos(player.yaw);
+              z.state = "knockback";
+              z.knockVelX = awayX * 6.4;
+              z.knockVelZ = awayZ * 6.4;
+              z.knockTimer = 1.15;
+              z.grabCooldown = 1.85;
+              z.group.rotation.y = Math.atan2(dx, dz);
+
+              if (player.hp <= 0) {
+                player.dead = true;
+                const collectedCount = lootItems.filter((it) => it.collected).length;
+                gameoverSummaryEl.textContent = `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น`;
+                gameoverOverlay.classList.remove("hidden");
+              } else {
+                showToast(`โดนจับตัว! เสีย -${dmg}% HP และผลักผู้ติดเชื้อถอยออกไป`);
+              }
+              continue;
+            }
+
+            // Chase smoothly toward player (never teleporting back!)
+            if (dist > 0.95) {
+              const chaseSpeed = litByBeam ? 1.55 : 1.18;
+              z.group.position.x += (dx / dist) * chaseSpeed * dt;
+              z.group.position.z += (dz / dist) * chaseSpeed * dt;
+              resolveEntityCollisions(z.group.position, 0.34);
+              z.group.rotation.y = Math.atan2(dx, dz);
+              z.phase += dt * (litByBeam ? 7.2 : 5.6);
+            }
+
+            if (dist > detectRange + 2.8 && !litByBeam) {
+              z.lureTimer -= dt;
+              if (z.lureTimer <= 0) z.state = "patrol";
+            }
+          }
+          // --- EXECUTE STATE: INVESTIGATE (Lured by Flashlight!) ---
+          else if (z.state === "investigate" && gameActive) {
+            const ldx = z.lureTarget.x - z.group.position.x;
+            const ldz = z.lureTarget.z - z.group.position.z;
+            const ldist = Math.hypot(ldx, ldz);
+            z.lureTimer -= dt;
+
+            if (ldist > 0.55 && z.lureTimer > 0) {
+              const spd = 1.25 * dt;
+              z.group.position.x += (ldx / ldist) * spd;
+              z.group.position.z += (ldz / ldist) * spd;
+              resolveEntityCollisions(z.group.position, 0.34);
+              z.group.rotation.y = Math.atan2(ldx, ldz);
+              z.phase += dt * 5.8;
+            } else {
+              z.state = "patrol";
+            }
+          }
+          // --- EXECUTE STATE: PATROL (Smooth walking, NEVER teleports!) ---
+          else {
+            const targetX = z.patrolAxis === "x" ? z.homeX + z.patrolDir * z.range : z.homeX;
+            const targetZ = z.patrolAxis === "z" ? z.homeZ + z.patrolDir * z.range : z.homeZ;
+            const pdx = targetX - z.group.position.x;
+            const pdz = targetZ - z.group.position.z;
+            const pdist = Math.hypot(pdx, pdz);
+
+            if (pdist < 0.22) {
+              z.patrolDir *= -1;
+            } else {
+              const spd = 0.52 * dt;
+              z.group.position.x += (pdx / pdist) * spd;
+              z.group.position.z += (pdz / pdist) * spd;
+              resolveEntityCollisions(z.group.position, 0.34);
+              z.group.rotation.y = Math.atan2(pdx, pdz);
+              z.phase += dt * 2.8;
+            }
+          }
+
+          // Standard shambling limb animation
+          z.upperBody.rotation.x += (0 - z.upperBody.rotation.x) * Math.min(1, dt * 8);
+          z.upperBody.rotation.z = Math.sin(z.phase * 0.5) * 0.06;
+          z.legL.rotation.x = Math.sin(z.phase) * 0.38;
+          z.legR.rotation.x = -Math.sin(z.phase) * 0.38;
+          z.armLPivot.rotation.x = -1.25 + Math.sin(z.phase * 0.8) * 0.16;
+          z.armRPivot.rotation.x = -1.10 - Math.sin(z.phase * 0.8) * 0.16;
+          z.head.rotation.z = Math.sin(z.phase * 0.6) * 0.11;
         }
 
         // 7) Update Vitals, Noise & Alert Banner
-        const targetNoise = isMoving ? (player.crouching ? 0.32 : 0.78) : 0.12;
+        const targetNoise = isMoving ? (player.crouching ? 0.30 : 0.78) : 0.10;
         player.noise += (targetNoise - player.noise) * Math.min(1, dt * 6);
 
         hpValEl.textContent = `${Math.round(player.hp)}%`;
+        hpValEl.classList.toggle("low", player.hp <= 40);
         staminaValEl.textContent = `${Math.round(player.stamina)}%`;
 
         const litBars = Math.round(player.noise * noiseBarsEls.length);
-        noiseBarsEls.forEach((el, idx) => {
-          el.className = "";
-          if (idx < litBars) {
-            el.classList.add(idx >= 6 ? "high" : idx >= 4 ? "warn" : "on");
-          }
-        });
+        for (let i = 0; i < noiseBarsEls.length; i++) {
+          noiseBarsEls[i].className = i < litBars ? (i >= 6 ? "high" : i >= 4 ? "warn" : "on") : "";
+        }
+
+        btnFlashlight.classList.toggle("lure-warn", anyLuredByLight && player.flashlightOn);
 
         const allCollected = lootItems.every((i) => i.collected);
-        if (!allCollected) {
-          if (minZombieDist < 4.5) {
+        if (!allCollected && !player.dead) {
+          if (player.shoveBannerTimer > 0) {
+            statusBannerEl.textContent = "GRABBED! SHOVED INFECTED BACK (-20 HP)";
+            statusBannerEl.className = "alert";
+          } else if (anyLuredByLight) {
+            statusBannerEl.textContent = "⚡ FLASHLIGHT LURED INFECTED — TURN OFF LIGHT!";
+            statusBannerEl.className = "warn";
+            vignetteEl.classList.toggle("danger", minZombieDist < 2.8);
+          } else if (minZombieDist < 4.2) {
             statusBannerEl.textContent = "HOSTILE THREATS DETECTED — KEEP DISTANCE";
             statusBannerEl.className = "alert";
-            vignetteEl.classList.toggle("danger", minZombieDist < 2.2);
+            vignetteEl.classList.toggle("danger", minZombieDist < 2.4);
           } else {
-            statusBannerEl.textContent = "SCAVENGE SUPPLIES — STAY ALERT";
+            statusBannerEl.textContent = "SCAVENGE SUPPLIES — WATCH YOUR FLASHLIGHT";
             statusBannerEl.className = "";
             vignetteEl.classList.remove("danger");
           }
         }
 
-        // 8) Render Scene & Minimap Radar
+        // 8) Render 3D Scene & Throttled Minimap Radar (15fps)
         renderer.render(scene, camera);
-        drawRadar();
+        radarAccum += dt;
+        if (radarAccum >= 0.066) {
+          radarAccum = 0;
+          drawRadar();
+        }
       }
 
-      // Resize handler
       window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
+      drawRadar();
       animate();
     })();
   </script>
