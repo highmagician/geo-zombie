@@ -2731,12 +2731,10 @@
       const MAX_PITCH = THREE.MathUtils.degToRad(78);
 
       function applyLookDelta(dx, dy, sens) {
-        if (gyro.enabled) {
-          gyro.yawOffset -= dx * sens;
-        } else {
-          player.yaw -= dx * sens;
-          player.pitch = THREE.MathUtils.clamp(player.pitch - dy * sens, -MAX_PITCH, MAX_PITCH);
-        }
+        // Updates current view directly; when Gyro is ON (relative delta mode),
+        // dragging on screen seamlessly shifts both yaw & pitch center!
+        player.yaw -= dx * sens;
+        player.pitch = THREE.MathUtils.clamp(player.pitch - dy * sens, -MAX_PITCH, MAX_PITCH);
       }
 
       // Pointer Lock free mouse-look (works 360° continuously on desktop)
@@ -2894,22 +2892,23 @@
       });
 
       // =========================================================================
-      // 13. GYROSCOPE LOOK CONTROLLER
+      // 13. GYROSCOPE LOOK CONTROLLER (RELATIVE CENTER + TOUCH DRAG RECENTER)
       // =========================================================================
       const gyro = {
         enabled: false,
         hasData: false,
         needsCalibrate: false,
-        yawOffset: 0,
+        lastOrient: null,
         targetQuat: new THREE.Quaternion(),
         currentQuat: new THREE.Quaternion(),
+        prevQuat: new THREE.Quaternion(),
         _euler: new THREE.Euler(),
+        _prevEuler: new THREE.Euler(),
+        _currEuler: new THREE.Euler(),
         _q1: new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)),
         _q0: new THREE.Quaternion(),
+        _deltaQuat: new THREE.Quaternion(),
         _zee: new THREE.Vector3(0, 0, 1),
-        _yAxis: new THREE.Vector3(0, 1, 0),
-        _offsetQuat: new THREE.Quaternion(),
-        _fwd: new THREE.Vector3(),
       };
 
       function getScreenOrientationRad() {
@@ -2927,19 +2926,70 @@
         const gamma = THREE.MathUtils.degToRad(e.gamma || 0);
         const orient = getScreenOrientationRad();
 
+        // If screen orientation flipped (portrait <-> landscape), recenter without snapping view
+        if (gyro.lastOrient !== null && Math.abs(orient - gyro.lastOrient) > 0.1) {
+          gyro.needsCalibrate = true;
+        }
+        gyro.lastOrient = orient;
+
         gyro._euler.set(beta, alpha, -gamma, "YXZ");
         gyro.targetQuat.setFromEuler(gyro._euler);
         gyro.targetQuat.multiply(gyro._q1);
         gyro.targetQuat.multiply(gyro._q0.setFromAxisAngle(gyro._zee, -orient));
 
         if (gyro.needsCalibrate) {
-          gyro._fwd.set(0, 0, -1).applyQuaternion(gyro.targetQuat);
-          const sensorYaw = Math.atan2(-gyro._fwd.x, -gyro._fwd.z);
-          gyro.yawOffset = player.yaw - sensorYaw;
+          // Anchor current physical phone pose to the current in-game (player.yaw, player.pitch)
+          // without resetting to compass north or horizon pitch!
           gyro.currentQuat.copy(gyro.targetQuat);
+          gyro.prevQuat.copy(gyro.targetQuat);
           gyro.needsCalibrate = false;
         }
         gyro.hasData = true;
+      }
+
+      function applyGyroDelta(dt) {
+        if (!gyro.enabled || !gyro.hasData || gyro.needsCalibrate) return;
+
+        gyro.prevQuat.copy(gyro.currentQuat);
+        gyro.currentQuat.slerp(gyro.targetQuat, Math.min(1, dt * 12));
+
+        // Local-frame incremental rotation: qLocalDelta = prevQuat^-1 * currentQuat
+        gyro._deltaQuat.copy(gyro.prevQuat).conjugate().multiply(gyro.currentQuat);
+        if (gyro._deltaQuat.w < 0) {
+          gyro._deltaQuat.set(
+            -gyro._deltaQuat.x,
+            -gyro._deltaQuat.y,
+            -gyro._deltaQuat.z,
+            -gyro._deltaQuat.w
+          );
+        }
+        const halfAngle = Math.acos(THREE.MathUtils.clamp(gyro._deltaQuat.w, -1, 1));
+        const angle = halfAngle * 2;
+        if (angle < 1e-6) return;
+
+        const sinHalf = Math.sin(halfAngle);
+        const scale = sinHalf > 1e-6 ? angle / sinHalf : 2;
+        const localOmegaX = gyro._deltaQuat.x * scale; // Pitch delta around screen horizontal axis
+        const localOmegaY = gyro._deltaQuat.y * scale; // Local yaw delta around screen vertical axis
+
+        // World-Y yaw delta from YXZ Euler (natural when turning in a chair while holding phone tilted)
+        gyro._prevEuler.setFromQuaternion(gyro.prevQuat, "YXZ");
+        gyro._currEuler.setFromQuaternion(gyro.currentQuat, "YXZ");
+        let eulerYawDelta = gyro._currEuler.y - gyro._prevEuler.y;
+        while (eulerYawDelta > Math.PI) eulerYawDelta -= Math.PI * 2;
+        while (eulerYawDelta < -Math.PI) eulerYawDelta += Math.PI * 2;
+
+        // Smoothly blend to localOmegaY near ±90° phone tilt to prevent Euler gimbal-lock jump
+        const pitchAbs = Math.max(Math.abs(gyro._currEuler.x), Math.abs(gyro._prevEuler.x));
+        const gimbalBlend = THREE.MathUtils.clamp((pitchAbs - 1.15) / 0.30, 0, 1);
+        const dYaw = THREE.MathUtils.lerp(eulerYawDelta, localOmegaY, gimbalBlend);
+        const dPitch = localOmegaX;
+
+        // Guard against sudden OS sensor glitches
+        if (Math.abs(dYaw) < 0.7 && Math.abs(dPitch) < 0.7) {
+          player.yaw += dYaw;
+          player.pitch = THREE.MathUtils.clamp(player.pitch + dPitch, -MAX_PITCH, MAX_PITCH);
+        }
       }
 
       const gyroToggleEl = document.getElementById("gyro-toggle");
@@ -2950,7 +3000,7 @@
         gyroToggleEl.classList.toggle("gyro-on", gyro.enabled);
         gyroToggleEl.setAttribute("aria-checked", String(gyro.enabled));
         gyroTitleEl.textContent = gyro.enabled ? "GYRO MODE" : "TOUCH PAN";
-        gyroSubEl.textContent = gyro.enabled ? "(หมุนมือถือเพื่อหันหน้า)" : "(ลากหน้าจอ / กดเปิด Gyro)";
+        gyroSubEl.textContent = gyro.enabled ? "(Gyro + ลากจอปรับศูนย์ได้)" : "(ลากจอ / กดเปิด Gyro)";
       }
 
       async function setGyroEnabled(wantEnable) {
@@ -2980,15 +3030,20 @@
         gyro.enabled = true;
         gyro.hasData = false;
         gyro.needsCalibrate = true;
+        gyro.lastOrient = getScreenOrientationRad();
         window.addEventListener("deviceorientation", onDeviceOrientation, true);
         updateGyroUI();
-        showToast("เปิดโหมด Gyroscope แล้ว — หมุนมือถือเพื่อหันหน้า");
+        showToast("เปิดโหมด Gyroscope แล้ว — ยึดมุมมองปัจจุบันเป็นศูนย์ (ลากจอปรับศูนย์ได้)");
         setTimeout(() => {
           if (gyro.enabled && !gyro.hasData) {
             showToast("ไม่พบสัญญาณ Gyroscope (สามารถลากหน้าจอหันได้เช่นกัน)");
           }
         }, 1600);
       }
+
+      window.addEventListener("orientationchange", () => {
+        if (gyro.enabled) gyro.needsCalibrate = true;
+      });
 
       gyroToggleEl.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -3092,6 +3147,7 @@
       function closePauseMenu() {
         listeningAction = null;
         gamePaused = false;
+        if (gyro.enabled) gyro.needsCalibrate = true;
         pauseModal.classList.remove("open");
       }
 
@@ -3569,6 +3625,7 @@
         player.pos.set(-2.1, 1.62, 6.2);
         player.yaw = -0.22;
         player.pitch = -0.04;
+        if (gyro.enabled) gyro.needsCalibrate = true;
         player.hp = 100;
         player.stamina = 100;
         player.crouching = false;
@@ -3779,21 +3836,15 @@
           return;
         }
 
-        // 1) Camera Orientation
+        // 1) Camera Orientation (Relative Gyro delta + Touch Drag / Mouse Look share the same center)
         if (!player.dead) {
           if (gyro.enabled && gyro.hasData) {
-            gyro.currentQuat.slerp(gyro.targetQuat, Math.min(1, dt * 10));
-            gyro._offsetQuat.setFromAxisAngle(gyro._yAxis, gyro.yawOffset);
-            camera.quaternion.copy(gyro._offsetQuat).multiply(gyro.currentQuat);
-            tmpEuler.setFromQuaternion(camera.quaternion, "YXZ");
-            player.yaw = tmpEuler.y;
-            player.pitch = THREE.MathUtils.clamp(tmpEuler.x, -MAX_PITCH, MAX_PITCH);
-          } else {
-            const shakeX = player.hitShake > 0 ? (Math.random() - 0.5) * 0.14 * player.hitShake : 0;
-            const shakeY = player.hitShake > 0 ? (Math.random() - 0.5) * 0.10 * player.hitShake : 0;
-            tmpEuler.set(player.pitch + shakeY, player.yaw + shakeX, 0, "YXZ");
-            camera.quaternion.setFromEuler(tmpEuler);
+            applyGyroDelta(dt);
           }
+          const shakeX = player.hitShake > 0 ? (Math.random() - 0.5) * 0.14 * player.hitShake : 0;
+          const shakeY = player.hitShake > 0 ? (Math.random() - 0.5) * 0.10 * player.hitShake : 0;
+          tmpEuler.set(player.pitch + shakeY, player.yaw + shakeX, 0, "YXZ");
+          camera.quaternion.setFromEuler(tmpEuler);
         }
         if (player.hitShake > 0) player.hitShake = Math.max(0, player.hitShake - dt * 3.5);
         if (player.hitFlashTimer > 0) {
