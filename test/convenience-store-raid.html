@@ -393,44 +393,40 @@
       pointer-events: none;
     }
 
-    /* Bottom-Center: Character Status (HP, Stamina) + Noise Level */
-    .hud-bottom-center {
-      position: absolute;
-      bottom: max(14px, env(safe-area-inset-bottom));
-      left: 50%;
-      transform: translateX(-50%);
+    /* Character Status (HP, Stamina) + Noise Level — Transparent, placed above Crouch */
+    .status-panel {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      width: clamp(190px, 28vw, 260px);
-      background: rgba(8, 14, 22, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 10px;
-      padding: 7px 11px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52);
+      gap: 4px;
+      width: clamp(164px, 24vw, 220px);
+      background: transparent;
+      border: none;
+      padding: 0;
+      box-shadow: none;
       pointer-events: none;
     }
     .vital-row {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: 0.04em;
-      color: rgba(238, 243, 248, 0.92);
-      text-shadow: 0 1px 3px #000;
+      color: rgba(244, 248, 252, 0.96);
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95), 0 0 2px #000;
     }
     .vital-lbl {
-      width: 50px;
+      width: 48px;
       flex-shrink: 0;
-      color: #94a3b8;
+      color: #cbd5e1;
     }
     .vital-bar-track {
       flex: 1;
-      height: 7px;
+      height: 6px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(0, 0, 0, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       overflow: hidden;
     }
     .vital-bar-fill {
@@ -450,7 +446,7 @@
     #hp-val.low { color: #f87171; font-weight: 800; }
     .noise-bars {
       display: inline-flex;
-      gap: 3px;
+      gap: 2.5px;
       vertical-align: middle;
       flex: 1;
       align-items: center;
@@ -458,21 +454,22 @@
     .noise-bars span {
       display: inline-block;
       flex: 1;
-      height: 9px;
-      background: rgba(255, 255, 255, 0.16);
+      height: 8px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 2px;
       transition: background 0.12s ease;
     }
-    .noise-bars span.on   { background: var(--accent); }
-    .noise-bars span.warn { background: var(--warn); }
-    .noise-bars span.high { background: var(--danger); }
+    .noise-bars span.on   { background: var(--accent); border-color: transparent; }
+    .noise-bars span.warn { background: var(--warn); border-color: transparent; }
+    .noise-bars span.high { background: var(--danger); border-color: transparent; }
 
     /* Bottom-Right 1/4-Circle Radial Action Hub (Clockwise: Pickup+Name -> Throw -> Bag -> Flashlight, Big Melee at Center!) */
     .hud-bottom-right {
       position: absolute;
       bottom: max(14px, env(safe-area-inset-bottom));
       right: max(14px, env(safe-area-inset-right));
-      --arc-r: clamp(104px, 24vw, 126px);
+      --arc-r: clamp(102px, 23vw, 122px);
       width: calc(var(--arc-r) + 74px);
       height: calc(var(--arc-r) + 74px);
       pointer-events: none;
@@ -510,20 +507,33 @@
     }
     /* Clockwise 1/4 circle positions (9 o'clock -> 10 o'clock -> 11 o'clock -> 12 o'clock) */
     .radial-pos-1 {
-      /* 9 o'clock (bottom edge, left of big melee): Pickup + Item Name Banner */
-      right: calc(38px + var(--arc-r) * 0.98);
+      /* 9 o'clock (bottom edge, snugly next to big melee): Pickup + Item Name Banner */
+      right: 88px;
       bottom: 34px;
       transform: translate(0%, 50%); /* expands leftward along bottom edge! */
     }
     .radial-pos-2 {
       /* 10 o'clock: Throw */
-      right: calc(38px + var(--arc-r) * 0.85);
-      bottom: calc(38px + var(--arc-r) * 0.53);
+      right: calc(38px + var(--arc-r) * 0.84);
+      bottom: calc(38px + var(--arc-r) * 0.52);
     }
     .radial-pos-3 {
       /* 11 o'clock: Bag */
       right: calc(38px + var(--arc-r) * 0.48);
-      bottom: calc(38px + var(--arc-r) * 0.88);
+      bottom: calc(38px + var(--arc-r) * 0.87);
+    }
+    @media (max-height: 460px) {
+      .hud-bottom-left { gap: 6px; bottom: max(8px, env(safe-area-inset-bottom)); }
+      #joystick-zone { width: 98px; height: 98px; }
+      .status-panel { width: 156px; gap: 3px; }
+      .tac-circle, .mode-toggle .compass-circle { width: 42px; height: 42px; font-size: 18px; }
+      .big-melee .tac-circle { width: 62px; height: 62px; font-size: 26px; }
+      .hud-bottom-right { --arc-r: 86px; bottom: max(8px, env(safe-area-inset-bottom)); }
+      .radial-center { right: 32px; bottom: 32px; }
+      .radial-pos-1 { right: 74px; bottom: 28px; }
+      .radar-wrap { width: 82px; height: 82px; }
+      .hud-top-right { gap: 14px; }
+      .hud-menu-btn { padding: 4px 8px; font-size: 10px; }
     }
     .radial-pos-4 {
       /* 12 o'clock (straight above big melee): Flashlight */
@@ -1296,8 +1306,27 @@
       <button class="hud-menu-btn" id="btn-pause-hud" type="button" data-i18n="hudMenuBtn">⚙️ MENU (ESC)</button>
     </div>
 
-    <!-- Bottom-Left: Crouch + Compass Gyro Toggle + Virtual Joystick -->
+    <!-- Bottom-Left: Transparent Status (HP, Stamina, Noise) -> Crouch + Gyro -> Virtual Joystick -->
     <div class="hud-bottom-left">
+      <div class="status-panel">
+        <div class="vital-row">
+          <span class="vital-lbl">HP</span>
+          <div class="vital-bar-track"><div class="vital-bar-fill hp" id="hp-bar-fill"></div></div>
+          <span class="vital-num" id="hp-val">100%</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-lbl">STAMINA</span>
+          <div class="vital-bar-track"><div class="vital-bar-fill sta" id="stamina-bar-fill"></div></div>
+          <span class="vital-num" id="stamina-val">100%</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-lbl">NOISE</span>
+          <span class="noise-bars" id="noise-bars">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </span>
+        </div>
+      </div>
+
       <div class="left-action-row">
         <button class="tac-btn" id="btn-crouch" type="button">
           <div class="tac-circle">🤫</div>
@@ -1324,26 +1353,6 @@
         <div class="joy-arrow joy-left"></div>
         <div class="joy-arrow joy-right"></div>
         <div id="joystick-knob"></div>
-      </div>
-    </div>
-
-    <!-- Bottom-Center: Character Status (HP, Stamina) + Noise Level -->
-    <div class="hud-bottom-center">
-      <div class="vital-row">
-        <span class="vital-lbl">HP</span>
-        <div class="vital-bar-track"><div class="vital-bar-fill hp" id="hp-bar-fill"></div></div>
-        <span class="vital-num" id="hp-val">100%</span>
-      </div>
-      <div class="vital-row">
-        <span class="vital-lbl">STAMINA</span>
-        <div class="vital-bar-track"><div class="vital-bar-fill sta" id="stamina-bar-fill"></div></div>
-        <span class="vital-num" id="stamina-val">100%</span>
-      </div>
-      <div class="vital-row">
-        <span class="vital-lbl">NOISE</span>
-        <span class="noise-bars" id="noise-bars">
-          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-        </span>
       </div>
     </div>
 
@@ -4822,6 +4831,8 @@
         enabled: false,
         hasData: false,
         needsCalibrate: false,
+        calibrateUntil: 0,
+        calibrateSamples: 0,
         lastOrient: null,
         targetQuat: new THREE.Quaternion(),
         currentQuat: new THREE.Quaternion(),
@@ -4835,6 +4846,12 @@
         _zee: new THREE.Vector3(0, 0, 1),
       };
 
+      function beginGyroCalibrate(settleMs = 200) {
+        gyro.needsCalibrate = true;
+        gyro.calibrateUntil = performance.now() + settleMs;
+        gyro.calibrateSamples = 0;
+      }
+
       function getScreenOrientationRad() {
         const angle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number")
           ? window.screen.orientation.angle
@@ -4845,6 +4862,9 @@
       function onDeviceOrientation(e) {
         if (!gyro.enabled) return;
         if (e.alpha === null && e.beta === null && e.gamma === null) return;
+        // Ignore Android Chrome's notorious dummy (0,0,0) cold-start event before sensor wakes up
+        if (!gyro.hasData && e.alpha === 0 && e.beta === 0 && e.gamma === 0) return;
+
         const alpha = THREE.MathUtils.degToRad(e.alpha || 0);
         const beta  = THREE.MathUtils.degToRad(e.beta || 0);
         const gamma = THREE.MathUtils.degToRad(e.gamma || 0);
@@ -4852,7 +4872,7 @@
 
         // If screen orientation flipped (portrait <-> landscape), recenter without snapping view
         if (gyro.lastOrient !== null && Math.abs(orient - gyro.lastOrient) > 0.1) {
-          gyro.needsCalibrate = true;
+          beginGyroCalibrate(220);
         }
         gyro.lastOrient = orient;
 
@@ -4860,15 +4880,18 @@
         gyro.targetQuat.setFromEuler(gyro._euler);
         gyro.targetQuat.multiply(gyro._q1);
         gyro.targetQuat.multiply(gyro._q0.setFromAxisAngle(gyro._zee, -orient));
+        gyro.hasData = true;
 
         if (gyro.needsCalibrate) {
-          // Anchor current physical phone pose to the current in-game (player.yaw, player.pitch)
-          // without resetting to compass north or horizon pitch!
+          // Continuously anchor current physical phone pose during the short settle window
+          // (absorbs Android Chrome cold-start jump & thumb-tap recoil so camera stays 100% still!)
           gyro.currentQuat.copy(gyro.targetQuat);
           gyro.prevQuat.copy(gyro.targetQuat);
-          gyro.needsCalibrate = false;
+          gyro.calibrateSamples++;
+          if (gyro.calibrateSamples >= 3 && performance.now() >= gyro.calibrateUntil) {
+            gyro.needsCalibrate = false;
+          }
         }
-        gyro.hasData = true;
       }
 
       function applyGyroDelta(dt) {
@@ -4951,7 +4974,7 @@
         }
         gyro.enabled = true;
         gyro.hasData = false;
-        gyro.needsCalibrate = true;
+        beginGyroCalibrate(200);
         gyro.lastOrient = getScreenOrientationRad();
         window.addEventListener("deviceorientation", onDeviceOrientation, true);
         updateGyroUI();
@@ -4964,9 +4987,12 @@
       }
 
       window.addEventListener("orientationchange", () => {
-        if (gyro.enabled) gyro.needsCalibrate = true;
+        if (gyro.enabled) beginGyroCalibrate(240);
       });
 
+      ["pointerdown", "touchstart"].forEach((ev) => {
+        gyroToggleEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+      });
       gyroToggleEl.addEventListener("click", (e) => {
         e.stopPropagation();
         ensureAudio();
@@ -5264,7 +5290,7 @@
       function closePauseMenu() {
         listeningAction = null;
         gamePaused = false;
-        if (gyro.enabled) gyro.needsCalibrate = true;
+        if (gyro.enabled) beginGyroCalibrate(160);
         pauseModal.classList.remove("open");
       }
 
@@ -5806,7 +5832,7 @@
         player.pos.set(-2.1, 1.62, 6.2);
         player.yaw = -0.22;
         player.pitch = -0.04;
-        if (gyro.enabled) gyro.needsCalibrate = true;
+        if (gyro.enabled) beginGyroCalibrate(160);
         player.hp = 100;
         player.stamina = 100;
         player.crouching = false;
