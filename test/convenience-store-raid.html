@@ -1476,6 +1476,11 @@
             <div class="mini-switch"></div>
           </div>
 
+          <div class="debug-toggle-row on" id="toggle-volumetric-fog" role="switch" aria-checked="true" tabindex="0">
+            <span data-i18n="volFogLabel">🌫️ หมอกฟุ้ง &amp; ลำแสงไฟฉายตามระยะ (Volumetric Fog)</span>
+            <div class="mini-switch"></div>
+          </div>
+
           <div class="debug-toggle-row" id="toggle-debug-log" role="switch" aria-checked="false" tabindex="0">
             <span data-i18n="debugLogLabel">🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)</span>
             <div class="mini-switch"></div>
@@ -1549,7 +1554,6 @@
 
       <div class="start-actions">
         <button class="btn-primary" id="btn-start-touch" type="button" data-i18n="btnStart">เริ่มสำรวจ</button>
-        <button class="btn-secondary" id="btn-start-gyro" type="button" data-i18n="btnStartGyro">เริ่มด้วย Gyroscope 📱</button>
       </div>
     </div>
   </div>
@@ -1604,6 +1608,7 @@
           gfxPresetLabel: "🎨 กราฟิก (Preset)",
           groundShadowsLabel: "🌑 เงาจำลองบนพื้นตามทิศแสง (A+B — ลื่น 60 FPS)",
           flashShadowsLabel: "🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)",
+          volFogLabel: "🌫️ หมอกฟุ้ง & ลำแสงไฟฉายตามระยะ (Volumetric Fog)",
           bagTitle: "กระเป๋า & เสบียง (BAG & THROWABLES)",
           closeBtn: "ปิด ✕",
           pauseTitle: "⏸️ หยุดเกม — ตั้งค่า & DEBUG",
@@ -1666,6 +1671,7 @@
           gfxPresetLabel: "🎨 Graphics Preset",
           groundShadowsLabel: "🌑 Ground Shadows (Fast A+B — 60 FPS)",
           flashShadowsLabel: "🔦 Flashlight Real Shadows (ShadowMap)",
+          volFogLabel: "🌫️ Volumetric Fog & Flashlight Beam",
           bagTitle: "BACKPACK & THROWABLES",
           closeBtn: "Close ✕",
           pauseTitle: "⏸️ PAUSED — SETTINGS & DEBUG",
@@ -2504,9 +2510,9 @@
       // =========================================================================
       const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
       const GFX_PRESETS = {
-        lite:   { maxDpr: 1.0,  groundShadows: true, flashShadows: false, shadowMapSize: 512 },
-        medium: { maxDpr: 1.25, groundShadows: true, flashShadows: true,  shadowMapSize: 512 },
-        max:    { maxDpr: 1.75, groundShadows: true, flashShadows: true,  shadowMapSize: 1024 },
+        lite:   { maxDpr: 1.0,  groundShadows: true, flashShadows: false, volumetricFog: false, shadowMapSize: 512 },
+        medium: { maxDpr: 1.25, groundShadows: true, flashShadows: true,  volumetricFog: true,  shadowMapSize: 512 },
+        max:    { maxDpr: 1.75, groundShadows: true, flashShadows: true,  volumetricFog: true,  shadowMapSize: 1024 },
       };
       const defaultGfxPreset = isMobile ? "lite" : "max";
       let gfxSettings = { preset: defaultGfxPreset, ...GFX_PRESETS[defaultGfxPreset] };
@@ -2519,6 +2525,7 @@
             maxDpr: typeof savedGfx.maxDpr === "number" ? savedGfx.maxDpr : base.maxDpr,
             groundShadows: typeof savedGfx.groundShadows === "boolean" ? savedGfx.groundShadows : base.groundShadows,
             flashShadows: typeof savedGfx.flashShadows === "boolean" ? savedGfx.flashShadows : base.flashShadows,
+            volumetricFog: typeof savedGfx.volumetricFog === "boolean" ? savedGfx.volumetricFog : base.volumetricFog,
             shadowMapSize: typeof savedGfx.shadowMapSize === "number" ? savedGfx.shadowMapSize : base.shadowMapSize,
           };
         }
@@ -2661,6 +2668,68 @@
       scene.add(flashlight);
       scene.add(flashlightTarget);
       flashlight.target = flashlightTarget;
+
+      // Volumetric Dusty Haze & Distance-Attenuated Flashlight Beam (Toggleable in Settings!)
+      function makeVolumetricBeamTexture() {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 256;
+        const ctx = c.getContext("2d");
+        const r = seededRand(774);
+        // Longitudinal gradient: soft lens entry -> bright dusty shaft -> smooth inverse-distance fade
+        const grad = ctx.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.00, "rgba(255, 246, 224, 0.0)");
+        grad.addColorStop(0.06, "rgba(255, 246, 224, 0.85)");
+        grad.addColorStop(0.28, "rgba(255, 240, 212, 0.48)");
+        grad.addColorStop(0.62, "rgba(220, 232, 248, 0.16)");
+        grad.addColorStop(1.00, "rgba(200, 220, 245, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 256);
+        // Subtle floating dust mottling inside beam
+        for (let i = 0; i < 60; i++) {
+          const dx = r() * 128, dy = 18 + r() * 200;
+          const dr = 3 + r() * 10;
+          const a = (1 - dy / 256) * 0.12;
+          ctx.fillStyle = `rgba(255, 250, 238, ${a.toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+        }
+        return new THREE.CanvasTexture(c);
+      }
+      const volBeamTex = makeVolumetricBeamTexture();
+
+      // Unit-length open cones: apex at (0,0,0), extending along +Z to z=1 (so lookAt aligns perfectly!)
+      const volInnerGeo = new THREE.ConeGeometry(0.42, 1.0, 16, 1, true);
+      volInnerGeo.translate(0, -0.5, 0);
+      volInnerGeo.rotateX(-Math.PI / 2);
+      const volOuterGeo = new THREE.ConeGeometry(0.72, 1.0, 16, 1, true);
+      volOuterGeo.translate(0, -0.5, 0);
+      volOuterGeo.rotateX(-Math.PI / 2);
+
+      const volInnerMat = new THREE.MeshBasicMaterial({
+        map: volBeamTex,
+        color: 0xfff2d6,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+      const volOuterMat = new THREE.MeshBasicMaterial({
+        map: volBeamTex,
+        color: 0xcce0f5,
+        transparent: true,
+        opacity: 0.11,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+
+      const flashlightBeamGroup = new THREE.Group();
+      flashlightBeamGroup.add(new THREE.Mesh(volInnerGeo, volInnerMat));
+      flashlightBeamGroup.add(new THREE.Mesh(volOuterGeo, volOuterMat));
+      flashlightBeamGroup.visible = false;
+      scene.add(flashlightBeamGroup);
 
       // Method A+B Lightweight Directional Ground Shadows (Soft Radial Texture + Furniture Contact Group)
       function makeSoftShadowTexture() {
@@ -4972,14 +5041,21 @@
       }
       applyDebugLogState(true);
 
-      // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow Toggles persisted in localStorage
+      // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow & Fog Toggles persisted in localStorage
       const toggleGroundShadowsEl = document.getElementById("toggle-ground-shadows");
       const toggleFlashShadowsEl = document.getElementById("toggle-flash-shadows");
+      const toggleVolumetricFogEl = document.getElementById("toggle-volumetric-fog");
       const gfxPresetBtns = Array.from(document.querySelectorAll(".gfx-preset-btn"));
       let lastFlashCastState = false;
+      let currentDayAmt = 0.0;
 
       function saveGraphicsSettings() {
         try { localStorage.setItem("geo_zombie_graphics_v1", JSON.stringify(gfxSettings)); } catch (_) {}
+      }
+
+      function syncAtmosphericFog() {
+        const baseDensity = 0.056 - currentDayAmt * 0.024;
+        scene.fog.density = gfxSettings.volumetricFog ? (baseDensity * 1.22) : baseDensity;
       }
 
       function applyGraphicsSettings(silent = false) {
@@ -5004,7 +5080,11 @@
         flashlight.castShadow = gfxSettings.flashShadows && player.flashlightOn;
         renderer.shadowMap.needsUpdate = true;
 
-        // 4) Sync Settings UI switches & preset pills
+        // 4) Volumetric Fog & Flashlight Beam
+        flashlightBeamGroup.visible = gfxSettings.volumetricFog && player.flashlightOn;
+        syncAtmosphericFog();
+
+        // 5) Sync Settings UI switches & preset pills
         if (toggleGroundShadowsEl) {
           toggleGroundShadowsEl.classList.toggle("on", gfxSettings.groundShadows);
           toggleGroundShadowsEl.setAttribute("aria-checked", String(gfxSettings.groundShadows));
@@ -5012,6 +5092,10 @@
         if (toggleFlashShadowsEl) {
           toggleFlashShadowsEl.classList.toggle("on", gfxSettings.flashShadows);
           toggleFlashShadowsEl.setAttribute("aria-checked", String(gfxSettings.flashShadows));
+        }
+        if (toggleVolumetricFogEl) {
+          toggleVolumetricFogEl.classList.toggle("on", gfxSettings.volumetricFog);
+          toggleVolumetricFogEl.setAttribute("aria-checked", String(gfxSettings.volumetricFog));
         }
         gfxPresetBtns.forEach((btn) => {
           btn.classList.toggle("active", btn.getAttribute("data-preset") === gfxSettings.preset);
@@ -5051,6 +5135,14 @@
         toggleFlashShadowsEl.addEventListener("click", (e) => {
           e.stopPropagation();
           gfxSettings.flashShadows = !gfxSettings.flashShadows;
+          gfxSettings.preset = "custom";
+          applyGraphicsSettings(false);
+        });
+      }
+      if (toggleVolumetricFogEl) {
+        toggleVolumetricFogEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gfxSettings.volumetricFog = !gfxSettings.volumetricFog;
           gfxSettings.preset = "custom";
           applyGraphicsSettings(false);
         });
@@ -5635,8 +5727,9 @@
         hemiLight.color.copy(colNightHemi).lerp(colDayHemi, dayAmt);
         hemiLight.intensity = 0.20 + twilight * 0.08 + dayAmt * 0.34;
 
+        currentDayAmt = dayAmt;
         scene.fog.color.copy(colNightFog).lerp(colDayFog, dayAmt * 0.85);
-        scene.fog.density = 0.056 - dayAmt * 0.024;
+        syncAtmosphericFog();
         scene.background.copy(scene.fog.color);
 
         const nightAmt = 1 - Math.min(1, dayAmt * 1.45 + twilight * 0.45);
@@ -5792,11 +5885,6 @@
         if (!isMobile && canvas.requestPointerLock) {
           try { canvas.requestPointerLock(); } catch (_) {}
         }
-      });
-      document.getElementById("btn-start-gyro").addEventListener("click", async () => {
-        ensureAudio();
-        introOverlay.classList.add("hidden");
-        await setGyroEnabled(true);
       });
       document.getElementById("btn-restart").addEventListener("click", () => {
         ensureAudio();
@@ -5991,16 +6079,71 @@
         player.pos.y += (targetEyeY - player.pos.y) * Math.min(1, dt * 9);
         camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
 
-        // 3) Update Flashlight + Real-Time ShadowMap (Zero GPU cost when OFF!)
+        // 3) Update Flashlight (Lower Right-Hand Origin for Visible Shadows) + Volumetric Beam + ShadowMap
         camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
         const wantFlashShadow = gfxSettings.flashShadows && player.flashlightOn;
         if (player.flashlightOn) {
           camRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
-          flashOffset.copy(camera.position).addScaledVector(camRight, 0.16);
-          flashOffset.y -= 0.14;
+          const swayX = isMoving ? Math.cos(player.bobPhase * 0.5) * 0.018 : 0;
+          const swayY = isMoving ? Math.sin(player.bobPhase) * 0.014 : 0;
+          // Lower than eye level (-0.34m) & offset to right hand (+0.34m) so objects cast clear angled shadows!
+          flashOffset.copy(camera.position)
+            .addScaledVector(camRight, 0.34 + swayX)
+            .addScaledVector(camForward, 0.10);
+          flashOffset.y -= (0.34 + swayY);
           flashlight.position.copy(flashOffset);
-          flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 7.0);
+          flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 8.5);
           flashlightTarget.updateMatrixWorld();
+
+          // Fast obstacle ray-march along beam to adapt brightness & volumetric haze length to distance
+          let clearDist = 9.2;
+          const halfW = STORE_W / 2 - 0.12;
+          const halfD = STORE_D / 2 - 0.12;
+          for (let d = 0.6; d <= 9.2; d += 0.45) {
+            const sx = flashOffset.x + camForward.x * d;
+            const sy = flashOffset.y + camForward.y * d;
+            const sz = flashOffset.z + camForward.z * d;
+            if (Math.abs(sx) >= halfW || Math.abs(sz) >= halfD || sy <= 0.05 || sy >= STORE_H - 0.08) {
+              clearDist = d;
+              break;
+            }
+            let hitC = false;
+            if (sy < 1.85) {
+              for (let ci = 0; ci < colliders.length; ci++) {
+                const c = colliders[ci];
+                if (sx >= c.minX && sx <= c.maxX && sz >= c.minZ && sz <= c.maxZ) {
+                  if (c.label !== "counter" || sy < 1.02) {
+                    clearDist = d;
+                    hitC = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (hitC) break;
+          }
+
+          // Distance-based flashlight intensity: softer close-up (no blowout), stronger down long misty aisles
+          const distNorm = THREE.MathUtils.clamp((clearDist - 1.0) / 7.5, 0, 1);
+          flashlight.intensity = 2.75 + distNorm * 1.35;
+
+          // Update Volumetric Flashlight Beam Cone (only when enabled in Settings!)
+          if (gfxSettings.volumetricFog) {
+            flashlightBeamGroup.visible = true;
+            flashlightBeamGroup.position.copy(flashOffset);
+            flashlightBeamGroup.lookAt(flashlightTarget.position);
+            const beamLen = Math.max(1.1, clearDist * 0.96);
+            const spread = 0.55 + (beamLen / 9.2) * 1.45;
+            flashlightBeamGroup.scale.set(spread, spread, beamLen);
+            const darkBoost = 1.0 - currentDayAmt * 0.62;
+            const distHaze = 0.55 + distNorm * 0.45;
+            volInnerMat.opacity = 0.21 * darkBoost * distHaze;
+            volOuterMat.opacity = 0.11 * darkBoost * distHaze;
+          } else {
+            flashlightBeamGroup.visible = false;
+          }
+        } else {
+          flashlightBeamGroup.visible = false;
         }
         if (wantFlashShadow) {
           flashlight.castShadow = true;
