@@ -2596,6 +2596,7 @@
         crouching: false,
         hp: 100,
         stamina: 100,
+        exhausted: false,
         noise: 0.12,
         bobPhase: 0,
         lastStepPhase: 0,
@@ -4247,8 +4248,8 @@
         return { group, visualGroup, outlineGroup, outlineMat, glowMats, centerY };
       }
 
+      lootSpecs.forEach(addLootSupport); // display trays / crates stay fixed; items get shuffled onto slots
       const lootItems = lootSpecs.map((spec) => {
-        addLootSupport(spec);
         const built = buildLootModel(spec);
         return {
           ...spec,
@@ -4262,6 +4263,39 @@
           broken: false,
         };
       });
+
+      // Randomized loot placement: items are shuffled across the fixed shelf/crate/counter slots
+      // plus a few random clear floor spots, every new run.
+      const lootSlots = lootSpecs.map((s) => ({
+        pos: s.pos.slice(), rotY: s.rotY, loc: s.loc, locTh: s.locTh, locEn: s.locEn,
+      }));
+      function randomizeLootSpots() {
+        const slots = lootSlots.slice();
+        for (let k = 0, tries = 0; k < 5 && tries < 200; tries++) {
+          const x = -5.6 + Math.random() * 11.4;
+          const z = -7.6 + Math.random() * 14.2;
+          if (!isSpotClear(x, z, 0.5)) continue;
+          if (Math.hypot(x - PLAYER_SPAWN.x, z - PLAYER_SPAWN.z) < 3.0) continue;
+          if (slots.some((sl) => Math.hypot(sl.pos[0] - x, sl.pos[2] - z) < 1.2)) continue;
+          slots.push({
+            pos: [x, 0, z], rotY: Math.random() * Math.PI * 2,
+            loc: "พื้นในร้าน", locTh: "พื้นในร้าน", locEn: "Store Floor",
+          });
+          k++;
+        }
+        for (let i = slots.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = slots[i]; slots[i] = slots[j]; slots[j] = tmp;
+        }
+        lootItems.forEach((it, i) => {
+          const sl = slots[i];
+          it.pos = sl.pos.slice();
+          it.rotY = sl.rotY;
+          it.loc = sl.loc; it.locTh = sl.locTh; it.locEn = sl.locEn;
+          it.group.position.set(sl.pos[0], sl.pos[1], sl.pos[2]);
+          it.group.rotation.y = sl.rotY;
+        });
+      }
 
       // =========================================================================
       // 11. ZOMBIES: COMMON INFECTED RIG (6-STATE ACTION SHEET MODEL)
@@ -4597,6 +4631,7 @@
         }
       }
       randomizeZombieSpawns();
+      randomizeLootSpots();
 
       if (/[?&]debug\b/.test(location.search)) {
         window.__geo = {
@@ -4623,6 +4658,9 @@
             if (m === "crawl") { zz.state = "crawl"; zz.crawlTimer = 5; }
             else if (m === "chase") { zz.state = "chase"; zz.loseSightTimer = 2; zz.phase += 0.2; }
             else if (m === "knock") { zz.state = "knockback"; zz.knockTimer = 0.5; }
+            else if (m === "investigate") { zz.state = "investigate"; zz.lureTimer = 5; zz.lureTarget.set(zz.group.position.x + 3, 0, zz.group.position.z); zz.phase += 0.12; }
+            else if (m === "lunge") { zz.state = "lunge"; zz.loseSightTimer = 2; zz.phase += 0.25; }
+            else if (m === "recover") { zz.state = "recover"; zz.recoverTimer = 0.5; }
             player.hp = 100; player.dead = false; player.pitch = 0;
           }, 30);
         }
@@ -6126,12 +6164,14 @@
       applyLanguage(currentLang, true);
 
       function resetGame() {
+        randomizeLootSpots();
         player.pos.set(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
         player.yaw = PLAYER_SPAWN.yaw;
         player.pitch = PLAYER_SPAWN.pitch;
         if (gyro.enabled) beginGyroCalibrate(160);
         player.hp = 100;
         player.stamina = 100;
+        player.exhausted = false;
         player.crouching = false;
         crouchKeyHeld = false;
         mobileCrouchToggle = false;
@@ -6404,7 +6444,14 @@
         const mag = Math.hypot(inX, inY);
         if (mag > 1) { inX /= mag; inY /= mag; }
         const isMoving = mag > 0.08;
-        const baseSpeed = player.crouching ? 1.65 : 3.2;
+        // Exhaustion: stamina can drain to 0; then no running until it recovers above 25%
+        if (player.stamina <= 0.01 && !player.exhausted) {
+          player.exhausted = true;
+          showToast(currentLang === "en" ? "😮‍💨 Exhausted! Can't run until you recover" : "😮‍💨 หมดแรง! วิ่งไม่ได้จนกว่าจะฟื้นเกิน 25%", "warn");
+        } else if (player.exhausted && player.stamina > 25) {
+          player.exhausted = false;
+        }
+        const baseSpeed = (player.crouching || player.exhausted) ? 1.65 : 3.2;
 
         camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
         camForward.y = 0;
@@ -6427,7 +6474,8 @@
             player.lastStepPhase = stepIndex;
             playFootstep(player.crouching);
           }
-          player.stamina = Math.max(15, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
+          if (player.exhausted) player.stamina = Math.min(100, player.stamina + 3.5 * dt);
+          else player.stamina = Math.max(0, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
         } else {
           player.stamina = Math.min(100, player.stamina + 9 * dt);
         }
@@ -7112,11 +7160,11 @@
               // PANEL 1: IDLE — Standing still, hunched forward, head cocked sideways, arms hanging limp
               const sway = Math.sin(elapsed * 1.4 + i * 2.1);
               z.hips.position.y      += (0.77 + sway * 0.01 - z.hips.position.y) * blend;
-              z.upperBody.rotation.x += (0.22 - z.upperBody.rotation.x) * blend;
+              z.upperBody.rotation.x += (0.36 - z.upperBody.rotation.x) * blend;
               z.upperBody.rotation.y += (0 - z.upperBody.rotation.y) * blend;
               z.upperBody.rotation.z += (sway * 0.045 - z.upperBody.rotation.z) * blend;
-              z.head.rotation.x      += (-0.06 - z.head.rotation.x) * blend;
-              z.head.rotation.z      += ((i % 2 === 0 ? 0.24 : -0.22) + sway * 0.05 - z.head.rotation.z) * blend;
+              z.head.rotation.x      += (-0.16 - z.head.rotation.x) * blend;
+              z.head.rotation.z      += ((i % 2 === 0 ? 0.30 : -0.28) + sway * 0.05 - z.head.rotation.z) * blend;
               z.armLPivot.rotation.x += (-0.16 + sway * 0.04 - z.armLPivot.rotation.x) * blend;
               z.armLPivot.rotation.z += (-0.06 - z.armLPivot.rotation.z) * blend;
               z.elbowL.rotation.x    += (-0.30 - z.elbowL.rotation.x) * blend;
@@ -7176,16 +7224,16 @@
             // PANEL 3: SPRINT / CHARGING — Forward lean, pumping bent arms, high knees!
             const st = Math.sin(z.phase);
             z.hips.position.y      += (0.73 + Math.abs(st) * 0.055 - z.hips.position.y) * blend;
-            z.upperBody.rotation.x += (0.38 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.x += (0.52 - z.upperBody.rotation.x) * blend;
             z.upperBody.rotation.y += (st * 0.22 - z.upperBody.rotation.y) * blend;
             z.upperBody.rotation.z += (st * 0.08 - z.upperBody.rotation.z) * blend;
-            z.head.rotation.x      += (-0.24 - z.head.rotation.x) * blend;
+            z.head.rotation.x      += (-0.40 - z.head.rotation.x) * blend;
             z.head.rotation.z      += (st * 0.06 - z.head.rotation.z) * blend;
             // Pumping sprint arms (opposite to legs!)
-            z.armLPivot.rotation.x += (-0.58 - st * 0.85 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.x += (-0.75 - st * 1.0 - z.armLPivot.rotation.x) * blend;
             z.armLPivot.rotation.z += (-0.22 - z.armLPivot.rotation.z) * blend;
             z.elbowL.rotation.x    += (-1.15 - z.elbowL.rotation.x) * blend;
-            z.armRPivot.rotation.x += (-0.58 + st * 0.85 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-0.75 + st * 1.0 - z.armRPivot.rotation.x) * blend;
             z.armRPivot.rotation.z += ( 0.22 - z.armRPivot.rotation.z) * blend;
             z.elbowR.rotation.x    += (-1.15 - z.elbowR.rotation.x) * blend;
             z.legL.rotation.x      += (-0.22 + st * 0.62 - z.legL.rotation.x) * blend;
@@ -7212,7 +7260,10 @@
           hpBarFillEl.classList.toggle("low", hpPct <= 40);
         }
         staminaValEl.textContent = `${staPct}%`;
-        if (staminaBarFillEl) staminaBarFillEl.style.width = `${staPct}%`;
+        if (staminaBarFillEl) {
+          staminaBarFillEl.style.width = `${staPct}%`;
+          staminaBarFillEl.classList.toggle("low", player.exhausted);
+        }
 
         if (debugLogEnabled) {
           if (debugPosEl) debugPosEl.textContent = `POS: ${player.pos.x.toFixed(1)}, ${player.pos.z.toFixed(1)}`;
