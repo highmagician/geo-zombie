@@ -4672,6 +4672,7 @@
       // =====================================================================
       const RIG_JOINTS = [
         // [bone, source joint key, weight]
+        ["bone_0", "hips", 1],
         ["bone_1", "upperBody", 0.3], ["bone_2", "upperBody", 0.4], ["bone_3", "upperBody", 0.3],
         ["bone_4", "head", 1],
         ["bone_7", "armRPivot", 1], ["bone_8", "elbowR", 1],
@@ -6228,6 +6229,7 @@
         randomizeZombieSpawns();
         zombies.forEach((z) => {
           z.hips.position.set(0, 0.80, 0);
+          z.hips.rotation.set(0, 0, 0);
           z.state = "idle";
           z.lureTimer = 0;
           z.loseSightTimer = 0;
@@ -6802,6 +6804,7 @@
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
           if (z.grabCooldown > 0) z.grabCooldown -= dt;
+          z.hips.rotation.x += ((z.state === "crawl" ? 1.42 : 0) - z.hips.rotation.x) * Math.min(1, dt * 9);
 
           const dx = player.pos.x - z.group.position.x;
           const dz = player.pos.z - z.group.position.z;
@@ -6853,24 +6856,26 @@
               z.phase += dt * 3.8;
             }
 
-            // PANEL 6 CRAWLING POSE (knees & hands dragging forward!)
+            // PANEL 6 PRONE CRAWL — lying face-down, head craned up to look at the player, arms dragging forward
             const cr = Math.sin(z.phase);
-            z.hips.position.y      += (0.35 + Math.abs(cr) * 0.025 - z.hips.position.y) * blend;
-            z.upperBody.rotation.x += (0.86 - z.upperBody.rotation.x) * blend;
-            z.upperBody.rotation.y += (cr * 0.14 - z.upperBody.rotation.y) * blend;
-            z.upperBody.rotation.z += (cr * 0.08 - z.upperBody.rotation.z) * blend;
-            z.head.rotation.x      += (-0.56 - z.head.rotation.x) * blend;
-            z.head.rotation.z      += (0.10 + cr * 0.06 - z.head.rotation.z) * blend;
-            z.armLPivot.rotation.x += (-1.35 + cr * 0.45 - z.armLPivot.rotation.x) * blend;
-            z.armLPivot.rotation.z += (-0.22 - z.armLPivot.rotation.z) * blend;
-            z.elbowL.rotation.x    += (-0.28 - z.elbowL.rotation.x) * blend;
-            z.armRPivot.rotation.x += (-1.35 - cr * 0.45 - z.armRPivot.rotation.x) * blend;
-            z.armRPivot.rotation.z += ( 0.22 - z.armRPivot.rotation.z) * blend;
-            z.elbowR.rotation.x    += (-0.28 - z.elbowR.rotation.x) * blend;
-            z.legL.rotation.x      += (-1.15 - cr * 0.28 - z.legL.rotation.x) * blend;
-            z.kneeL.rotation.x     += ( 1.85 - z.kneeL.rotation.x) * blend;
-            z.legR.rotation.x      += (-1.05 + cr * 0.28 - z.legR.rotation.x) * blend;
-            z.kneeR.rotation.x     += ( 1.80 - z.kneeR.rotation.x) * blend;
+            z.hips.position.y      += (0.10 + Math.abs(cr) * 0.012 - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (-0.62 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (cr * 0.10 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (cr * 0.06 - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x      += (-0.95 - z.head.rotation.x) * blend;
+            z.head.rotation.z      += (cr * 0.10 - z.head.rotation.z) * blend;
+            z.armLPivot.rotation.x += (2.55 + cr * 0.45 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.42 - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-0.55 - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (2.55 - cr * 0.45 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.42 - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-0.55 - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x      += (-0.10 + cr * 0.18 - z.legL.rotation.x) * blend;
+            z.legL.rotation.z      += (-0.08 - z.legL.rotation.z) * blend;
+            z.kneeL.rotation.x     += ( 0.18 - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x      += (-0.10 - cr * 0.18 - z.legR.rotation.x) * blend;
+            z.legR.rotation.z      += ( 0.08 - z.legR.rotation.z) * blend;
+            z.kneeR.rotation.x     += ( 0.18 - z.kneeR.rotation.x) * blend;
 
             if (z.crawlTimer <= 0) {
               // Time's up -> push back up to standing!
