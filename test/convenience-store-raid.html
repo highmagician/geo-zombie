@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b111b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Geo-Zombie" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>INDOOR RAID: Soi Sathorn 11 Convenience Store — geo-zombie</title>
   <style>
     :root {
@@ -1563,6 +1571,7 @@
 
       <div class="start-actions">
         <button class="btn-primary" id="btn-start-touch" type="button" data-i18n="btnStart">เริ่มสำรวจ</button>
+        <button class="btn-secondary" id="btn-install-pwa" type="button" style="display:none;" data-i18n="btnInstallPwa">📲 ติดตั้งแอป (PWA)</button>
       </div>
     </div>
   </div>
@@ -1644,6 +1653,7 @@
           guideMove: "🕹️ <strong>เดิน &amp; ย่อง:</strong> WASD (หรือ Joystick) + กด <strong>Shift ค้าง</strong> เพื่อย่องเบา",
           guideMelee: "🏏 <strong>ตีซอมบี้ (คลิกซ้าย) / ปาของ (Q) / กระเป๋า (B) / ไฟฉาย (F) / เก็บของ (E)</strong>",
           btnStart: "เริ่มสำรวจ",
+          btnInstallPwa: "📲 ติดตั้งแอป (PWA)",
           btnStartGyro: "เริ่มด้วย Gyroscope 📱",
           gameoverTitle: "คุณถูกผู้ติดเชื้อรุมทำร้าย",
           btnRestartOver: "เริ่มสำรวจใหม่อีกครั้ง ↻",
@@ -1707,6 +1717,7 @@
           guideMove: "🕹️ <strong>Move &amp; Sneak:</strong> WASD (or Joystick) + hold <strong>Shift</strong> to crouch quietly",
           guideMelee: "🏏 <strong>Melee (Left Click) / Throw (Q) / Bag (B) / Light (F) / Pick Up (E)</strong>",
           btnStart: "Start Raid",
+          btnInstallPwa: "📲 Install App (PWA)",
           btnStartGyro: "Start with Gyroscope 📱",
           gameoverTitle: "Overwhelmed by the Infected",
           btnRestartOver: "Try Again ↻",
@@ -5287,11 +5298,14 @@
         pauseModal.classList.add("open");
       }
 
-      function closePauseMenu() {
+      function closePauseMenu(lockMouse = true) {
         listeningAction = null;
         gamePaused = false;
         if (gyro.enabled) beginGyroCalibrate(160);
         pauseModal.classList.remove("open");
+        if (lockMouse && !isMobile && !player.dead && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (_) {}
+        }
       }
 
       function toggleBagModal() {
@@ -5308,10 +5322,10 @@
       }
 
       btnPauseHud.addEventListener("click", (e) => { e.stopPropagation(); openPauseMenu(); });
-      document.getElementById("btn-resume-top").addEventListener("click", () => closePauseMenu());
-      document.getElementById("btn-resume-game").addEventListener("click", () => closePauseMenu());
+      document.getElementById("btn-resume-top").addEventListener("click", () => closePauseMenu(true));
+      document.getElementById("btn-resume-game").addEventListener("click", () => closePauseMenu(true));
       document.getElementById("btn-pause-restart").addEventListener("click", () => {
-        closePauseMenu();
+        closePauseMenu(true);
         resetGame();
       });
       document.getElementById("btn-reset-binds").addEventListener("click", () => {
@@ -5916,6 +5930,35 @@
         ensureAudio();
         resetGame();
       });
+
+      // PWA Service Worker Registration & Native Install Prompt (Mobile & Desktop)
+      let deferredInstallPrompt = null;
+      const btnInstallPwa = document.getElementById("btn-install-pwa");
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (btnInstallPwa) btnInstallPwa.style.display = "inline-flex";
+      });
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        if (btnInstallPwa) btnInstallPwa.style.display = "none";
+      });
+      if (btnInstallPwa) {
+        btnInstallPwa.addEventListener("click", async () => {
+          if (!deferredInstallPrompt) return;
+          try {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+          } catch (_) {}
+          deferredInstallPrompt = null;
+          btnInstallPwa.style.display = "none";
+        });
+      }
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+        });
+      }
 
       // =========================================================================
       // 15. TACTICAL MINIMAP RADAR (No loot dots; ONLY actively chasing zombies!)
