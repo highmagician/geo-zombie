@@ -1245,138 +1245,170 @@
           ctx.fillStyle = baseHex;
           ctx.fillRect(0, 0, 256, 256);
 
-          // Subtle fabric weave & vertical fold shadows
-          for (let x = 0; x < 256; x += 6) {
-            ctx.fillStyle = x % 12 === 0 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.04)";
-            ctx.fillRect(x, 0, 3, 256);
+          // Wrinkled T-shirt fabric folds & vertical drape AO
+          const vAO = ctx.createLinearGradient(0, 0, 0, 256);
+          vAO.addColorStop(0, "rgba(0,0,0,0.34)");
+          vAO.addColorStop(0.22, "rgba(255,240,215,0.06)");
+          vAO.addColorStop(0.75, "rgba(0,0,0,0.12)");
+          vAO.addColorStop(1, "rgba(0,0,0,0.48)");
+          ctx.fillStyle = vAO;
+          ctx.fillRect(0, 0, 256, 256);
+
+          for (let x = 0; x < 256; x += 14) {
+            const fg = ctx.createLinearGradient(x, 0, x + 14, 0);
+            fg.addColorStop(0, "rgba(0,0,0,0.14)");
+            fg.addColorStop(0.5, "rgba(255,245,225,0.06)");
+            fg.addColorStop(1, "rgba(0,0,0,0.12)");
+            ctx.fillStyle = fg;
+            ctx.fillRect(x, 0, 14, 256);
           }
-          // Sweat, dirt & mildew grime patches
-          for (let i = 0; i < 240; i++) {
+          // Heavy street grime, sweat stains & dirt
+          for (let i = 0; i < 220; i++) {
             const gx = rand() * 256;
             const gy = rand() * 256;
-            const gr = 4 + rand() * 22;
+            const gr = 4 + rand() * 24;
             const g = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr);
-            g.addColorStop(0, `rgba(26, 22, 18, ${0.06 + rand() * 0.14})`);
-            g.addColorStop(1, "rgba(26, 22, 18, 0)");
+            g.addColorStop(0, `rgba(28, 22, 16, ${0.07 + rand() * 0.16})`);
+            g.addColorStop(1, "rgba(28, 22, 16, 0)");
             ctx.fillStyle = g;
             ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
           }
-          // Realistic dark coagulated blood drips & smears (not cartoonish bright circles)
-          for (let i = 0; i < 26; i++) {
-            const bx = 55 + rand() * 145;
-            const by = 22 + rand() * 120;
-            const bw = 3 + rand() * 12;
-            const bh = 12 + rand() * 48;
+          // Dark dried reddish-brown blood splatters on chest & lower hem
+          for (let i = 0; i < 22; i++) {
+            const bx = 50 + rand() * 155;
+            const by = 24 + rand() * 170;
+            const bw = 4 + rand() * 14;
+            const bh = 10 + rand() * 38;
             const bg = ctx.createLinearGradient(bx, by, bx, by + bh);
-            bg.addColorStop(0, `rgba(74, 10, 10, ${0.42 + rand() * 0.32})`);
-            bg.addColorStop(0.65, `rgba(48, 8, 8, ${0.28 + rand() * 0.2})`);
-            bg.addColorStop(1, "rgba(48, 8, 8, 0)");
+            bg.addColorStop(0, `rgba(76, 16, 14, ${0.42 + rand() * 0.3})`);
+            bg.addColorStop(1, "rgba(44, 10, 10, 0)");
             ctx.fillStyle = bg;
             ctx.fillRect(bx, by, bw, bh);
           }
-          // Collar & button placket hint
-          ctx.fillStyle = "rgba(18, 16, 14, 0.55)";
-          ctx.fillRect(114, 0, 28, 38);
-          ctx.fillRect(126, 38, 4, 180);
+          // Crew-neck collar rim
+          ctx.fillStyle = "rgba(28, 22, 16, 0.65)";
+          ctx.beginPath();
+          ctx.ellipse(128, 8, 42, 16, 0, 0, Math.PI);
+          ctx.fill();
           return new THREE.CanvasTexture(sc);
         }
 
-        // Mottled necrotic skin texture
+        // Frayed dark charcoal cargo shorts texture
+        const randSh = seededRand(855);
+        const shc = document.createElement("canvas");
+        shc.width = 128; shc.height = 128;
+        const shctx = shc.getContext("2d");
+        shctx.fillStyle = "#36383a";
+        shctx.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 120; i++) {
+          shctx.fillStyle = randSh() > 0.5 ? "rgba(0,0,0,0.18)" : "rgba(180,170,155,0.06)";
+          shctx.fillRect(randSh() * 128, randSh() * 128, 4 + randSh() * 12, 3 + randSh() * 10);
+        }
+        // Pocket seams & frayed dark cuff
+        shctx.strokeStyle = "rgba(15,16,18,0.55)";
+        shctx.lineWidth = 2;
+        shctx.strokeRect(14, 34, 34, 42);
+        shctx.strokeRect(80, 34, 34, 42);
+        shctx.fillStyle = "rgba(12,12,12,0.5)";
+        shctx.fillRect(0, 118, 128, 10);
+
+        // Natural pale-tan bruised/dirty infected skin (matches Action Sheet!)
         const randSkin = seededRand(842);
         const skc = document.createElement("canvas");
         skc.width = 128; skc.height = 128;
         const skctx = skc.getContext("2d");
-        skctx.fillStyle = "#6c7563";
+        skctx.fillStyle = "#968273";
         skctx.fillRect(0, 0, 128, 128);
         for (let i = 0; i < 140; i++) {
           const sx = randSkin() * 128;
           const sy = randSkin() * 128;
           const sr = 3 + randSkin() * 14;
-          skctx.fillStyle = randSkin() > 0.4
-            ? `rgba(42, 48, 38, ${0.08 + randSkin() * 0.14})`
-            : `rgba(88, 34, 30, ${0.06 + randSkin() * 0.12})`;
+          skctx.fillStyle = randSkin() > 0.35
+            ? `rgba(48, 38, 32, ${0.08 + randSkin() * 0.14})`
+            : `rgba(98, 26, 24, ${0.08 + randSkin() * 0.14})`;
           skctx.beginPath(); skctx.arc(sx, sy, sr, 0, Math.PI * 2); skctx.fill();
         }
 
-        // Realistic gaunt zombie face texture (mapped onto front of sculpted head)
+        // Realistic snarling infected face texture (matches Action Sheet!)
         const randFace = seededRand(888);
         const fc = document.createElement("canvas");
         fc.width = 256; fc.height = 256;
         const fctx = fc.getContext("2d");
 
-        // Pale grey-green mottled skin base
-        const skinGrad = fctx.createRadialGradient(128, 118, 18, 128, 128, 130);
-        skinGrad.addColorStop(0, "#7b8471");
-        skinGrad.addColorStop(0.65, "#5e6757");
-        skinGrad.addColorStop(1, "#3b4237");
+        const skinGrad = fctx.createRadialGradient(128, 118, 18, 128, 128, 134);
+        skinGrad.addColorStop(0, "#a48e7d");
+        skinGrad.addColorStop(0.62, "#7e6b5e");
+        skinGrad.addColorStop(1, "#453a34");
         fctx.fillStyle = skinGrad;
         fctx.fillRect(0, 0, 256, 256);
 
-        // Mottled bruising & dirt
-        for (let i = 0; i < 160; i++) {
-          fctx.fillStyle = randFace() > 0.3
-            ? `rgba(30, 32, 26, ${0.06 + randFace() * 0.14})`
-            : `rgba(76, 24, 24, ${0.05 + randFace() * 0.12})`;
+        // Dirt, veins & bruising
+        for (let i = 0; i < 150; i++) {
+          fctx.fillStyle = randFace() > 0.35
+            ? `rgba(34, 26, 22, ${0.06 + randFace() * 0.14})`
+            : `rgba(92, 22, 22, ${0.06 + randFace() * 0.12})`;
           fctx.beginPath();
-          fctx.arc(randFace() * 256, randFace() * 256, 4 + randFace() * 16, 0, Math.PI * 2);
+          fctx.arc(randFace() * 256, randFace() * 256, 4 + randFace() * 15, 0, Math.PI * 2);
           fctx.fill();
         }
 
-        // Deep sunken dark eye sockets (soft radial gradients)
-        [[84, 108], [172, 108]].forEach(([ex, ey]) => {
-          const eg = fctx.createRadialGradient(ex, ey, 4, ex, ey, 30);
-          eg.addColorStop(0, "rgba(10, 10, 10, 0.96)");
-          eg.addColorStop(0.55, "rgba(28, 22, 20, 0.72)");
-          eg.addColorStop(1, "rgba(28, 22, 20, 0)");
+        // Furrowed angry brow & deep sunken dark eye sockets
+        fctx.fillStyle = "rgba(24, 18, 16, 0.55)";
+        fctx.fillRect(58, 84, 140, 14);
+        [[86, 108], [170, 108]].forEach(([ex, ey]) => {
+          const eg = fctx.createRadialGradient(ex, ey, 4, ex, ey, 28);
+          eg.addColorStop(0, "rgba(8, 8, 8, 0.96)");
+          eg.addColorStop(0.55, "rgba(32, 22, 20, 0.75)");
+          eg.addColorStop(1, "rgba(32, 22, 20, 0)");
           fctx.fillStyle = eg;
-          fctx.beginPath(); fctx.arc(ex, ey, 30, 0, Math.PI * 2); fctx.fill();
-          // Pale cloudy cataract pupil
-          fctx.fillStyle = "rgba(225, 220, 175, 0.85)";
-          fctx.beginPath(); fctx.arc(ex, ey, 5.5, 0, Math.PI * 2); fctx.fill();
-          fctx.fillStyle = "#1a1814";
-          fctx.beginPath(); fctx.arc(ex, ey, 2.2, 0, Math.PI * 2); fctx.fill();
+          fctx.beginPath(); fctx.arc(ex, ey, 28, 0, Math.PI * 2); fctx.fill();
+          // Pale dead iris
+          fctx.fillStyle = "rgba(218, 212, 195, 0.82)";
+          fctx.beginPath(); fctx.arc(ex, ey, 4.8, 0, Math.PI * 2); fctx.fill();
+          fctx.fillStyle = "#181412";
+          fctx.beginPath(); fctx.arc(ex, ey, 2.0, 0, Math.PI * 2); fctx.fill();
         });
 
-        // Sunken nasal cavity & gaunt cheek hollows
-        fctx.fillStyle = "rgba(20, 18, 16, 0.65)";
+        // Nose & gaunt hollow cheeks
+        fctx.fillStyle = "rgba(26, 20, 18, 0.6)";
         fctx.beginPath();
-        fctx.moveTo(128, 126); fctx.lineTo(118, 148); fctx.lineTo(138, 148);
+        fctx.moveTo(128, 124); fctx.lineTo(118, 146); fctx.lineTo(138, 146);
         fctx.closePath(); fctx.fill();
 
-        [[64, 152], [192, 152]].forEach(([cx, cy]) => {
-          const cg = fctx.createRadialGradient(cx, cy, 4, cx, cy, 28);
-          cg.addColorStop(0, "rgba(22, 24, 20, 0.55)");
-          cg.addColorStop(1, "rgba(22, 24, 20, 0)");
+        [[64, 150], [192, 150]].forEach(([cx, cy]) => {
+          const cg = fctx.createRadialGradient(cx, cy, 4, cx, cy, 26);
+          cg.addColorStop(0, "rgba(26, 20, 18, 0.55)");
+          cg.addColorStop(1, "rgba(26, 20, 18, 0)");
           fctx.fillStyle = cg;
-          fctx.beginPath(); fctx.arc(cx, cy, 28, 0, Math.PI * 2); fctx.fill();
+          fctx.beginPath(); fctx.arc(cx, cy, 26, 0, Math.PI * 2); fctx.fill();
         });
 
-        // Gaunt open mouth with dark interior, irregular teeth, & dried blood on chin
-        fctx.fillStyle = "#160707";
+        // Wide roaring bloody mouth with teeth
+        fctx.fillStyle = "#1a0606";
         fctx.beginPath();
-        fctx.ellipse(128, 184, 34, 22, 0, 0, Math.PI * 2);
+        fctx.ellipse(128, 184, 36, 24, 0, 0, Math.PI * 2);
         fctx.fill();
 
-        // Jagged yellowed teeth
-        fctx.fillStyle = "#cfc6a8";
-        for (let tx = 100; tx <= 150; tx += 9) {
-          fctx.fillRect(tx, 166, 6, 8 + (tx % 4));
-          fctx.fillRect(tx + 1, 192, 5, 7);
+        fctx.fillStyle = "#d8d0be";
+        for (let tx = 98; tx <= 152; tx += 9) {
+          fctx.fillRect(tx, 164, 6, 8 + (tx % 3));
+          fctx.fillRect(tx + 1, 194, 5, 7);
         }
 
-        // Dried blood around mouth & dripping down chin
-        const mg = fctx.createRadialGradient(128, 196, 10, 128, 206, 48);
-        mg.addColorStop(0, "rgba(82, 12, 12, 0.72)");
-        mg.addColorStop(1, "rgba(82, 12, 12, 0)");
+        // Blood smeared around mouth & dripping down chin
+        const mg = fctx.createRadialGradient(128, 196, 12, 128, 208, 50);
+        mg.addColorStop(0, "rgba(96, 14, 14, 0.78)");
+        mg.addColorStop(1, "rgba(96, 14, 14, 0)");
         fctx.fillStyle = mg;
-        fctx.beginPath(); fctx.arc(128, 206, 48, 0, Math.PI * 2); fctx.fill();
+        fctx.beginPath(); fctx.arc(128, 208, 50, 0, Math.PI * 2); fctx.fill();
 
         return {
           shirts: [
-            makeShirtTex("#787061", 808), // Dirty beige polo
-            makeShirtTex("#3b4c5e", 819), // Torn navy work shirt
-            makeShirtTex("#4b5346", 831), // Ragged olive tee
+            makeShirtTex("#7f6c53", 808), // Dirty khaki-tan T-shirt (exact Action Sheet look!)
+            makeShirtTex("#6e5f4b", 819), // Weathered brown-tan T-shirt
+            makeShirtTex("#776d5d", 831), // Grimy faded taupe T-shirt
           ],
+          shorts: new THREE.CanvasTexture(shc),
           skin: new THREE.CanvasTexture(skc),
           face: new THREE.CanvasTexture(fc),
         };
@@ -1993,187 +2025,210 @@
       });
 
       // =========================================================================
-      // 11. ZOMBIES: SCULPTED ANATOMICAL MODEL + STATE MACHINE + KNOCKBACK + LURE
+      // 11. ZOMBIES: COMMON INFECTED RIG (6-STATE ACTION SHEET MODEL)
       // =========================================================================
       const zTex = makeZombieTextures();
-      const zSkinMat = new THREE.MeshPhongMaterial({ map: zTex.skin, shininess: 8 });
+      const zSkinMat = new THREE.MeshPhongMaterial({ map: zTex.skin, shininess: 10 });
       const zFaceMat = new THREE.MeshPhongMaterial({ map: zTex.face, shininess: 10 });
-      const zHairMat = new THREE.MeshLambertMaterial({ color: 0x181512 });
+      const zHairMat = new THREE.MeshLambertMaterial({ color: 0x241c16 });
       const zShirtMats = zTex.shirts.map((t) => new THREE.MeshLambertMaterial({ map: t }));
-      const zPantsMats = [
-        new THREE.MeshLambertMaterial({ color: 0x262e38 }), // Faded dark jeans
-        new THREE.MeshLambertMaterial({ color: 0x38342b }), // Grimy cargo shorts/pants
-        new THREE.MeshLambertMaterial({ color: 0x1f2326 }), // Dark work trousers
-      ];
-      const zShoeMat = new THREE.MeshLambertMaterial({ color: 0x16171a });
-      const zBloodHandMat = new THREE.MeshPhongMaterial({ color: 0x5c3e36, shininess: 14 });
+      const zShortsMat = new THREE.MeshLambertMaterial({ map: zTex.shorts });
+      const zSandalMat = new THREE.MeshLambertMaterial({ color: 0x3a2d24 });
+      const zWristbandMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8 });
+      const zBloodHandMat = new THREE.MeshPhongMaterial({ color: 0x6b2c24, shininess: 16 });
 
-      // Shared sculpted anatomical geometries (reused across all zombies -> 60 FPS!)
-      const zChestGeo     = new THREE.CylinderGeometry(0.205, 0.155, 0.44, 9);
-      const zPelvisGeo    = new THREE.CylinderGeometry(0.16, 0.145, 0.18, 8);
-      const zShoulderGeo  = new THREE.SphereGeometry(0.082, 8, 6);
-      const zNeckGeo      = new THREE.CylinderGeometry(0.052, 0.062, 0.14, 7);
-      const zCraniumGeo   = new THREE.SphereGeometry(0.132, 10, 8);
-      const zJawGeo       = new THREE.BoxGeometry(0.14, 0.095, 0.13);
-      const zFacePatchGeo = new THREE.SphereGeometry(0.136, 10, 8, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.16, Math.PI * 0.68);
-      const zHairCapGeo   = new THREE.SphereGeometry(0.139, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
-      const zSleeveGeo    = new THREE.CylinderGeometry(0.064, 0.056, 0.17, 7);
-      const zUpperArmGeo  = new THREE.CylinderGeometry(0.048, 0.041, 0.28, 7);
-      const zForearmGeo   = new THREE.CylinderGeometry(0.040, 0.031, 0.27, 7);
-      const zHandGeo      = new THREE.BoxGeometry(0.062, 0.095, 0.036);
-      const zThighGeo     = new THREE.CylinderGeometry(0.082, 0.064, 0.42, 7);
-      const zShinGeo      = new THREE.CylinderGeometry(0.058, 0.044, 0.40, 7);
-      const zShoeGeo      = new THREE.BoxGeometry(0.105, 0.075, 0.23);
+      // Shared sculpted geometries (reused across all zombies -> 60 FPS on mobile!)
+      const zChestGeo     = new THREE.CylinderGeometry(0.195, 0.16, 0.45, 9);
+      const zPelvisGeo    = new THREE.CylinderGeometry(0.155, 0.145, 0.17, 8);
+      const zShoulderGeo  = new THREE.SphereGeometry(0.076, 8, 6);
+      const zNeckGeo      = new THREE.CylinderGeometry(0.048, 0.058, 0.13, 7);
+      const zCraniumGeo   = new THREE.SphereGeometry(0.122, 10, 8);
+      const zJawGeo       = new THREE.BoxGeometry(0.126, 0.088, 0.118);
+      const zFacePatchGeo = new THREE.SphereGeometry(0.126, 10, 8, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.16, Math.PI * 0.68);
+      const zHairCapGeo   = new THREE.SphereGeometry(0.129, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      const zSleeveGeo    = new THREE.CylinderGeometry(0.064, 0.058, 0.17, 7);
+      const zUpperArmGeo  = new THREE.CylinderGeometry(0.044, 0.038, 0.27, 7);
+      const zForearmGeo   = new THREE.CylinderGeometry(0.037, 0.029, 0.26, 7);
+      const zWristBandGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.028, 7);
+      const zPalmGeo      = new THREE.BoxGeometry(0.058, 0.076, 0.028);
+      const zClawGeo      = new THREE.BoxGeometry(0.072, 0.052, 0.022);
+      const zShortsLegGeo = new THREE.CylinderGeometry(0.088, 0.076, 0.31, 7);
+      const zThighSkinGeo = new THREE.CylinderGeometry(0.064, 0.054, 0.14, 7);
+      const zShinGeo      = new THREE.CylinderGeometry(0.052, 0.038, 0.40, 7);
+      const zFootGeo      = new THREE.BoxGeometry(0.088, 0.048, 0.20);
+      const zSandalGeo    = new THREE.BoxGeometry(0.098, 0.018, 0.22);
 
       function createZombie(x, z, patrolAxis = "x", range = 1.8, variant = 0) {
         const root = new THREE.Group();
         root.position.set(x, 0, z);
-        // Subtle natural height/scale variation per infected
-        const scaleH = 0.96 + (variant % 3) * 0.04;
+        const scaleH = 0.96 + (variant % 3) * 0.035;
         root.scale.set(1, scaleH, 1);
 
         const shirtMat = zShirtMats[variant % zShirtMats.length];
-        const pantsMat = zPantsMats[variant % zPantsMats.length];
 
-        // --- ARTICULATED LEGS (Pivoted at Hips Y=0.80!) ---
+        // --- HIPS ROOT (allows dropping low for Lunge & Fallen/Re-animating!) ---
+        const hips = new THREE.Group();
+        hips.position.set(0, 0.80, 0);
+        root.add(hips);
+
+        const pelvis = new THREE.Mesh(zPelvisGeo, zShortsMat);
+        pelvis.scale.set(1.0, 1.0, 0.72);
+        hips.add(pelvis);
+
+        // --- ARTICULATED 2-SEGMENT LEGS (Hip -> Frayed Shorts Thigh -> Knee -> Bare Shin + Sandal) ---
         function makeLeg(sideX) {
           const hipPivot = new THREE.Group();
-          hipPivot.position.set(sideX, 0.80, 0);
+          hipPivot.position.set(sideX, -0.02, 0);
 
-          const thigh = new THREE.Mesh(zThighGeo, pantsMat);
-          thigh.position.set(0, -0.20, 0.02);
-          thigh.rotation.x = -0.09; // Slight zombie knee bend
-          hipPivot.add(thigh);
+          // Frayed charcoal shorts leg ending just above knee
+          const shortsLeg = new THREE.Mesh(zShortsLegGeo, zShortsMat);
+          shortsLeg.position.set(0, -0.15, 0);
+          hipPivot.add(shortsLeg);
 
-          const shin = new THREE.Mesh(zShinGeo, variant === 1 ? zSkinMat : pantsMat);
-          shin.position.set(0, -0.57, -0.01);
-          shin.rotation.x = 0.14;
-          hipPivot.add(shin);
+          const lowerThigh = new THREE.Mesh(zThighSkinGeo, zSkinMat);
+          lowerThigh.position.set(0, -0.34, 0);
+          hipPivot.add(lowerThigh);
 
-          const shoe = new THREE.Mesh(zShoeGeo, zShoeMat);
-          shoe.position.set(0, -0.76, 0.04);
-          hipPivot.add(shoe);
+          // Knee pivot for crouching, sprinting, staggering, and kneeling!
+          const kneePivot = new THREE.Group();
+          kneePivot.position.set(0, -0.40, 0);
 
-          return hipPivot;
+          const shin = new THREE.Mesh(zShinGeo, zSkinMat);
+          shin.position.set(0, -0.19, 0);
+          kneePivot.add(shin);
+
+          const foot = new THREE.Mesh(zFootGeo, zSkinMat);
+          foot.position.set(0, -0.37, 0.04);
+          kneePivot.add(foot);
+
+          const sandal = new THREE.Mesh(zSandalGeo, zSandalMat);
+          sandal.position.set(0, -0.395, 0.04);
+          kneePivot.add(sandal);
+
+          hipPivot.add(kneePivot);
+          return { hipPivot, kneePivot };
         }
 
-        const legL = makeLeg(-0.105);
-        const legR = makeLeg( 0.105);
-        root.add(legL, legR);
+        const legLObj = makeLeg(-0.105);
+        const legRObj = makeLeg( 0.105);
+        hips.add(legLObj.hipPivot, legRObj.hipPivot);
 
-        // Pelvis / Hips
-        const pelvis = new THREE.Mesh(zPelvisGeo, pantsMat);
-        pelvis.scale.set(1.0, 1.0, 0.72);
-        pelvis.position.set(0, 0.80, 0);
-        root.add(pelvis);
-
-        // --- UPPER BODY PIVOT (at Waist Y=0.86 for realistic hunch & knockback recoil) ---
+        // --- UPPER BODY PIVOT (at Waist above Hips) ---
         const upperBody = new THREE.Group();
-        upperBody.position.set(0, 0.86, 0);
+        upperBody.position.set(0, 0.06, 0);
 
-        // Sculpted tapered torso (hunched forward)
         const chest = new THREE.Mesh(zChestGeo, shirtMat);
         chest.scale.set(1.02, 1.0, 0.64);
-        chest.position.set(0, 0.25, 0.045);
-        chest.rotation.x = 0.22;
+        chest.position.set(0, 0.24, 0.03);
+        chest.rotation.x = 0.14;
         upperBody.add(chest);
 
-        // Rounded shoulders (asymmetric droop for creepy shambling silhouette)
         const shL = new THREE.Mesh(zShoulderGeo, shirtMat);
-        shL.position.set(-0.22, 0.44, 0.09);
+        shL.position.set(-0.21, 0.43, 0.06);
         const shR = new THREE.Mesh(zShoulderGeo, shirtMat);
-        shR.position.set( 0.22, 0.41, 0.09);
+        shR.position.set( 0.21, 0.41, 0.06);
         upperBody.add(shL, shR);
 
-        // Neck (tilted forward)
         const neck = new THREE.Mesh(zNeckGeo, zSkinMat);
-        neck.position.set(0, 0.52, 0.11);
-        neck.rotation.x = 0.34;
+        neck.position.set(0, 0.51, 0.08);
+        neck.rotation.x = 0.28;
         upperBody.add(neck);
 
-        // --- SCULPTED HEAD GROUP (Cranium + Jaw + Curved Face + Messy Hair) ---
+        // --- SCULPTED HEAD (Lean realistic head + messy dark-brown hair + roaring face) ---
         const head = new THREE.Group();
-        head.position.set(0, 0.64, 0.16);
-        head.rotation.z = variant % 2 === 0 ? 0.12 : -0.10; // Eerie tilted head
+        head.position.set(0, 0.62, 0.12);
 
         const cranium = new THREE.Mesh(zCraniumGeo, zSkinMat);
-        cranium.scale.set(0.88, 1.06, 0.96);
+        cranium.scale.set(0.84, 1.02, 0.92);
         head.add(cranium);
 
         const jaw = new THREE.Mesh(zJawGeo, zSkinMat);
-        jaw.position.set(0, -0.095, 0.038);
+        jaw.position.set(0, -0.085, 0.032);
         head.add(jaw);
 
-        // Curved front face mask (rotated so sphere patch faces +Z forward!)
         const facePatch = new THREE.Mesh(zFacePatchGeo, zFaceMat);
-        facePatch.scale.set(0.88, 1.04, 0.96);
+        facePatch.scale.set(0.84, 1.01, 0.92);
         facePatch.rotation.y = Math.PI / 2;
         head.add(facePatch);
 
-        // Messy dark hair cap
         const hair = new THREE.Mesh(zHairCapGeo, zHairMat);
-        hair.scale.set(0.90, 1.04, 0.98);
-        hair.position.set(0, 0.015, -0.015);
-        hair.rotation.x = -0.18;
+        hair.scale.set(0.87, 1.02, 0.95);
+        hair.position.set(0, 0.014, -0.012);
+        hair.rotation.x = -0.14;
         head.add(hair);
 
         upperBody.add(head);
 
-        // --- ARTICULATED 2-SEGMENT ARMS (Torn Sleeve + Upper Arm + Bent Forearm + Clawed Hand) ---
-        function makeArm(sideX, sideY) {
+        // --- ARTICULATED 2-SEGMENT ARMS (Shoulder -> Sleeve/UpperArm -> Elbow -> Forearm + Bloody Hand) ---
+        function makeArm(sideX, sideY, isLeft) {
           const shoulderPivot = new THREE.Group();
-          shoulderPivot.position.set(sideX, sideY, 0.09);
+          shoulderPivot.position.set(sideX, sideY, 0.06);
 
           const sleeve = new THREE.Mesh(zSleeveGeo, shirtMat);
-          sleeve.position.set(0, -0.07, 0);
+          sleeve.position.set(0, -0.065, 0);
           shoulderPivot.add(sleeve);
 
           const upperArm = new THREE.Mesh(zUpperArmGeo, zSkinMat);
-          upperArm.position.set(0, -0.18, 0);
+          upperArm.position.set(0, -0.17, 0);
           shoulderPivot.add(upperArm);
 
-          // Bent elbow + reaching forearm
           const elbowPivot = new THREE.Group();
-          elbowPivot.position.set(0, -0.31, 0);
-          elbowPivot.rotation.x = -0.45; // Creepy bent zombie elbows
-          elbowPivot.rotation.z = sideX < 0 ? 0.14 : -0.14;
+          elbowPivot.position.set(0, -0.29, 0);
 
           const forearm = new THREE.Mesh(zForearmGeo, zSkinMat);
-          forearm.position.set(0, -0.13, 0);
+          forearm.position.set(0, -0.12, 0);
           elbowPivot.add(forearm);
 
-          const hand = new THREE.Mesh(zHandGeo, zBloodHandMat);
-          hand.position.set(0, -0.29, 0.015);
-          hand.rotation.x = -0.35;
-          elbowPivot.add(hand);
+          // Iconic white hospital wristband on left wrist (from Action Sheet!)
+          if (isLeft) {
+            const band = new THREE.Mesh(zWristBandGeo, zWristbandMat);
+            band.position.set(0, -0.225, 0);
+            elbowPivot.add(band);
+          }
+
+          // Bloody splayed hand + clawed fingers
+          const palm = new THREE.Mesh(zPalmGeo, zBloodHandMat);
+          palm.position.set(0, -0.27, 0.01);
+          const claws = new THREE.Mesh(zClawGeo, zBloodHandMat);
+          claws.position.set(0, -0.32, 0.025);
+          claws.rotation.x = -0.42;
+          elbowPivot.add(palm, claws);
 
           shoulderPivot.add(elbowPivot);
-          return shoulderPivot;
+          return { shoulderPivot, elbowPivot };
         }
 
-        const armLPivot = makeArm(-0.23, 0.44);
-        const armRPivot = makeArm( 0.23, 0.41);
-        upperBody.add(armLPivot, armRPivot);
+        const armLObj = makeArm(-0.22, 0.43, true);
+        const armRObj = makeArm( 0.22, 0.41, false);
+        upperBody.add(armLObj.shoulderPivot, armRObj.shoulderPivot);
 
-        root.add(upperBody);
+        hips.add(upperBody);
         scene.add(root);
 
         return {
           group: root,
+          hips,
           upperBody,
-          legL, legR,
-          armLPivot, armRPivot,
+          legL: legLObj.hipPivot,
+          legR: legRObj.hipPivot,
+          kneeL: legLObj.kneePivot,
+          kneeR: legRObj.kneePivot,
+          armLPivot: armLObj.shoulderPivot,
+          armRPivot: armRObj.shoulderPivot,
+          elbowL: armLObj.elbowPivot,
+          elbowR: armRObj.elbowPivot,
           head,
           homeX: x, homeZ: z,
           patrolAxis, range,
           patrolDir: 1,
-          state: "idle",         // "idle" | "investigate" | "chase" | "knockback"
+          state: "idle",         // "idle" | "investigate" | "chase" | "lunge" | "knockback" | "recover"
           lureTarget: new THREE.Vector3(x, 0, z),
           lureTimer: 0,
           loseSightTimer: 0,
           knockVelX: 0,
           knockVelZ: 0,
-          knockTimer: 0,         // > 0 while flying back & stunned
+          knockTimer: 0,         // HIT REACTION / STAGGER timer
+          recoverTimer: 0,       // FALLEN / RE-ANIMATING timer
           grabCooldown: 0,
           phase: Math.random() * Math.PI * 2,
           luredByLight: false,
@@ -2646,10 +2701,12 @@
         zombies.forEach((z, idx) => {
           const [sx, sz] = zombieSpawns[idx];
           z.group.position.set(sx, 0, sz);
+          z.hips.position.set(0, 0.80, 0);
           z.state = "idle";
           z.lureTimer = 0;
           z.loseSightTimer = 0;
           z.knockTimer = 0;
+          z.recoverTimer = 0;
           z.knockVelX = 0;
           z.knockVelZ = 0;
           z.grabCooldown = 0;
@@ -2728,8 +2785,8 @@
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
           rCtx.fillStyle =
-            z.state === "knockback" ? "#facc15" :
-            z.state === "chase" ? "#ef4444" :
+            (z.state === "knockback" || z.state === "recover") ? "#facc15" :
+            (z.state === "chase" || z.state === "lunge") ? "#ef4444" :
             z.state === "investigate" ? "#fb923c" : "#991b1b";
           rCtx.beginPath();
           rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.3, 0, Math.PI * 2);
@@ -2910,13 +2967,15 @@
           btnPickup.classList.remove("ready");
         }
 
-        // 6) Zombie AI State Machine (Idle by default -> POI from Noise/Light -> Chase -> Easy De-aggro!)
+        // 6) Zombie AI & 6-State Action Sheet Animations
+        //    (Idle | Alerted/Investigate | Sprint/Charge | Grapple/Lunge | Hit/Stagger | Fallen/Re-animate)
         let minZombieDist = Infinity;
         let anyLuredByLight = false;
         let anyLuredByNoise = false;
         let anyChasing = false;
         const gameActive = !player.dead && introOverlay.classList.contains("hidden");
         const makingLoudNoise = gameActive && isMoving && !player.crouching;
+        const blend = Math.min(1, dt * 10);
 
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
@@ -2927,38 +2986,72 @@
           const dist = Math.hypot(dx, dz);
           if (dist < minZombieDist) minZombieDist = dist;
 
-          // --- STATE: KNOCKBACK (Shoved back with stagger animation!) ---
+          // --- STATE 4: HIT REACTION / STAGGER (Shoved back diagonally!) ---
           if (z.state === "knockback") {
             z.knockTimer -= dt;
             z.group.position.x += z.knockVelX * dt;
             z.group.position.z += z.knockVelZ * dt;
             resolveEntityCollisions(z.group.position, 0.34);
 
-            const friction = Math.exp(-4.8 * dt);
+            const friction = Math.exp(-4.6 * dt);
             z.knockVelX *= friction;
             z.knockVelZ *= friction;
 
-            const t = THREE.MathUtils.clamp(z.knockTimer / 1.15, 0, 1);
+            const t = THREE.MathUtils.clamp(z.knockTimer / 0.95, 0, 1);
             const recoil = Math.sin(t * Math.PI);
-            z.upperBody.rotation.x = -0.62 * recoil;
-            z.upperBody.rotation.z = Math.sin(elapsed * 22 + i) * 0.18 * recoil;
-            z.head.rotation.x = -0.45 * recoil;
-            z.armLPivot.rotation.x = -2.25 * recoil - 1.1 * (1 - recoil);
-            z.armLPivot.rotation.z = -0.55 * recoil;
-            z.armRPivot.rotation.x = -2.05 * recoil - 0.95 * (1 - recoil);
+            z.hips.position.y += (0.74 - 0.08 * recoil - z.hips.position.y) * blend;
+            z.upperBody.rotation.x = -0.48 * recoil;
+            z.upperBody.rotation.y =  0.22 * recoil;
+            z.upperBody.rotation.z = -0.36 * recoil;
+            z.head.rotation.x = -0.42 * recoil;
+            z.head.rotation.z = -0.32 * recoil;
+            // Left arm flung high/outward for balance, right arm flailing low
+            z.armLPivot.rotation.x = -1.45 * recoil;
+            z.armLPivot.rotation.z = -0.95 * recoil;
+            z.elbowL.rotation.x    = -0.35 * recoil;
+            z.armRPivot.rotation.x = -0.35 * recoil;
             z.armRPivot.rotation.z =  0.55 * recoil;
-            z.legL.rotation.x =  0.35 * recoil;
-            z.legR.rotation.x = -0.35 * recoil;
+            z.elbowR.rotation.x    = -0.45 * recoil;
+            z.legL.rotation.x = -0.36 * recoil;
+            z.kneeL.rotation.x = 0.62 * recoil;
+            z.legR.rotation.x =  0.28 * recoil;
+            z.kneeR.rotation.x = 0.32 * recoil;
 
             if (z.knockTimer <= 0) {
-              z.upperBody.rotation.set(0, 0, 0);
-              z.head.rotation.set(0, 0, 0);
-              z.armLPivot.rotation.z = 0;
-              z.armRPivot.rotation.z = 0;
-              // After recovering from shove, briefly investigate so player can slip away easily!
+              // Transition to STATE 6: FALLEN / RE-ANIMATING (brief drop to knees then push back up!)
+              z.state = "recover";
+              z.recoverTimer = 0.95;
+            }
+            continue;
+          }
+
+          // --- STATE 6: FALLEN / RE-ANIMATING (Drops to knees & hands, then pushes back up!) ---
+          if (z.state === "recover") {
+            z.recoverTimer -= dt;
+            const k = THREE.MathUtils.clamp(z.recoverTimer / 0.95, 0, 1);
+            // Smoothly kneel down then rise back up
+            const down = Math.sin(k * Math.PI);
+            z.hips.position.y += (0.80 - 0.44 * down - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (0.78 * down - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (0 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (0.08 * down - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x += (-0.48 * down - z.head.rotation.x) * blend;
+            z.head.rotation.z += (0.14 * down - z.head.rotation.z) * blend;
+            z.armLPivot.rotation.x += (-1.20 * down - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.20 * down - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-0.20 * down - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-1.12 * down - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.20 * down - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-0.25 * down - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x += (-1.15 * down - z.legL.rotation.x) * blend;
+            z.kneeL.rotation.x += (1.85 * down - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x += (-0.95 * down - z.legR.rotation.x) * blend;
+            z.kneeR.rotation.x += (1.75 * down - z.kneeR.rotation.x) * blend;
+
+            if (z.recoverTimer <= 0) {
               z.state = "investigate";
               z.lureTarget.set(player.pos.x, 0, player.pos.z);
-              z.lureTimer = 1.3;
+              z.lureTimer = 1.2;
               z.loseSightTimer = 0.8;
             }
             continue;
@@ -2977,7 +3070,7 @@
             if (toVec.dot(camForward) > 0.80) litByBeam = true;
           }
 
-          // --- POI 2: LOUD FOOTSTEPS (Running / walking without crouching) ---
+          // --- POI 2: LOUD FOOTSTEPS ---
           const heardNoise = makingLoudNoise && dist < 6.4;
 
           z.luredByLight = litByBeam;
@@ -3000,15 +3093,16 @@
               z.state = "investigate";
             }
           } else if (gameActive && dist < 2.2 && hasLOS) {
-            // Walked directly into zombie's face
             z.state = "chase";
             z.lureTarget.set(player.pos.x, 0, player.pos.z);
             z.loseSightTimer = 1.4;
           }
 
-          // --- EXECUTE STATE: CHASE (Easy to break aggro by hiding / turning off light / crouching!) ---
-          if (z.state === "chase" && gameActive) {
+          // --- STATE 3 & 5: SPRINT / CHARGING -> GRAPPLING / LUNGING ---
+          if ((z.state === "chase" || z.state === "lunge") && gameActive) {
             anyChasing = true;
+            // Switch to GRAPPLING / LUNGING pose when within close combat range (< 2.25m)!
+            z.state = dist < 2.25 ? "lunge" : "chase";
 
             if (dist < 1.18 && z.grabCooldown <= 0) {
               const dmg = 20;
@@ -3024,8 +3118,8 @@
               z.state = "knockback";
               z.knockVelX = awayX * 6.4;
               z.knockVelZ = awayZ * 6.4;
-              z.knockTimer = 1.15;
-              z.grabCooldown = 1.85;
+              z.knockTimer = 0.95;
+              z.grabCooldown = 2.1;
               z.group.rotation.y = Math.atan2(dx, dz);
 
               if (player.hp <= 0) {
@@ -3034,12 +3128,11 @@
                 gameoverSummaryEl.textContent = `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
-                showToast(`โดนจับตัว! เสีย -${dmg}% HP และผลักผู้ติดเชื้อถอยออกไป`);
+                showToast(`โดนจับตัว! เสีย -${dmg}% HP และผลักผู้ติดเชื้อล้มถอยออกไป`);
               }
               continue;
             }
 
-            // Does zombie still have clear lock on player?
             const stillDetected =
               litByBeam ||
               (dist < 2.5 && hasLOS) ||
@@ -3050,7 +3143,6 @@
               z.loseSightTimer = 1.35;
               z.lureTarget.set(player.pos.x, 0, player.pos.z);
             } else {
-              // Quickly loses player when light is off, crouched, or behind a shelf!
               z.loseSightTimer -= dt;
               if (z.loseSightTimer <= 0) {
                 z.state = "investigate";
@@ -3059,15 +3151,15 @@
             }
 
             if (dist > 0.95) {
-              const chaseSpeed = litByBeam ? 1.35 : 1.08;
+              const chaseSpeed = z.state === "lunge" ? 1.42 : (litByBeam ? 1.38 : 1.12);
               z.group.position.x += (dx / dist) * chaseSpeed * dt;
               z.group.position.z += (dz / dist) * chaseSpeed * dt;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(dx, dz);
-              z.phase += dt * (litByBeam ? 6.4 : 5.0);
+              z.phase += dt * (z.state === "lunge" ? 7.8 : 7.0);
             }
           }
-          // --- EXECUTE STATE: INVESTIGATE (Walk to last Noise/Light POI, then stop!) ---
+          // --- STATE 2: ALERTED / EAVESDROPPING (Investigating Noise/Light POI) ---
           else if (z.state === "investigate" && gameActive) {
             const ldx = z.lureTarget.x - z.group.position.x;
             const ldz = z.lureTarget.z - z.group.position.z;
@@ -3080,35 +3172,105 @@
               z.group.position.z += (ldz / ldist) * spd;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(ldx, ldz);
-              z.phase += dt * 4.8;
+              z.phase += dt * 4.6;
             } else {
-              // Reached POI or lost interest -> stop and stand still!
               z.state = "idle";
               z.lureTimer = 0;
             }
           }
-          // --- EXECUTE STATE: IDLE (Stand still in place with subtle creepy sway) ---
+          // --- STATE 1: IDLE / ROAMING (Standing still, hunched & eerie sway) ---
           else {
             z.state = "idle";
           }
 
-          // Limb animation: planted idle stance vs shambling reach
-          z.upperBody.rotation.x += (0 - z.upperBody.rotation.x) * Math.min(1, dt * 8);
+          // =====================================================================
+          // APPLY 6-STATE POSE ANIMATIONS (Smoothly blended per joint!)
+          // =====================================================================
           if (z.state === "idle") {
-            const idleSway = Math.sin(elapsed * 1.35 + i * 2.1);
-            z.upperBody.rotation.z = idleSway * 0.04;
-            z.legL.rotation.x += (0 - z.legL.rotation.x) * Math.min(1, dt * 7);
-            z.legR.rotation.x += (0 - z.legR.rotation.x) * Math.min(1, dt * 7);
-            z.armLPivot.rotation.x += (-0.32 - z.armLPivot.rotation.x) * Math.min(1, dt * 6);
-            z.armRPivot.rotation.x += (-0.26 - z.armRPivot.rotation.x) * Math.min(1, dt * 6);
-            z.head.rotation.z = (i % 2 === 0 ? 0.12 : -0.10) + idleSway * 0.06;
+            // PANEL 1: IDLE — Hunched forward, head cocked sideways, arms hanging limp
+            const sway = Math.sin(elapsed * 1.4 + i * 2.1);
+            z.hips.position.y      += (0.77 + sway * 0.01 - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (0.22 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (0 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (sway * 0.045 - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x      += (-0.06 - z.head.rotation.x) * blend;
+            z.head.rotation.z      += ((i % 2 === 0 ? 0.24 : -0.22) + sway * 0.05 - z.head.rotation.z) * blend;
+            z.armLPivot.rotation.x += (-0.16 + sway * 0.04 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.06 - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-0.30 - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-0.12 - sway * 0.04 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.06 - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-0.26 - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x      += (-0.16 - z.legL.rotation.x) * blend;
+            z.legL.rotation.z      += (-0.04 - z.legL.rotation.z) * blend;
+            z.kneeL.rotation.x     += ( 0.30 - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x      += (-0.12 - z.legR.rotation.x) * blend;
+            z.legR.rotation.z      += ( 0.04 - z.legR.rotation.z) * blend;
+            z.kneeR.rotation.x     += ( 0.24 - z.kneeR.rotation.x) * blend;
+          } else if (z.state === "investigate") {
+            // PANEL 2: ALERTED / EAVESDROPPING — Wide predatory stance, arms spread ready
+            const st = Math.sin(z.phase);
+            z.hips.position.y      += (0.74 + Math.abs(st) * 0.025 - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (0.28 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (st * 0.10 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (st * 0.06 - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x      += (-0.18 - z.head.rotation.x) * blend;
+            z.head.rotation.z      += (0.04 - z.head.rotation.z) * blend;
+            z.armLPivot.rotation.x += (-0.42 + st * 0.16 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.34 - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-0.58 - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-0.38 - st * 0.16 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.34 - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-0.54 - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x      += (-0.18 + st * 0.36 - z.legL.rotation.x) * blend;
+            z.legL.rotation.z      += (-0.12 - z.legL.rotation.z) * blend;
+            z.kneeL.rotation.x     += (0.35 + Math.max(0, -st) * 0.45 - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x      += (-0.18 - st * 0.36 - z.legR.rotation.x) * blend;
+            z.legR.rotation.z      += ( 0.12 - z.legR.rotation.z) * blend;
+            z.kneeR.rotation.x     += (0.35 + Math.max(0,  st) * 0.45 - z.kneeR.rotation.x) * blend;
+          } else if (z.state === "lunge") {
+            // PANEL 5: GRAPPLING / LUNGING — Low forward lunge, BOTH arms wide & forward!
+            const st = Math.sin(z.phase);
+            z.hips.position.y      += (0.66 + Math.abs(st) * 0.03 - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (0.50 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (st * 0.12 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (st * 0.07 - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x      += (-0.36 - z.head.rotation.x) * blend;
+            z.head.rotation.z      += (0 - z.head.rotation.z) * blend;
+            z.armLPivot.rotation.x += (-1.75 + st * 0.14 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.36 - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-0.38 - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-1.75 - st * 0.14 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.36 - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-0.38 - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x      += (-0.32 + st * 0.48 - z.legL.rotation.x) * blend;
+            z.legL.rotation.z      += (-0.08 - z.legL.rotation.z) * blend;
+            z.kneeL.rotation.x     += (0.45 + Math.max(0, -st) * 0.65 - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x      += (-0.32 - st * 0.48 - z.legR.rotation.x) * blend;
+            z.legR.rotation.z      += ( 0.08 - z.legR.rotation.z) * blend;
+            z.kneeR.rotation.x     += (0.45 + Math.max(0,  st) * 0.65 - z.kneeR.rotation.x) * blend;
           } else {
-            z.upperBody.rotation.z = Math.sin(z.phase * 0.5) * 0.06;
-            z.legL.rotation.x = Math.sin(z.phase) * 0.36;
-            z.legR.rotation.x = -Math.sin(z.phase) * 0.36;
-            z.armLPivot.rotation.x += (-1.22 + Math.sin(z.phase * 0.8) * 0.16 - z.armLPivot.rotation.x) * Math.min(1, dt * 8);
-            z.armRPivot.rotation.x += (-1.08 - Math.sin(z.phase * 0.8) * 0.16 - z.armRPivot.rotation.x) * Math.min(1, dt * 8);
-            z.head.rotation.z = Math.sin(z.phase * 0.6) * 0.11;
+            // PANEL 3: SPRINT / CHARGING — Forward lean, pumping bent arms, high knees!
+            const st = Math.sin(z.phase);
+            z.hips.position.y      += (0.73 + Math.abs(st) * 0.055 - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (0.38 - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += (st * 0.22 - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (st * 0.08 - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x      += (-0.24 - z.head.rotation.x) * blend;
+            z.head.rotation.z      += (st * 0.06 - z.head.rotation.z) * blend;
+            // Pumping sprint arms (opposite to legs!)
+            z.armLPivot.rotation.x += (-0.58 - st * 0.85 - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.22 - z.armLPivot.rotation.z) * blend;
+            z.elbowL.rotation.x    += (-1.15 - z.elbowL.rotation.x) * blend;
+            z.armRPivot.rotation.x += (-0.58 + st * 0.85 - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.22 - z.armRPivot.rotation.z) * blend;
+            z.elbowR.rotation.x    += (-1.15 - z.elbowR.rotation.x) * blend;
+            z.legL.rotation.x      += (-0.22 + st * 0.62 - z.legL.rotation.x) * blend;
+            z.legL.rotation.z      += (-0.05 - z.legL.rotation.z) * blend;
+            z.kneeL.rotation.x     += (0.28 + Math.max(0, -st) * 0.95 - z.kneeL.rotation.x) * blend;
+            z.legR.rotation.x      += (-0.22 - st * 0.62 - z.legR.rotation.x) * blend;
+            z.legR.rotation.z      += ( 0.05 - z.legR.rotation.z) * blend;
+            z.kneeR.rotation.x     += (0.28 + Math.max(0,  st) * 0.95 - z.kneeR.rotation.x) * blend;
           }
         }
 
