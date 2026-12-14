@@ -150,31 +150,22 @@
       font-weight: 600;
     }
 
-    /* Compact Time-of-Day Slider */
-    .time-slider-wrap {
-      margin-top: 6px;
+    .hud-menu-btn {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      background: rgba(8, 14, 22, 0.76);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      padding: 4px 9px;
-      border-radius: 6px;
-      pointer-events: auto;
-      touch-action: none;
-    }
-    .time-slider-wrap label {
-      font-size: 10px;
-      color: #fde68a;
+      gap: 4px;
+      background: rgba(12, 18, 28, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 11px;
       font-weight: 700;
-      white-space: nowrap;
-    }
-    #time-slider {
-      width: clamp(82px, 20vw, 128px);
-      height: 16px;
-      accent-color: #f59e0b;
       cursor: pointer;
+      pointer-events: auto;
     }
+    .hud-menu-btn:hover { border-color: var(--accent); color: var(--accent); }
 
     /* Top-Center Status Banner */
     #status-banner {
@@ -200,7 +191,7 @@
     }
     @media (max-width: 640px) {
       #status-banner {
-        top: max(136px, calc(env(safe-area-inset-top) + 124px));
+        top: max(112px, calc(env(safe-area-inset-top) + 102px));
         max-width: 92vw;
         font-size: 11px;
       }
@@ -218,13 +209,21 @@
       text-shadow: 0 0 12px rgba(61, 220, 132, 0.85);
     }
 
-    /* Top-Right Minimap Radar */
-    .radar-wrap {
+    /* Top-Right Minimap Radar + Gyro Toggle Stack */
+    .hud-top-right {
       position: absolute;
       top: max(12px, env(safe-area-inset-top));
       right: max(14px, env(safe-area-inset-right));
-      width: clamp(106px, 17.5vw, 146px);
-      height: clamp(106px, 17.5vw, 146px);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 16px;
+      pointer-events: none;
+    }
+    .radar-wrap {
+      position: relative;
+      width: clamp(102px, 17vw, 144px);
+      height: clamp(102px, 17vw, 144px);
       border-radius: 50%;
       background: rgba(8, 14, 22, 0.76);
       border: 1.5px solid rgba(255, 255, 255, 0.28);
@@ -249,36 +248,6 @@
     .radar-s { bottom: -14px; left: 50%; transform: translateX(-50%); }
     .radar-w { left: -13px; top: 50%; transform: translateY(-50%); }
     .radar-e { right: -12px; top: 50%; transform: translateY(-50%); }
-
-    /* Center Loot Prompt */
-    #loot-prompt {
-      position: absolute;
-      top: 57%;
-      left: 50%;
-      transform: translate(-50%, 0);
-      pointer-events: auto;
-      display: none;
-      align-items: center;
-      gap: 10px;
-      background: rgba(10, 18, 26, 0.88);
-      border: 1px solid rgba(61, 220, 132, 0.8);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 16px rgba(61, 220, 132, 0.28);
-      padding: 8px 16px;
-      border-radius: 999px;
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    #loot-prompt.visible { display: flex; }
-    #loot-prompt .key-pill {
-      background: var(--accent);
-      color: #052010;
-      font-size: 11px;
-      font-weight: 900;
-      padding: 2px 8px;
-      border-radius: 999px;
-    }
 
     /* Bottom-Left: Virtual Joystick + Vitals */
     .hud-bottom-left {
@@ -352,48 +321,134 @@
     .noise-bars span.warn { background: var(--warn); }
     .noise-bars span.high { background: var(--danger); }
 
-    /* Bottom-Right Controls */
+    /* Bottom-Right 1/4-Circle Radial Action Hub (Clockwise: Pickup+Name -> Throw -> Bag -> Flashlight, Big Melee at Center!) */
     .hud-bottom-right {
       position: absolute;
       bottom: max(14px, env(safe-area-inset-bottom));
-      right: max(16px, env(safe-area-inset-right));
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 10px;
+      right: max(14px, env(safe-area-inset-right));
+      --arc-r: clamp(104px, 24vw, 126px);
+      width: calc(var(--arc-r) + 74px);
+      height: calc(var(--arc-r) + 74px);
       pointer-events: none;
     }
 
-    .action-grid {
-      display: grid;
-      grid-template-columns: repeat(3, auto);
-      gap: 9px;
-      align-items: center;
-      pointer-events: auto;
-    }
-
     .equipped-pill {
+      position: absolute;
+      right: 4px;
+      bottom: calc(var(--arc-r) + 78px);
       display: none;
       align-items: center;
       gap: 6px;
-      background: rgba(10, 18, 28, 0.84);
-      border: 1px solid rgba(56, 189, 248, 0.6);
+      background: rgba(10, 18, 28, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.65);
       color: #bae6fd;
       font-size: 11px;
       font-weight: 700;
       padding: 4px 10px;
       border-radius: 999px;
       pointer-events: none;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     }
     .equipped-pill.visible { display: inline-flex; }
+
+    .radial-btn {
+      position: absolute;
+      transform: translate(50%, 50%);
+      pointer-events: auto;
+    }
+    /* Center of 1/4 circle: BIG Melee Button */
+    .radial-center {
+      right: 38px;
+      bottom: 38px;
+    }
+    /* Clockwise 1/4 circle positions (9 o'clock -> 10 o'clock -> 11 o'clock -> 12 o'clock) */
+    .radial-pos-1 {
+      /* 9 o'clock (bottom edge, left of big melee): Pickup + Item Name Banner */
+      right: calc(38px + var(--arc-r) * 0.98);
+      bottom: 34px;
+      transform: translate(0%, 50%); /* expands leftward along bottom edge! */
+    }
+    .radial-pos-2 {
+      /* 10 o'clock: Throw */
+      right: calc(38px + var(--arc-r) * 0.85);
+      bottom: calc(38px + var(--arc-r) * 0.53);
+    }
+    .radial-pos-3 {
+      /* 11 o'clock: Bag */
+      right: calc(38px + var(--arc-r) * 0.48);
+      bottom: calc(38px + var(--arc-r) * 0.88);
+    }
+    .radial-pos-4 {
+      /* 12 o'clock (straight above big melee): Flashlight */
+      right: 38px;
+      bottom: calc(38px + var(--arc-r));
+    }
+
+    /* Integrated Bottom-Edge Item Label + Pickup Button */
+    #btn-pickup {
+      flex-direction: row;
+      gap: 7px;
+      background: rgba(10, 18, 26, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      padding: 4px 10px 4px 5px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      max-width: 46vw;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    #btn-pickup .tac-circle {
+      width: clamp(36px, 6vw, 42px);
+      height: clamp(36px, 6vw, 42px);
+      font-size: 17px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow: none;
+      flex-shrink: 0;
+    }
+    #pickup-text-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      overflow: hidden;
+    }
+    #pickup-item-name {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 32vw;
+    }
+    #pickup-sub {
+      font-size: 9px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.55);
+      letter-spacing: 0.04em;
+    }
+    #btn-pickup.ready {
+      border-color: var(--accent);
+      background: rgba(10, 32, 22, 0.9);
+      animation: pulseLoot 1.1s infinite ease-in-out;
+    }
+    #btn-pickup.ready .tac-circle {
+      background: rgba(61, 220, 132, 0.28);
+    }
+    #btn-pickup.ready #pickup-item-name {
+      color: #ffffff;
+    }
+    #btn-pickup.ready #pickup-sub {
+      color: var(--accent);
+    }
 
     .tac-btn {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 3px;
       background: none;
       border: none;
       color: var(--text);
@@ -402,10 +457,10 @@
       font-family: inherit;
     }
     .tac-circle {
-      width: clamp(44px, 7.2vw, 54px);
-      height: clamp(44px, 7.2vw, 54px);
+      width: clamp(44px, 7.2vw, 52px);
+      height: clamp(44px, 7.2vw, 52px);
       border-radius: 50%;
-      background: rgba(12, 18, 26, 0.68);
+      background: rgba(12, 18, 26, 0.72);
       border: 1.5px solid rgba(255, 255, 255, 0.36);
       display: flex;
       align-items: center;
@@ -417,13 +472,13 @@
     .tac-btn:active .tac-circle { transform: scale(0.92); }
     .tac-btn.active .tac-circle {
       border-color: var(--accent);
-      background: rgba(61, 220, 132, 0.22);
-      box-shadow: 0 0 16px rgba(61, 220, 132, 0.35);
+      background: rgba(61, 220, 132, 0.24);
+      box-shadow: 0 0 16px rgba(61, 220, 132, 0.38);
     }
     .tac-btn.equipped .tac-circle {
       border-color: var(--cyan);
-      background: rgba(56, 189, 248, 0.26);
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.28);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.48);
     }
     .tac-btn.lure-warn .tac-circle {
       border-color: var(--warn);
@@ -434,16 +489,14 @@
       opacity: 0.55;
       border-color: var(--danger);
     }
-    .tac-btn.primary .tac-circle {
-      width: clamp(50px, 8vw, 60px);
-      height: clamp(50px, 8vw, 60px);
-      font-size: 22px;
-      border-width: 2px;
-    }
-    .tac-btn.ready .tac-circle {
-      border-color: var(--accent);
-      background: rgba(61, 220, 132, 0.32);
-      animation: pulseLoot 1.1s infinite ease-in-out;
+    .tac-btn.big-melee .tac-circle {
+      width: clamp(64px, 12vw, 76px);
+      height: clamp(64px, 12vw, 76px);
+      font-size: 28px;
+      border-width: 2.5px;
+      border-color: rgba(248, 113, 113, 0.75);
+      background: rgba(44, 14, 18, 0.76);
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.65), 0 0 16px rgba(239, 68, 68, 0.22);
     }
     .equip-btn {
       background: rgba(56, 189, 248, 0.2);
@@ -467,6 +520,122 @@
       text-transform: uppercase;
       margin: 6px 0 4px;
     }
+
+    /* Pause / Settings / Debug Modal */
+    .menu-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .menu-tab {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .menu-tab.active {
+      background: rgba(61, 220, 132, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .bind-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 6px;
+      font-size: 12.5px;
+    }
+    .bind-btn {
+      min-width: 110px;
+      background: rgba(15, 23, 36, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bind-btn.listening {
+      border-color: var(--warn);
+      color: var(--warn);
+      background: rgba(245, 158, 11, 0.18);
+    }
+    .fixed-controls-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 12px;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+    .fixed-controls-box h3 {
+      font-size: 11px;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+    .debug-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .debug-box label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fde68a;
+      margin-bottom: 8px;
+    }
+    #time-slider {
+      width: 100%;
+      height: 18px;
+      accent-color: #f59e0b;
+      cursor: pointer;
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .preset-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--warn); color: #fde68a; }
+    .pause-footer {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .pause-footer button { flex: 1; }
     @keyframes pulseLoot {
       0%, 100% { box-shadow: 0 0 10px rgba(61, 220, 132, 0.45); }
       50%      { box-shadow: 0 0 24px rgba(61, 220, 132, 0.9); }
@@ -735,29 +904,34 @@
       <div class="telemetry-badges">
         <span class="loot-progress" id="loot-counter">LOOT: 0 / 10</span>
         <span class="fps-badge" id="fps-counter">FPS: --</span>
-      </div>
-      <div class="time-slider-wrap" id="time-slider-wrap">
-        <label for="time-slider" id="time-slider-label">🕒 18:48</label>
-        <input type="range" id="time-slider" min="0" max="1439" step="5" value="1128" aria-label="Time of Day" />
+        <button class="hud-menu-btn" id="btn-pause-hud" type="button">⚙️ MENU (ESC)</button>
       </div>
     </div>
 
-    <div id="status-banner">SCAVENGE SUPPLIES — WATCH YOUR FLASHLIGHT</div>
+    <div id="status-banner">SCAVENGE SUPPLIES — MOVE QUIETLY</div>
 
-    <div class="radar-wrap">
-      <canvas id="radar-canvas" width="160" height="160"></canvas>
-      <span class="radar-cardinal radar-n">N</span>
-      <span class="radar-cardinal radar-s">S</span>
-      <span class="radar-cardinal radar-w">W</span>
-      <span class="radar-cardinal radar-e">E</span>
+    <div class="hud-top-right">
+      <div class="radar-wrap">
+        <canvas id="radar-canvas" width="160" height="160"></canvas>
+        <span class="radar-cardinal radar-n">N</span>
+        <span class="radar-cardinal radar-s">S</span>
+        <span class="radar-cardinal radar-w">W</span>
+        <span class="radar-cardinal radar-e">E</span>
+      </div>
+
+      <div class="mode-toggle" id="gyro-toggle" role="switch" aria-checked="false">
+        <div class="toggle-track"><div class="toggle-thumb"></div></div>
+        <div class="mode-title" id="gyro-title">TOUCH PAN</div>
+        <div class="mode-sub" id="gyro-sub">(ลากจอ / เปิด Gyro)</div>
+      </div>
     </div>
-
-    <button id="loot-prompt" type="button">
-      <span class="key-pill">เก็บ</span>
-      <span id="loot-prompt-name">บะหมี่ถ้วย</span>
-    </button>
 
     <div class="hud-bottom-left">
+      <button class="tac-btn" id="btn-crouch" type="button" style="align-self:flex-start;">
+        <div class="tac-circle">🤫</div>
+        <div class="tac-label">ย่องเบา</div>
+      </button>
+
       <div id="joystick-zone" aria-label="Movement Joystick">
         <div class="joy-arrow joy-up"></div>
         <div class="joy-arrow joy-down"></div>
@@ -778,45 +952,42 @@
       </div>
     </div>
 
+    <!-- Bottom-Right 1/4-Circle Radial Action Hub -->
     <div class="hud-bottom-right">
       <div class="equipped-pill" id="equipped-pill">🎯 ถืออยู่: <span id="equipped-name">-</span></div>
-      <div class="action-grid">
-        <button class="tac-btn" id="btn-flashlight" type="button">
-          <div class="tac-circle">🔦</div>
-          <div class="tac-label">ไฟฉาย</div>
-        </button>
 
-        <button class="tac-btn" id="btn-bag" type="button">
-          <div class="tac-circle">🎒</div>
-          <div class="tac-label">กระเป๋า</div>
-        </button>
+      <!-- Center of 1/4 circle: BIG Melee Button -->
+      <button class="tac-btn big-melee radial-btn radial-center" id="btn-melee" type="button">
+        <div class="tac-circle">🏏</div>
+        <div class="tac-label">ตี</div>
+      </button>
 
-        <button class="tac-btn" id="btn-crouch" type="button">
-          <div class="tac-circle">🤫</div>
-          <div class="tac-label">ย่องเบา</div>
-        </button>
+      <!-- Clockwise Pos 1 (9 o'clock, bottom edge): Item Name + Pickup Button -->
+      <button class="tac-btn radial-btn radial-pos-1" id="btn-pickup" type="button">
+        <div class="tac-circle">✋</div>
+        <div id="pickup-text-wrap">
+          <span id="pickup-item-name">ไม่พบของใกล้ๆ</span>
+          <span id="pickup-sub">กดเก็บ (E)</span>
+        </div>
+      </button>
 
-        <button class="tac-btn" id="btn-throw" type="button">
-          <div class="tac-circle">🎯</div>
-          <div class="tac-label" id="throw-label">ปาของ</div>
-        </button>
+      <!-- Clockwise Pos 2 (10 o'clock): Throw -->
+      <button class="tac-btn radial-btn radial-pos-2" id="btn-throw" type="button">
+        <div class="tac-circle">🎯</div>
+        <div class="tac-label" id="throw-label">ปาของ</div>
+      </button>
 
-        <button class="tac-btn" id="btn-melee" type="button">
-          <div class="tac-circle">🏏</div>
-          <div class="tac-label">ตี</div>
-        </button>
+      <!-- Clockwise Pos 3 (11 o'clock): Bag -->
+      <button class="tac-btn radial-btn radial-pos-3" id="btn-bag" type="button">
+        <div class="tac-circle">🎒</div>
+        <div class="tac-label">กระเป๋า</div>
+      </button>
 
-        <button class="tac-btn primary" id="btn-pickup" type="button">
-          <div class="tac-circle">✋</div>
-          <div class="tac-label">เก็บของ</div>
-        </button>
-      </div>
-
-      <div class="mode-toggle" id="gyro-toggle" role="switch" aria-checked="false">
-        <div class="toggle-track"><div class="toggle-thumb"></div></div>
-        <div class="mode-title" id="gyro-title">TOUCH PAN</div>
-        <div class="mode-sub" id="gyro-sub">(ลากหน้าจอ / กดเปิด Gyro)</div>
-      </div>
+      <!-- Clockwise Pos 4 (12 o'clock): Flashlight -->
+      <button class="tac-btn radial-btn radial-pos-4" id="btn-flashlight" type="button">
+        <div class="tac-circle">🔦</div>
+        <div class="tac-label">ไฟฉาย</div>
+      </button>
     </div>
   </div>
 
@@ -831,23 +1002,78 @@
     </div>
   </div>
 
+  <!-- Pause / Settings / Debug Menu Modal (ESC) -->
+  <div id="pause-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>⏸️ PAUSED — SETTINGS &amp; DEBUG</h2>
+        <button class="close-btn" id="btn-resume-top" type="button">เล่นต่อ ✕</button>
+      </div>
+
+      <div class="menu-tabs">
+        <button class="menu-tab active" data-tab="controls" type="button">⌨️ ตั้งค่าปุ่ม (Controls)</button>
+        <button class="menu-tab" data-tab="debug" type="button">🛠️ Debug</button>
+      </div>
+
+      <!-- Tab 1: Controls & Keybinds -->
+      <div class="tab-pane active" id="tab-controls">
+        <div id="keybind-list"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+          <button class="preset-btn" id="btn-reset-binds" type="button">รีเซ็ตปุ่มเริ่มต้น ↺</button>
+        </div>
+        <div class="fixed-controls-box">
+          <h3>🔒 การควบคุมมาตรฐาน (ปรับปุ่มไม่ได้)</h3>
+          <div>🖱️ <strong>เลื่อนเมาส์ (ไม่ต้องคลิกค้าง):</strong> หันหน้ากล้อง 360° (คลิกหน้าจอเกมเพื่อล็อกเมาส์)</div>
+          <div>⎋ <strong>ปุ่ม ESC:</strong> หยุดเกม / เปิด-ปิดเมนูตั้งค่าและ Debug</div>
+          <div>📱 <strong>หน้าจอสัมผัส / มือถือ:</strong> Joystick ซ้ายล่างเพื่อเดิน, ลากที่ว่างหรือเปิด Gyro เพื่อหันหน้า, และปุ่มโค้ง 1/4 วงกลมมุมขวาล่าง</div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Debug (Time-of-Day Slider moved here!) -->
+      <div class="tab-pane" id="tab-debug">
+        <div class="debug-box" id="time-slider-wrap">
+          <label for="time-slider">
+            <span>🕒 เวลาของวัน (Time of Day)</span>
+            <span id="time-slider-label">18:48 (DUSK)</span>
+          </label>
+          <input type="range" id="time-slider" min="0" max="1439" step="5" value="1128" aria-label="Time of Day" />
+          <div class="preset-row">
+            <button class="preset-btn" data-time="375" type="button">🌅 06:15 เช้ามืด</button>
+            <button class="preset-btn" data-time="750" type="button">☀️ 12:30 เที่ยง</button>
+            <button class="preset-btn" data-time="1128" type="button">🌆 18:48 พลบค่ำ</button>
+            <button class="preset-btn" data-time="1380" type="button">🌙 23:00 กลางคืน</button>
+          </div>
+        </div>
+        <div class="debug-box">
+          <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px;">💡 ทดสอบระบบแสงในร้าน</div>
+          <button class="preset-btn" id="btn-debug-lights" type="button">สุ่มไฟเพดานที่ยังติดอยู่ใหม่ 🎲</button>
+        </div>
+      </div>
+
+      <div class="pause-footer">
+        <button class="btn-primary" id="btn-resume-game" type="button">▶ เล่นต่อ (Resume)</button>
+        <button class="btn-secondary" id="btn-pause-restart" type="button">↻ เริ่มใหม่</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Intro Overlay -->
   <div id="intro-overlay">
     <div class="intro-box">
       <div class="intro-badge">INDOOR RAID PROTOTYPE</div>
       <h1>ร้านสะดวกซื้อร้าง — ซอยสาทร 11</h1>
       <p>
-        สำรวจร้านสะดวกซื้อร้าง เก็บเสบียงให้ครบทั้ง 10 ชิ้น ใช้ <strong>ของในกระเป๋าปาล่อเสียง</strong> หรือ <strong>ตีซอมบี้ให้ทรุดลงคลาน</strong> เพื่อเปิดทางหนี!
+        สำรวจร้านสะดวกซื้อร้าง เก็บเสบียงให้ครบ ใช้ <strong>ของในกระเป๋าปาแตกสร้างเสียงล่อ</strong> หรือ <strong>ตีซอมบี้ให้ทรุดลงคลาน</strong> เพื่อเอาตัวรอด!
       </p>
       <ul class="controls-guide">
-        <li>🕹️ <strong>เดิน:</strong> ลาก Joystick ซ้ายล่าง (หรือ WASD / ลูกศร)</li>
-        <li>👆 <strong>หันหน้า:</strong> ลากนิ้วบนพื้นที่ว่าง หรือเปิด <strong>Gyroscope</strong></li>
-        <li>🎯 <strong>ปาของล่อ (G):</strong> เปิดกระเป๋าหยิบของออกมาปา สร้างเสียงล่อผู้ติดเชื้อ</li>
-        <li>🏏 <strong>ตีซอมบี้ (X):</strong> ตีให้ทรุดลงคลานช้าลง (แต่เกิดเสียงดัง &amp; ยังกัดขาได้!)</li>
-        <li>🔦 <strong>ไฟฉาย (F) / เก็บของ (E):</strong> ส่องหาเสบียงและย่องหลบผู้ติดเชื้อ</li>
+        <li>🖱️ <strong>หันหน้า (PC):</strong> เลื่อนเมาส์ได้เลย (ไม่ต้องคลิกค้าง) — กด <strong>ESC</strong> หยุดเกม / ตั้งค่าปุ่ม &amp; Debug</li>
+        <li>🕹️ <strong>เดิน &amp; ย่อง:</strong> WASD (หรือ Joystick) + กด <strong>Shift ค้าง</strong> เพื่อย่องเบา</li>
+        <li>🏏 <strong>ตีซอมบี้ (คลิกซ้าย):</strong> เกิดเสียงเมื่อโดนซอมบี้หรือกำแพง — ตีโดนจะทรุดลงคลานช้าลง</li>
+        <li>🎯 <strong>ปาของ (Q):</strong> หยิบจากกระเป๋า (B) แล้วปาให้แตกเกิดเสียงล่อซอมบี้</li>
+        <li>🔦 <strong>ไฟฉาย (F) / เก็บของ (E):</strong> แผนที่ย่อแสดงเฉพาะผู้ติดเชื้อที่กำลังวิ่งไล่!</li>
       </ul>
       <div class="start-actions">
-        <button class="btn-primary" id="btn-start-touch" type="button">เริ่มสำรวจ (Touch Pan)</button>
+        <button class="btn-primary" id="btn-start-touch" type="button">เริ่มสำรวจ</button>
         <button class="btn-secondary" id="btn-start-gyro" type="button">เริ่มด้วย Gyroscope 📱</button>
       </div>
     </div>
@@ -2432,32 +2658,156 @@
       joyZone.addEventListener("pointerup", (e) => { if (e.pointerId === joyState.pointerId) resetJoystick(); });
       joyZone.addEventListener("pointercancel", (e) => { if (e.pointerId === joyState.pointerId) resetJoystick(); });
 
+      // =========================================================================
+      // CUSTOMIZABLE KEYBINDS & PAUSE STATE
+      // =========================================================================
+      const DEFAULT_BINDS = {
+        melee:      "Mouse0",    // Left Click
+        throw:      "KeyQ",      // Q
+        pickup:     "KeyE",      // E
+        flashlight: "KeyF",      // F
+        crouch:     "ShiftLeft", // Shift (Hold!)
+        bag:        "KeyB",      // B
+        forward:    "KeyW",
+        backward:   "KeyS",
+        left:       "KeyA",
+        right:      "KeyD",
+      };
+      const BIND_LABELS = [
+        { key: "melee",      name: "🏏 ตีซอมบี้ (Melee)" },
+        { key: "throw",      name: "🎯 ปาของล่อ (Throw)" },
+        { key: "pickup",     name: "✋ เก็บของ (Pickup)" },
+        { key: "flashlight", name: "🔦 เปิด/ปิดไฟฉาย (Flashlight)" },
+        { key: "crouch",     name: "🤫 ย่องเบา — กดค้าง (Hold Crouch)" },
+        { key: "bag",        name: "🎒 เปิด/ปิดกระเป๋า (Bag)" },
+        { key: "forward",    name: "⬆️ เดินหน้า (Forward)" },
+        { key: "backward",   name: "⬇️ ถอยหลัง (Backward)" },
+        { key: "left",       name: "⬅️ เดินซ้าย (Left)" },
+        { key: "right",      name: "➡️ เดินขวา (Right)" },
+      ];
+
+      let keybinds = { ...DEFAULT_BINDS };
+      try {
+        const saved = JSON.parse(localStorage.getItem("geo_zombie_keybinds_v1") || "null");
+        if (saved && typeof saved === "object") keybinds = { ...DEFAULT_BINDS, ...saved };
+      } catch (_) {}
+
+      function formatBindCode(code) {
+        if (!code) return "-";
+        if (code === "Mouse0") return "Left Click";
+        if (code === "Mouse1") return "Middle Click";
+        if (code === "Mouse2") return "Right Click";
+        if (code === "ShiftLeft" || code === "ShiftRight") return "Shift";
+        if (code === "Space") return "Space";
+        if (code.startsWith("Key")) return code.slice(3);
+        if (code.startsWith("Digit")) return code.slice(5);
+        return code;
+      }
+
+      function matchesBind(code, action) {
+        const b = keybinds[action];
+        if (code === b) return true;
+        // Treat ShiftLeft and ShiftRight interchangeably if either is bound
+        if ((b === "ShiftLeft" || b === "ShiftRight") && (code === "ShiftLeft" || code === "ShiftRight")) return true;
+        return false;
+      }
+
+      let gamePaused = false;
+      let listeningAction = null;
+      let crouchKeyHeld = false;
+      let mobileCrouchToggle = false;
+      let pointerWasLocked = false;
+
+      function isGameplayActive() {
+        return !player.dead && !gamePaused && introOverlay.classList.contains("hidden") && !bagModal.classList.contains("open");
+      }
+
+      // Free Mouse Look (Pointer Lock + Hover Fallback — NO click-hold needed!) + Touch Pan
       const dragLook = { active: false, pointerId: null, lastX: 0, lastY: 0 };
+      let hoverLastX = null;
+      let hoverLastY = null;
       const LOOK_SENSITIVITY = 0.0042;
+      const MOUSE_LOOK_SENS = 0.0026;
       const MAX_PITCH = THREE.MathUtils.degToRad(78);
 
+      function applyLookDelta(dx, dy, sens) {
+        if (gyro.enabled) {
+          gyro.yawOffset -= dx * sens;
+        } else {
+          player.yaw -= dx * sens;
+          player.pitch = THREE.MathUtils.clamp(player.pitch - dy * sens, -MAX_PITCH, MAX_PITCH);
+        }
+      }
+
+      // Pointer Lock free mouse-look (works 360° continuously on desktop)
+      document.addEventListener("mousemove", (e) => {
+        if (!isGameplayActive()) {
+          hoverLastX = null;
+          hoverLastY = null;
+          return;
+        }
+        if (document.pointerLockElement === canvas) {
+          applyLookDelta(e.movementX || 0, e.movementY || 0, MOUSE_LOOK_SENS);
+        } else if (!isMobile && e.target === canvas) {
+          // Hover fallback if pointer lock isn't active: moving mouse turns camera without clicking!
+          if (hoverLastX !== null && hoverLastY !== null) {
+            const dx = e.clientX - hoverLastX;
+            const dy = e.clientY - hoverLastY;
+            if (Math.abs(dx) < 160 && Math.abs(dy) < 160) {
+              applyLookDelta(dx, dy, MOUSE_LOOK_SENS * 1.15);
+            }
+          }
+          hoverLastX = e.clientX;
+          hoverLastY = e.clientY;
+        }
+      });
+
+      document.addEventListener("pointerlockchange", () => {
+        const locked = document.pointerLockElement === canvas;
+        if (locked) {
+          pointerWasLocked = true;
+        } else if (pointerWasLocked) {
+          pointerWasLocked = false;
+          // Exiting Pointer Lock via ESC automatically pauses & opens Settings Menu!
+          if (!player.dead && introOverlay.classList.contains("hidden") && !bagModal.classList.contains("open") && !gamePaused) {
+            openPauseMenu();
+          }
+        }
+      });
+
+      // Touch drag look (mobile) & Mouse action bindings (desktop Left Click = Melee!)
       canvas.addEventListener("pointerdown", (e) => {
-        if (dragLook.active) return;
         ensureAudio();
+        if (e.pointerType === "mouse") {
+          if (listeningAction) return;
+          if (!isGameplayActive()) return;
+          const mouseCode = `Mouse${e.button}`;
+          // Lock pointer on desktop canvas click for seamless 360° free mouse-look
+          if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+            try { canvas.requestPointerLock(); } catch (_) {}
+          }
+          triggerBoundAction(mouseCode);
+          return;
+        }
+        // Touch screen: drag empty screen to rotate camera
+        if (dragLook.active) return;
         dragLook.active = true;
         dragLook.pointerId = e.pointerId;
         dragLook.lastX = e.clientX;
         dragLook.lastY = e.clientY;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       });
+
       canvas.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "mouse") return;
         if (!dragLook.active || e.pointerId !== dragLook.pointerId) return;
         const dx = e.clientX - dragLook.lastX;
         const dy = e.clientY - dragLook.lastY;
         dragLook.lastX = e.clientX;
         dragLook.lastY = e.clientY;
-        if (gyro.enabled) {
-          gyro.yawOffset -= dx * LOOK_SENSITIVITY;
-        } else {
-          player.yaw -= dx * LOOK_SENSITIVITY;
-          player.pitch = THREE.MathUtils.clamp(player.pitch - dy * LOOK_SENSITIVITY, -MAX_PITCH, MAX_PITCH);
-        }
+        applyLookDelta(dx, dy, LOOK_SENSITIVITY);
       });
+
       function endDragLook(e) {
         if (dragLook.active && e.pointerId === dragLook.pointerId) {
           dragLook.active = false;
@@ -2466,19 +2816,82 @@
       }
       canvas.addEventListener("pointerup", endDragLook);
       canvas.addEventListener("pointercancel", endDragLook);
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-      const keys = {};
+      const heldCodes = {};
+      function triggerBoundAction(code) {
+        if (matchesBind(code, "melee")) performMelee();
+        else if (matchesBind(code, "throw")) handleThrowAction();
+        else if (matchesBind(code, "pickup")) attemptPickup();
+        else if (matchesBind(code, "flashlight")) toggleFlashlight();
+        else if (matchesBind(code, "bag")) toggleBagModal();
+      }
+
+      window.addEventListener("mousedown", (e) => {
+        if (listeningAction) {
+          e.preventDefault();
+          e.stopPropagation();
+          assignKeybind(listeningAction, `Mouse${e.button}`);
+          return;
+        }
+        // When Pointer Lock is active, mouse clicks on document also trigger bound mouse actions!
+        if (document.pointerLockElement === canvas && isGameplayActive()) {
+          triggerBoundAction(`Mouse${e.button}`);
+        }
+      }, true);
+
       window.addEventListener("keydown", (e) => {
-        const k = e.key.toLowerCase();
-        keys[k] = true;
-        if (player.dead) return;
-        if (k === "e" || k === " ") attemptPickup();
-        else if (k === "f") toggleFlashlight();
-        else if (k === "c" || k === "shift") toggleCrouch();
-        else if (k === "g") handleThrowAction();
-        else if (k === "x" || k === "v") performMelee();
+        // Keybind rebinding capture
+        if (listeningAction) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.code === "Escape") {
+            listeningAction = null;
+            renderKeybindList();
+            showToast("ยกเลิกการตั้งปุ่ม");
+          } else {
+            assignKeybind(listeningAction, e.code);
+          }
+          return;
+        }
+
+        // ESC: toggle Pause / Settings Menu (or close Bag)
+        if (e.code === "Escape") {
+          if (bagModal.classList.contains("open")) {
+            bagModal.classList.remove("open");
+            return;
+          }
+          if (!introOverlay.classList.contains("hidden") || player.dead) return;
+          if (gamePaused) closePauseMenu();
+          else openPauseMenu();
+          return;
+        }
+
+        heldCodes[e.code] = true;
+        if (matchesBind(e.code, "crouch")) {
+          crouchKeyHeld = true;
+        }
+
+        if (e.repeat) return;
+        if (bagModal.classList.contains("open") && matchesBind(e.code, "bag")) {
+          bagModal.classList.remove("open");
+          return;
+        }
+        if (!isGameplayActive()) return;
+        triggerBoundAction(e.code);
       });
-      window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+
+      window.addEventListener("keyup", (e) => {
+        heldCodes[e.code] = false;
+        if (matchesBind(e.code, "crouch")) {
+          crouchKeyHeld = false;
+        }
+      });
+
+      window.addEventListener("blur", () => {
+        crouchKeyHeld = false;
+        for (const k in heldCodes) heldCodes[k] = false;
+      });
 
       // =========================================================================
       // 13. GYROSCOPE LOOK CONTROLLER
@@ -2589,19 +3002,22 @@
       const lootCounterEl = document.getElementById("loot-counter");
       const fpsCounterEl = document.getElementById("fps-counter");
       const statusBannerEl = document.getElementById("status-banner");
-      const lootPromptEl = document.getElementById("loot-prompt");
-      const lootPromptNameEl = document.getElementById("loot-prompt-name");
       const crosshairEl = document.getElementById("crosshair");
       const btnPickup = document.getElementById("btn-pickup");
+      const pickupItemNameEl = document.getElementById("pickup-item-name");
+      const pickupSubEl = document.getElementById("pickup-sub");
       const btnFlashlight = document.getElementById("btn-flashlight");
       const btnCrouch = document.getElementById("btn-crouch");
       const btnBag = document.getElementById("btn-bag");
       const btnThrow = document.getElementById("btn-throw");
       const btnMelee = document.getElementById("btn-melee");
+      const btnPauseHud = document.getElementById("btn-pause-hud");
       const throwLabelEl = document.getElementById("throw-label");
       const equippedPillEl = document.getElementById("equipped-pill");
       const equippedNameEl = document.getElementById("equipped-name");
       const bagModal = document.getElementById("bag-modal");
+      const pauseModal = document.getElementById("pause-modal");
+      const keybindListEl = document.getElementById("keybind-list");
       const lootListEl = document.getElementById("loot-list");
       const hpValEl = document.getElementById("hp-val");
       const staminaValEl = document.getElementById("stamina-val");
@@ -2621,12 +3037,152 @@
       }
 
       // =========================================================================
-      // THROWABLE DECOYS, SOUND RIPPLES & MELEE STRIKE
+      // PAUSE / SETTINGS / KEYBIND REMAPPER / DEBUG MENU
+      // =========================================================================
+      function renderKeybindList() {
+        keybindListEl.innerHTML = BIND_LABELS.map((item) => {
+          const isListen = listeningAction === item.key;
+          return `
+            <div class="bind-row">
+              <span>${item.name}</span>
+              <button class="bind-btn ${isListen ? "listening" : ""}" data-bind-action="${item.key}" type="button">
+                ${isListen ? "กดปุ่มหรือคลิก..." : formatBindCode(keybinds[item.key])}
+              </button>
+            </div>
+          `;
+        }).join("");
+
+        keybindListEl.querySelectorAll("[data-bind-action]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            listeningAction = btn.getAttribute("data-bind-action");
+            renderKeybindList();
+          });
+        });
+      }
+
+      function assignKeybind(action, code) {
+        keybinds[action] = code;
+        listeningAction = null;
+        try { localStorage.setItem("geo_zombie_keybinds_v1", JSON.stringify(keybinds)); } catch (_) {}
+        renderKeybindList();
+        updateKeybindHints();
+        showToast(`ตั้งค่าปุ่มสำเร็จ: ${formatBindCode(code)}`);
+      }
+
+      function updateKeybindHints() {
+        if (!focusedLoot) {
+          pickupSubEl.textContent = `กดเก็บ (${formatBindCode(keybinds.pickup)})`;
+        }
+      }
+
+      function openPauseMenu() {
+        gamePaused = true;
+        crouchKeyHeld = false;
+        listeningAction = null;
+        for (const k in heldCodes) heldCodes[k] = false;
+        resetJoystick();
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        renderKeybindList();
+        pauseModal.classList.add("open");
+      }
+
+      function closePauseMenu() {
+        listeningAction = null;
+        gamePaused = false;
+        pauseModal.classList.remove("open");
+      }
+
+      function toggleBagModal() {
+        if (bagModal.classList.contains("open")) {
+          bagModal.classList.remove("open");
+        } else {
+          if (document.pointerLockElement === canvas && document.exitPointerLock) {
+            pointerWasLocked = false; // don't open pause menu when opening bag
+            try { document.exitPointerLock(); } catch (_) {}
+          }
+          renderBagList();
+          bagModal.classList.add("open");
+        }
+      }
+
+      btnPauseHud.addEventListener("click", (e) => { e.stopPropagation(); openPauseMenu(); });
+      document.getElementById("btn-resume-top").addEventListener("click", () => closePauseMenu());
+      document.getElementById("btn-resume-game").addEventListener("click", () => closePauseMenu());
+      document.getElementById("btn-pause-restart").addEventListener("click", () => {
+        closePauseMenu();
+        resetGame();
+      });
+      document.getElementById("btn-reset-binds").addEventListener("click", () => {
+        keybinds = { ...DEFAULT_BINDS };
+        listeningAction = null;
+        try { localStorage.removeItem("geo_zombie_keybinds_v1"); } catch (_) {}
+        renderKeybindList();
+        updateKeybindHints();
+        showToast("รีเซ็ตปุ่มควบคุมเป็นค่าเริ่มต้นแล้ว");
+      });
+
+      // Pause modal tabs (Controls / Debug)
+      pauseModal.querySelectorAll(".menu-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.getAttribute("data-tab");
+          pauseModal.querySelectorAll(".menu-tab").forEach((t) => t.classList.toggle("active", t === tab));
+          pauseModal.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${target}`));
+        });
+      });
+      document.getElementById("btn-debug-lights").addEventListener("click", () => {
+        randomizeCeilingLights();
+        showToast("สุ่มหลอดไฟเพดานใหม่แล้ว");
+      });
+      pauseModal.querySelectorAll("[data-time]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mins = Number(btn.getAttribute("data-time"));
+          timeSliderEl.value = String(mins);
+          applyTimeOfDay(mins);
+        });
+      });
+
+      // =========================================================================
+      // THROWABLE DECOYS (SHATTER ON IMPACT), SOUND RIPPLES & HIT-ONLY MELEE
       // =========================================================================
       const activeProjectiles = []; // { mesh, vx, vy, vz, spinX, spinZ, item }
+      const shatterShards = [];     // { mesh, vx, vy, vz, age, maxAge }
       const soundRipples = [];      // { ring, x, z, age, maxAge, maxRadius, colorHex }
       const rippleGeo = new THREE.RingGeometry(0.18, 0.28, 24);
       const decoyProjGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.14, 8);
+      const shardGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+
+      function updateLootCounter() {
+        const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
+        const targetTotal = lootItems.filter((i) => !i.broken).length;
+        lootCounterEl.textContent = `LOOT: ${collectedCount} / ${targetTotal}`;
+        if (targetTotal > 0 && collectedCount === targetTotal) {
+          statusBannerEl.textContent = "ALL REMAINING SUPPLIES SECURED!";
+          statusBannerEl.className = "success";
+          showToast(`🎉 เก็บเสบียงที่เหลือครบทั้ง ${targetTotal} ชิ้นแล้ว!`);
+        }
+        return { collectedCount, targetTotal };
+      }
+
+      function spawnShatterEffect(x, y, z, colorHex) {
+        for (let i = 0; i < 6; i++) {
+          const m = new THREE.Mesh(shardGeo, new THREE.MeshLambertMaterial({ color: colorHex || 0xcbd5e1 }));
+          m.position.set(x, Math.max(0.08, y), z);
+          scene.add(m);
+          const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+          const spd = 1.4 + Math.random() * 1.8;
+          shatterShards.push({
+            mesh: m,
+            vx: Math.cos(ang) * spd,
+            vy: 1.5 + Math.random() * 1.8,
+            vz: Math.sin(ang) * spd,
+            age: 0,
+            maxAge: 0.48,
+          });
+        }
+      }
 
       function updateEquippedUI() {
         if (player.equippedThrow) {
@@ -2645,11 +3201,10 @@
         player.equippedThrow = itemObj;
         updateEquippedUI();
         bagModal.classList.remove("open");
-        showToast(`หยิบ "${itemObj.name}" เตรียมปาแล้ว — กด 🎯 ปาเลย! (หรือปุ่ม G)`);
+        showToast(`หยิบ "${itemObj.name}" เตรียมปาแล้ว — กด 🎯 ปาเลย! (${formatBindCode(keybinds.throw)})`);
       }
 
       function emitNoiseEvent(nx, nz, radius, kind) {
-        // 3D expanding floor sound ring
         const colorHex = kind === "melee" ? 0xf97316 : 0x38bdf8;
         const rMat = new THREE.MeshBasicMaterial({
           color: colorHex,
@@ -2663,7 +3218,6 @@
         scene.add(ring);
         soundRipples.push({ ring, x: nx, z: nz, age: 0, maxAge: 1.5, maxRadius: radius, colorHex });
 
-        // Alert & lure nearby zombies to the noise origin!
         let luredCount = 0;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
@@ -2671,18 +3225,15 @@
           const d = Math.hypot(nx - z.group.position.x, nz - z.group.position.z);
           if (d <= radius) {
             if (z.state === "crawl") {
-              // Crawling zombie turns toward the noise slowly
               z.lureTarget.set(nx, 0, nz);
               z.lureTimer = 4.0;
             } else if (kind === "distraction") {
-              // Thrown distraction pulls zombies away to the impact point!
               z.state = "investigate";
               z.lureTarget.set(nx, 0, nz);
               z.lureTimer = 5.5;
               z.loseSightTimer = 0;
               luredCount++;
             } else if (kind === "melee" && d > 2.3) {
-              // Other nearby zombies hear the loud melee smash & come investigate
               z.state = "investigate";
               z.lureTarget.set(nx, 0, nz);
               z.lureTimer = 4.2;
@@ -2694,12 +3245,10 @@
       }
 
       function handleThrowAction() {
-        if (player.dead || !introOverlay.classList.contains("hidden")) return;
+        if (!isGameplayActive()) return;
         ensureAudio();
         if (!player.equippedThrow) {
-          // Open bag so player can pick an item to throw!
-          renderBagList();
-          bagModal.classList.add("open");
+          toggleBagModal();
           showToast("เลือกของจากกระเป๋าเพื่อหยิบออกมาปาล่อเสียง");
           return;
         }
@@ -2713,10 +3262,11 @@
           }
           player.decoyCans--;
         } else if (item.type === "loot" && item.lootRef) {
-          // Remove from collected inventory while in flight; it drops back on the floor on impact!
+          // Throwing a collectible supply permanently consumes/breaks it on impact (reducing target count!)
           item.lootRef.collected = false;
-          const collectedCount = lootItems.filter((i) => i.collected).length;
-          lootCounterEl.textContent = `LOOT: ${collectedCount} / ${lootItems.length}`;
+          item.lootRef.broken = true;
+          item.lootRef.group.visible = false;
+          updateLootCounter();
         }
 
         const geo = item.type === "decoy" ? decoyProjGeo : (lootGeos[item.shape] || decoyProjGeo);
@@ -2740,7 +3290,6 @@
         });
 
         playThrowSound();
-        // Auto-clear hand (or keep another decoy ready if throwing decoy cans)
         if (item.type === "decoy" && player.decoyCans > 0) {
           player.equippedThrow = { ...item, name: `กระป๋องเปล่า (เหลือ ${player.decoyCans})` };
         } else {
@@ -2749,18 +3298,37 @@
         updateEquippedUI();
       }
 
+      // Check if melee swing hits a store wall, shelf, counter, or cooler within 1.85m
+      function checkMeleeWallHit(fwd) {
+        const halfW = STORE_W / 2 - 0.16;
+        const halfD = STORE_D / 2 - 0.16;
+        for (let step = 0.4; step <= 1.85; step += 0.18) {
+          const sx = camera.position.x + fwd.x * step;
+          const sy = camera.position.y + fwd.y * step;
+          const sz = camera.position.z + fwd.z * step;
+          if (sy < 0.05 || sy > STORE_H - 0.1) return { x: sx, z: sz };
+          if (sx <= -halfW || sx >= halfW || sz <= -halfD || sz >= halfD) return { x: sx, z: sz };
+          if (sy < 2.2) {
+            for (let i = 0; i < colliders.length; i++) {
+              const b = colliders[i];
+              if (sx >= b.minX && sx <= b.maxX && sz >= b.minZ && sz <= b.maxZ) {
+                return { x: sx, z: sz };
+              }
+            }
+          }
+        }
+        return null;
+      }
+
       function performMelee() {
-        if (player.dead || !introOverlay.classList.contains("hidden")) return;
+        if (!isGameplayActive()) return;
         if (player.meleeCooldown > 0) return;
         ensureAudio();
 
         player.meleeCooldown = 0.78;
         player.stamina = Math.max(0, player.stamina - 14);
-        player.noise = 1.0; // Loud melee sound spike!
-        player.hitShake = 0.48;
         btnMelee.classList.add("melee-cool");
 
-        // Find closest zombie in front of camera within melee reach
         const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
         let hitZombie = null;
         let bestDist = 2.45;
@@ -2778,12 +3346,13 @@
           }
         }
 
-        // Loud noise alerts other nearby zombies!
-        const attracted = emitNoiseEvent(player.pos.x, player.pos.z, 9.0, "melee");
-
         if (hitZombie) {
+          // HIT ZOMBIE -> Loud noise + Knock down to slow crawling!
+          player.noise = 1.0;
+          player.hitShake = 0.52;
           playMeleeHitSound();
-          // Push slightly back & drop zombie into slow CRAWLING state!
+          const attracted = emitNoiseEvent(hitZombie.group.position.x, hitZombie.group.position.z, 9.0, "melee");
+
           const awayX = hitZombie.group.position.x - player.pos.x;
           const awayZ = hitZombie.group.position.z - player.pos.z;
           const len = Math.hypot(awayX, awayZ) || 1;
@@ -2792,8 +3361,8 @@
           resolveEntityCollisions(hitZombie.group.position, 0.34);
 
           hitZombie.state = "crawl";
-          hitZombie.crawlTimer = 8.0; // Crawls slowly for 8 seconds!
-          hitZombie.grabCooldown = 1.35; // Brief stagger before it can bite ankles
+          hitZombie.crawlTimer = 8.0;
+          hitZombie.grabCooldown = 1.35;
           hitZombie.lureTarget.set(player.pos.x, 0, player.pos.z);
           player.meleeBannerTimer = 2.2;
           showToast(
@@ -2801,10 +3370,27 @@
               ? `🏏 ตีซอมบี้ทรุดลงคลานแล้ว! (เสียงดังล่อตัวอื่น ${attracted} ตัว!)`
               : "🏏 ตีซอมบี้ทรุดลงคลานช้าลง — ระวังอย่าเดินใกล้เดี๋ยวโดนกัดขา!"
           );
-        } else {
-          playMeleeSwingSound();
-          showToast(attracted > 0 ? `🏏 เหวี่ยงไม้เกิดเสียงดัง! ล่อผู้ติดเชื้อ ${attracted} ตัว` : "🏏 เหวี่ยงตี (ไม่โดนเป้าหมาย — เกิดเสียงดัง!)");
+          return;
         }
+
+        // Check if melee hit a wall / shelf / counter!
+        const wallHit = checkMeleeWallHit(fwd);
+        if (wallHit) {
+          player.noise = 0.95;
+          player.hitShake = 0.32;
+          playMeleeHitSound();
+          const attracted = emitNoiseEvent(wallHit.x, wallHit.z, 8.8, "melee");
+          showToast(
+            attracted > 0
+              ? `🏏 ตีโดนกำแพง/ชั้นวาง เกิดเสียงดัง! ล่อผู้ติดเชื้อ ${attracted} ตัว`
+              : "🏏 ตีโดนกำแพง/ชั้นวาง เกิดเสียงดัง!"
+          );
+          return;
+        }
+
+        // Swinging at empty air: quiet whoosh, NO noise event!
+        player.hitShake = 0.14;
+        playMeleeSwingSound();
       }
 
       function renderBagList() {
@@ -2814,32 +3400,35 @@
           <div class="loot-row ${player.decoyCans > 0 ? "found" : ""}">
             <div>
               <div><strong>กระป๋องเปล่า (Empty Can)</strong></div>
-              <div class="loc">เหลือในกระเป๋า: ${player.decoyCans} ชิ้น — ปาสร้างเสียงล่อซอมบี้</div>
+              <div class="loc">เหลือในกระเป๋า: ${player.decoyCans} ชิ้น — ปาแตกสร้างเสียงล่อซอมบี้</div>
             </div>
             ${player.decoyCans > 0
               ? `<button class="equip-btn ${isDecoyEquipped ? "is-equipped" : ""}" data-equip-decoy="1">${isDecoyEquipped ? "ถืออยู่ ✓" : "หยิบปา 🎯"}</button>`
               : `<span class="tag">หมดแล้ว</span>`}
           </div>
         `;
-        html += `<div class="bag-section-title" style="margin-top:12px;">🎒 เสบียงที่เก็บได้ (หยิบปาล่อได้ แล้วเก็บคืนได้)</div>`;
+        html += `<div class="bag-section-title" style="margin-top:12px;">🎒 เสบียงในร้าน (ปาแล้วแตกหาย &amp; ลดจำนวนเป้าหมาย)</div>`;
         html += lootItems.map((it) => {
           const isEq = player.equippedThrow && player.equippedThrow.type === "loot" && player.equippedThrow.id === it.id;
+          let rightCtrl = `<span class="tag">ยังไม่พบ</span>`;
+          if (it.broken) {
+            rightCtrl = `<span class="tag" style="background:rgba(239,68,68,0.28);color:#fca5a5;">แตกแล้ว ✕</span>`;
+          } else if (it.collected) {
+            rightCtrl = `<button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-loot="${it.id}">${isEq ? "ถืออยู่ ✓" : "หยิบปา 🎯"}</button>`;
+          }
           return `
             <div class="loot-row ${it.collected ? "found" : ""}">
               <div>
                 <div><strong>${it.name}</strong></div>
                 <div class="loc">📍 ${it.loc}</div>
               </div>
-              ${it.collected
-                ? `<button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-loot="${it.id}">${isEq ? "ถืออยู่ ✓" : "หยิบปา 🎯"}</button>`
-                : `<span class="tag">ยังไม่พบ</span>`}
+              ${rightCtrl}
             </div>
           `;
         }).join("");
 
         lootListEl.innerHTML = html;
 
-        // Bind equip buttons
         const decoyBtn = lootListEl.querySelector("[data-equip-decoy]");
         if (decoyBtn) {
           decoyBtn.addEventListener("click", (e) => {
@@ -2851,7 +3440,7 @@
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const id = btn.getAttribute("data-equip-loot");
-            const it = lootItems.find((x) => x.id === id && x.collected);
+            const it = lootItems.find((x) => x.id === id && x.collected && !x.broken);
             if (it) {
               equipForThrow({ type: "loot", id: it.id, name: it.name, color: it.color, shape: it.shape, lootRef: it });
             }
@@ -2869,46 +3458,38 @@
         showToast(player.flashlightOn ? "เปิดไฟฉาย (ระวังแสงล่อผู้ติดเชื้อ!)" : "ปิดไฟฉาย — ซ่อนตัวในความมืด");
       }
 
-      function toggleCrouch() {
+      function toggleMobileCrouch() {
         ensureAudio();
-        player.crouching = !player.crouching;
-        btnCrouch.classList.toggle("active", player.crouching);
-        showToast(player.crouching ? "โหมดย่องเบา — ลดเสียงฝีเท้า" : "ยืนปกติ");
+        mobileCrouchToggle = !mobileCrouchToggle;
+        showToast(mobileCrouchToggle ? "โหมดย่องเบา — ลดเสียงฝีเท้า" : "ยืนปกติ");
       }
 
       btnFlashlight.addEventListener("click", (e) => { e.stopPropagation(); toggleFlashlight(); });
-      btnCrouch.addEventListener("click", (e) => { e.stopPropagation(); toggleCrouch(); });
+      btnCrouch.addEventListener("click", (e) => { e.stopPropagation(); toggleMobileCrouch(); });
       btnThrow.addEventListener("click", (e) => { e.stopPropagation(); handleThrowAction(); });
       btnMelee.addEventListener("click", (e) => { e.stopPropagation(); performMelee(); });
-      btnBag.addEventListener("click", (e) => { e.stopPropagation(); renderBagList(); bagModal.classList.add("open"); });
+      btnBag.addEventListener("click", (e) => { e.stopPropagation(); toggleBagModal(); });
       document.getElementById("btn-close-bag").addEventListener("click", () => bagModal.classList.remove("open"));
       bagModal.addEventListener("click", (e) => { if (e.target === bagModal) bagModal.classList.remove("open"); });
 
       let focusedLoot = null;
       function attemptPickup() {
-        if (player.dead || !focusedLoot || focusedLoot.collected) return;
+        if (!isGameplayActive() || !focusedLoot || focusedLoot.collected || focusedLoot.broken) return;
         ensureAudio();
         focusedLoot.collected = true;
         focusedLoot.group.visible = false;
         playPickupSound();
-
-        const collectedCount = lootItems.filter((i) => i.collected).length;
-        lootCounterEl.textContent = `LOOT: ${collectedCount} / ${lootItems.length}`;
         showToast(`เก็บแล้ว: ${focusedLoot.name}`);
+        updateLootCounter();
 
-        if (collectedCount === lootItems.length) {
-          statusBannerEl.textContent = "ALL SUPPLIES SECURED — READY TO EXTRACT!";
-          statusBannerEl.className = "success";
-          showToast("🎉 เก็บเสบียงครบทั้ง 10 ชิ้นแล้ว!");
-        }
         focusedLoot = null;
-        lootPromptEl.classList.remove("visible");
         crosshairEl.classList.remove("loot-target");
         btnPickup.classList.remove("ready");
+        pickupItemNameEl.textContent = "ไม่พบของใกล้ๆ";
+        pickupSubEl.textContent = `กดเก็บ (${formatBindCode(keybinds.pickup)})`;
       }
 
       btnPickup.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
-      lootPromptEl.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
 
       // Time-of-Day Slider Controller (affects window light, ambient, fog, and outside sky!)
       const timeDisplayEl = document.getElementById("time-display");
@@ -2991,6 +3572,9 @@
         player.hp = 100;
         player.stamina = 100;
         player.crouching = false;
+        crouchKeyHeld = false;
+        mobileCrouchToggle = false;
+        gamePaused = false;
         player.flashlightOn = false;
         flashlight.visible = false;
         player.dead = false;
@@ -3007,13 +3591,18 @@
         btnFlashlight.classList.remove("active", "lure-warn");
         btnMelee.classList.remove("melee-cool");
         vignetteEl.classList.remove("danger", "hit-flash");
+        pauseModal.classList.remove("open");
         resetJoystick();
         randomizeCeilingLights();
 
-        // Clear in-flight projectiles & sound ripples
+        // Clear in-flight projectiles, shatter shards & sound ripples
         while (activeProjectiles.length) {
           const p = activeProjectiles.pop();
           scene.remove(p.mesh);
+        }
+        while (shatterShards.length) {
+          const s = shatterShards.pop();
+          scene.remove(s.mesh);
         }
         while (soundRipples.length) {
           const r = soundRipples.pop();
@@ -3022,10 +3611,11 @@
 
         lootItems.forEach((it) => {
           it.collected = false;
+          it.broken = false;
           it.group.visible = true;
           it.group.position.set(it.pos[0], it.pos[1], it.pos[2]);
         });
-        lootCounterEl.textContent = `LOOT: 0 / ${lootItems.length}`;
+        updateLootCounter();
 
         zombies.forEach((z, idx) => {
           const [sx, sz] = zombieSpawns[idx];
@@ -3054,6 +3644,9 @@
       document.getElementById("btn-start-touch").addEventListener("click", () => {
         ensureAudio();
         introOverlay.classList.add("hidden");
+        if (!isMobile && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (_) {}
+        }
       });
       document.getElementById("btn-start-gyro").addEventListener("click", async () => {
         ensureAudio();
@@ -3066,7 +3659,7 @@
       });
 
       // =========================================================================
-      // 15. TACTICAL MINIMAP RADAR (Throttled to ~15fps to save CPU/GPU!)
+      // 15. TACTICAL MINIMAP RADAR (No loot dots; ONLY actively chasing zombies!)
       // =========================================================================
       const radarCanvas = document.getElementById("radar-canvas");
       const rCtx = radarCanvas.getContext("2d");
@@ -3103,15 +3696,6 @@
           rCtx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
         }
 
-        for (let i = 0; i < lootItems.length; i++) {
-          const it = lootItems[i];
-          if (it.collected) continue;
-          rCtx.fillStyle = "#3ddc84";
-          rCtx.beginPath();
-          rCtx.arc(it.pos[0] * scale, it.pos[2] * scale, 2.7, 0, Math.PI * 2);
-          rCtx.fill();
-        }
-
         // Expanding sound ripples on radar (distraction / melee noise!)
         for (let i = 0; i < soundRipples.length; i++) {
           const r = soundRipples[i];
@@ -3125,15 +3709,13 @@
           rCtx.stroke();
         }
 
+        // ONLY show zombies that are actively chasing / lunging! (No loot dots on radar!)
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
-          rCtx.fillStyle =
-            z.state === "crawl" ? "#c084fc" :
-            (z.state === "knockback" || z.state === "recover") ? "#facc15" :
-            (z.state === "chase" || z.state === "lunge") ? "#ef4444" :
-            z.state === "investigate" ? "#fb923c" : "#991b1b";
+          if (z.state !== "chase" && z.state !== "lunge") continue;
+          rCtx.fillStyle = "#ef4444";
           rCtx.beginPath();
-          rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.3, 0, Math.PI * 2);
+          rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.6, 0, Math.PI * 2);
           rCtx.fill();
         }
 
@@ -3191,6 +3773,12 @@
           fpsTime = 0;
         }
 
+        // Freeze simulation cleanly when Pause / Settings menu is open (ESC)
+        if (gamePaused) {
+          renderer.render(scene, camera);
+          return;
+        }
+
         // 1) Camera Orientation
         if (!player.dead) {
           if (gyro.enabled && gyro.hasData) {
@@ -3201,7 +3789,6 @@
             player.yaw = tmpEuler.y;
             player.pitch = THREE.MathUtils.clamp(tmpEuler.x, -MAX_PITCH, MAX_PITCH);
           } else {
-            // Subtle camera jolt when shoved/hit
             const shakeX = player.hitShake > 0 ? (Math.random() - 0.5) * 0.14 * player.hitShake : 0;
             const shakeY = player.hitShake > 0 ? (Math.random() - 0.5) * 0.10 * player.hitShake : 0;
             tmpEuler.set(player.pitch + shakeY, player.yaw + shakeX, 0, "YXZ");
@@ -3215,15 +3802,19 @@
         }
         if (player.shoveBannerTimer > 0) player.shoveBannerTimer -= dt;
 
-        // 2) Player Movement
+        // Sync Hold-to-Crouch (Shift held on PC OR mobile crouch button toggle)
+        player.crouching = crouchKeyHeld || mobileCrouchToggle;
+        btnCrouch.classList.toggle("active", player.crouching);
+
+        // 2) Player Movement (Joystick + Customizable Keybinds + Arrow Keys)
         let inX = 0, inY = 0;
-        if (!player.dead && introOverlay.classList.contains("hidden")) {
+        if (isGameplayActive()) {
           inX = joyState.vx;
           inY = joyState.vy;
-          if (keys["w"] || keys["arrowup"]) inY += 1;
-          if (keys["s"] || keys["arrowdown"]) inY -= 1;
-          if (keys["d"] || keys["arrowright"]) inX += 1;
-          if (keys["a"] || keys["arrowleft"]) inX -= 1;
+          if (heldCodes[keybinds.forward] || heldCodes["ArrowUp"]) inY += 1;
+          if (heldCodes[keybinds.backward] || heldCodes["ArrowDown"]) inY -= 1;
+          if (heldCodes[keybinds.right] || heldCodes["ArrowRight"]) inX += 1;
+          if (heldCodes[keybinds.left] || heldCodes["ArrowLeft"]) inX -= 1;
         }
         const mag = Math.hypot(inX, inY);
         if (mag > 1) { inX /= mag; inY /= mag; }
@@ -3279,12 +3870,12 @@
           flickerTubeMat.color.setHex(dip < 0.2 ? 0x384954 : 0xcceeff);
         }
 
-        // 5) Animate Loot & Check Nearest Aimed Item
+        // 5) Animate Loot & Check Nearest Aimed Item (Updates bottom-edge Pickup Button!)
         let bestLoot = null;
         let bestScore = Infinity;
         for (let i = 0; i < lootItems.length; i++) {
           const it = lootItems[i];
-          if (it.collected) continue;
+          if (it.collected || it.broken) continue;
           it.mesh.rotation.y = elapsed * 1.4;
           it.mesh.position.y = Math.sin(elapsed * 2.6 + it.pos[0]) * 0.032;
 
@@ -3301,17 +3892,18 @@
 
         focusedLoot = player.dead ? null : bestLoot;
         if (focusedLoot) {
-          lootPromptNameEl.textContent = focusedLoot.name;
-          lootPromptEl.classList.add("visible");
+          pickupItemNameEl.textContent = focusedLoot.name;
+          pickupSubEl.textContent = `แตะ / กด ${formatBindCode(keybinds.pickup)} เพื่อเก็บ`;
           crosshairEl.classList.add("loot-target");
           btnPickup.classList.add("ready");
         } else {
-          lootPromptEl.classList.remove("visible");
+          pickupItemNameEl.textContent = "ไม่พบของใกล้ๆ";
+          pickupSubEl.textContent = `กดเก็บ (${formatBindCode(keybinds.pickup)})`;
           crosshairEl.classList.remove("loot-target");
           btnPickup.classList.remove("ready");
         }
 
-        // 5b) Update Melee Cooldown, Thrown Projectiles & Expanding Sound Ripples
+        // 5b) Update Melee Cooldown, Thrown Projectiles (Shatter on Impact!), Shards & Sound Ripples
         if (player.meleeCooldown > 0) {
           player.meleeCooldown -= dt;
           if (player.meleeCooldown <= 0) btnMelee.classList.remove("melee-cool");
@@ -3321,61 +3913,70 @@
 
         for (let i = activeProjectiles.length - 1; i >= 0; i--) {
           const p = activeProjectiles[i];
-          p.vy -= 13.5 * dt; // Gravity
+          p.vy -= 13.5 * dt;
           const nextX = p.mesh.position.x + p.vx * dt;
           const nextY = p.mesh.position.y + p.vy * dt;
           const nextZ = p.mesh.position.z + p.vz * dt;
 
-          // Keep inside store walls & bounce off shelves
-          const halfW = STORE_W / 2 - 0.25;
-          const halfD = STORE_D / 2 - 0.25;
-          if (nextX < -halfW || nextX > halfW) { p.vx *= -0.45; }
-          else p.mesh.position.x = nextX;
-          if (nextZ < -halfD || nextZ > halfD) { p.vz *= -0.45; }
-          else p.mesh.position.z = nextZ;
+          const halfW = STORE_W / 2 - 0.22;
+          const halfD = STORE_D / 2 - 0.22;
+          let hitSurface = false;
 
-          // Shelf/counter bounce check (only below shelf height)
-          if (nextY < 1.85) {
+          if (nextX <= -halfW || nextX >= halfW || nextZ <= -halfD || nextZ >= halfD || nextY <= 0.08) {
+            hitSurface = true;
+          } else if (nextY < 1.85) {
             for (let c = 0; c < colliders.length; c++) {
               const b = colliders[c];
-              if (p.mesh.position.x > b.minX && p.mesh.position.x < b.maxX &&
-                  p.mesh.position.z > b.minZ && p.mesh.position.z < b.maxZ) {
-                p.vx *= -0.4;
-                p.vz *= -0.4;
-                resolveEntityCollisions(p.mesh.position, 0.14);
+              if (nextX > b.minX && nextX < b.maxX && nextZ > b.minZ && nextZ < b.maxZ) {
+                hitSurface = true;
                 break;
               }
             }
           }
 
-          p.mesh.position.y = nextY;
-          p.mesh.rotation.x += p.spinX * dt;
-          p.mesh.rotation.z += p.spinZ * dt;
-
-          // Floor impact -> Clatter sound + Distraction lure!
-          if (p.mesh.position.y <= 0.08) {
-            const ix = p.mesh.position.x;
-            const iz = p.mesh.position.z;
+          if (hitSurface) {
+            const ix = THREE.MathUtils.clamp(nextX, -halfW + 0.1, halfW - 0.1);
+            const iy = Math.max(0.08, nextY);
+            const iz = THREE.MathUtils.clamp(nextZ, -halfD + 0.1, halfD - 0.1);
             scene.remove(p.mesh);
             activeProjectiles.splice(i, 1);
 
+            // Shatter & disappear permanently!
+            spawnShatterEffect(ix, iy, iz, p.item.color);
             playClatterSound();
             const lured = emitNoiseEvent(ix, iz, 9.8, "distraction");
             player.distractionBannerTimer = 2.6;
 
-            // If player threw a collected supply item, place it on the floor so it can be picked back up!
-            if (p.item.type === "loot" && p.item.lootRef) {
-              const lr = p.item.lootRef;
-              lr.group.position.set(ix, 0.20, iz);
-              lr.pos = [ix, 0.20, iz];
-              lr.group.visible = true;
-            }
-
+            const wasSupply = p.item.type === "loot";
             showToast(
-              lured > 0
-                ? `🎯 ของตกกระทบพื้นเกิดเสียงดัง! ล่อผู้ติดเชื้อ ${lured} ตัวไปที่จุดตก`
-                : "🎯 ของตกกระทบพื้นเกิดเสียงดัง (ไม่มีผู้ติดเชื้อในระยะ)"
+              wasSupply
+                ? `💥 ${p.item.name} แตกแล้ว! (ลดจำนวนเป้าหมาย) — ล่อผู้ติดเชื้อ ${lured} ตัว`
+                : (lured > 0
+                    ? `💥 ของที่ปาแตกเกิดเสียงดัง! ล่อผู้ติดเชื้อ ${lured} ตัวไปที่จุดตก`
+                    : "💥 ของที่ปาแตกเกิดเสียงดัง (ไม่มีผู้ติดเชื้อในระยะ)")
             );
+          } else {
+            p.mesh.position.set(nextX, nextY, nextZ);
+            p.mesh.rotation.x += p.spinX * dt;
+            p.mesh.rotation.z += p.spinZ * dt;
+          }
+        }
+
+        // Animate shatter shards
+        for (let i = shatterShards.length - 1; i >= 0; i--) {
+          const s = shatterShards[i];
+          s.age += dt;
+          if (s.age >= s.maxAge) {
+            scene.remove(s.mesh);
+            s.mesh.material.dispose();
+            shatterShards.splice(i, 1);
+          } else {
+            s.vy -= 12 * dt;
+            s.mesh.position.x += s.vx * dt;
+            s.mesh.position.y = Math.max(0.03, s.mesh.position.y + s.vy * dt);
+            s.mesh.position.z += s.vz * dt;
+            const sc = 1 - s.age / s.maxAge;
+            s.mesh.scale.setScalar(Math.max(0.01, sc));
           }
         }
 
@@ -3788,7 +4389,7 @@
 
         btnFlashlight.classList.toggle("lure-warn", anyLuredByLight && player.flashlightOn);
 
-        const allCollected = lootItems.every((i) => i.collected);
+        const allCollected = lootItems.every((i) => i.collected || i.broken);
         if (!allCollected && !player.dead) {
           if (player.shoveBannerTimer > 0) {
             statusBannerEl.textContent = "BITTEN / GRABBED — KEEP DISTANCE!";
