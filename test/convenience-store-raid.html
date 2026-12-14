@@ -1438,7 +1438,7 @@
 
         <div class="menu-tabs">
           <button class="menu-tab active" data-tab="controls" type="button" data-i18n="tabControls">⌨️ ตั้งค่าปุ่ม (Controls)</button>
-          <button class="menu-tab" data-tab="debug" type="button" data-i18n="tabDebug">🛠️ Debug</button>
+          <button class="menu-tab" data-tab="debug" type="button" data-i18n="tabDebug">⚙️ กราฟิก &amp; Debug</button>
         </div>
 
         <!-- Tab 1: Controls & Keybinds -->
@@ -1455,8 +1455,27 @@
           </div>
         </div>
 
-        <!-- Tab 2: Debug (Debug Log Toggle + Time-of-Day Slider + Current Time Button) -->
+        <!-- Tab 2: Graphics & Debug (Presets + Shadows + Debug Log + Time-of-Day Slider) -->
         <div class="tab-pane" id="tab-debug">
+          <div class="lang-bar" style="margin-bottom:8px;">
+            <span data-i18n="gfxPresetLabel">🎨 กราฟิก (Preset)</span>
+            <div class="lang-pills">
+              <button class="lang-btn gfx-preset-btn" data-preset="lite" id="btn-gfx-lite" type="button">⚡ Lite</button>
+              <button class="lang-btn gfx-preset-btn" data-preset="medium" id="btn-gfx-medium" type="button">⚖️ Med</button>
+              <button class="lang-btn gfx-preset-btn" data-preset="max" id="btn-gfx-max" type="button">✨ Max</button>
+            </div>
+          </div>
+
+          <div class="debug-toggle-row on" id="toggle-ground-shadows" role="switch" aria-checked="true" tabindex="0">
+            <span data-i18n="groundShadowsLabel">🌑 เงาจำลองบนพื้นตามทิศแสง (A+B — ลื่น 60 FPS)</span>
+            <div class="mini-switch"></div>
+          </div>
+
+          <div class="debug-toggle-row on" id="toggle-flash-shadows" role="switch" aria-checked="true" tabindex="0">
+            <span data-i18n="flashShadowsLabel">🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)</span>
+            <div class="mini-switch"></div>
+          </div>
+
           <div class="debug-toggle-row" id="toggle-debug-log" role="switch" aria-checked="false" tabindex="0">
             <span data-i18n="debugLogLabel">🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)</span>
             <div class="mini-switch"></div>
@@ -1582,13 +1601,16 @@
           journalObjHead: "🎯 เป้าหมายภารกิจ",
           journalObjText: "เก็บเสบียงฉุกเฉินในร้านให้ครบทุกชิ้นและเอาชีวิตรอดออกจากพื้นที่",
           debugLogLabel: "🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)",
+          gfxPresetLabel: "🎨 กราฟิก (Preset)",
+          groundShadowsLabel: "🌑 เงาจำลองบนพื้นตามทิศแสง (A+B — ลื่น 60 FPS)",
+          flashShadowsLabel: "🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)",
           bagTitle: "กระเป๋า & เสบียง (BAG & THROWABLES)",
           closeBtn: "ปิด ✕",
           pauseTitle: "⏸️ หยุดเกม — ตั้งค่า & DEBUG",
           resumeTop: "เล่นต่อ ✕",
           langLabel: "🌐 ภาษา / Language",
           tabControls: "⌨️ ตั้งค่าปุ่ม (Controls)",
-          tabDebug: "🛠️ Debug",
+          tabDebug: "⚙️ กราฟิก & Debug",
           resetBinds: "รีเซ็ตปุ่มเริ่มต้น ↺",
           fixedTitle: "🔒 การควบคุมมาตรฐาน (ปรับปุ่มไม่ได้)",
           fixedMouse: "🖱️ <strong>เลื่อนเมาส์ (ไม่ต้องคลิกค้าง):</strong> หันหน้ากล้อง 360° (คลิกหน้าจอเกมเพื่อล็อกเมาส์)",
@@ -1641,13 +1663,16 @@
           journalObjHead: "🎯 MISSION OBJECTIVE",
           journalObjText: "Scavenge all remaining emergency supplies in the store and survive.",
           debugLogLabel: "🛠️ Show Debug Log on HUD (FPS / Pos / AI)",
+          gfxPresetLabel: "🎨 Graphics Preset",
+          groundShadowsLabel: "🌑 Ground Shadows (Fast A+B — 60 FPS)",
+          flashShadowsLabel: "🔦 Flashlight Real Shadows (ShadowMap)",
           bagTitle: "BACKPACK & THROWABLES",
           closeBtn: "Close ✕",
           pauseTitle: "⏸️ PAUSED — SETTINGS & DEBUG",
           resumeTop: "Resume ✕",
           langLabel: "🌐 Language / ภาษา",
           tabControls: "⌨️ Controls",
-          tabDebug: "🛠️ Debug",
+          tabDebug: "⚙️ Graphics & Debug",
           resetBinds: "Reset Defaults ↺",
           fixedTitle: "🔒 Standard Controls (Non-Rebindable)",
           fixedMouse: "🖱️ <strong>Move Mouse (no hold needed):</strong> Free 360° camera look (click canvas for Pointer Lock)",
@@ -2478,18 +2503,40 @@
       // 3. THREE.JS SCENE SETUP (Optimized for High Mobile Framerate)
       // =========================================================================
       const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      const GFX_PRESETS = {
+        lite:   { maxDpr: 1.0,  groundShadows: true, flashShadows: false, shadowMapSize: 512 },
+        medium: { maxDpr: 1.25, groundShadows: true, flashShadows: true,  shadowMapSize: 512 },
+        max:    { maxDpr: 1.75, groundShadows: true, flashShadows: true,  shadowMapSize: 1024 },
+      };
+      const defaultGfxPreset = isMobile ? "lite" : "max";
+      let gfxSettings = { preset: defaultGfxPreset, ...GFX_PRESETS[defaultGfxPreset] };
+      try {
+        const savedGfx = JSON.parse(localStorage.getItem("geo_zombie_graphics_v1") || "null");
+        if (savedGfx && typeof savedGfx === "object") {
+          const base = GFX_PRESETS[savedGfx.preset] || GFX_PRESETS[defaultGfxPreset];
+          gfxSettings = {
+            preset: savedGfx.preset || defaultGfxPreset,
+            maxDpr: typeof savedGfx.maxDpr === "number" ? savedGfx.maxDpr : base.maxDpr,
+            groundShadows: typeof savedGfx.groundShadows === "boolean" ? savedGfx.groundShadows : base.groundShadows,
+            flashShadows: typeof savedGfx.flashShadows === "boolean" ? savedGfx.flashShadows : base.flashShadows,
+            shadowMapSize: typeof savedGfx.shadowMapSize === "number" ? savedGfx.shadowMapSize : base.shadowMapSize,
+          };
+        }
+      } catch (_) {}
+
       const canvas = document.getElementById("game-canvas");
       const renderer = new THREE.WebGLRenderer({
         canvas,
         antialias: !isMobile,
         powerPreference: "high-performance",
       });
-      // Cap pixel ratio aggressively on mobile for smooth 60fps
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxSettings.maxDpr));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.16;
-      renderer.shadowMap.enabled = false;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false; // Zero GPU cost when flashlight or shadow toggle is OFF!
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x070a10);
@@ -2601,13 +2648,59 @@
       }
       randomizeCeilingLights();
 
-      // Powerful Tactical Flashlight (SpotLight — essential in dark aisles!)
+      // Powerful Tactical Flashlight (SpotLight with optional Real-Time ShadowMap!)
       const flashlight = new THREE.SpotLight(0xfff5e4, 3.5, 18.5, Math.PI / 5.4, 0.45, 1.25);
       flashlight.visible = false;
+      flashlight.castShadow = false;
+      flashlight.shadow.mapSize.set(gfxSettings.shadowMapSize, gfxSettings.shadowMapSize);
+      flashlight.shadow.camera.near = 0.25;
+      flashlight.shadow.camera.far = 16.5;
+      flashlight.shadow.bias = -0.0012;
+      flashlight.shadow.radius = 2.0;
       const flashlightTarget = new THREE.Object3D();
       scene.add(flashlight);
       scene.add(flashlightTarget);
       flashlight.target = flashlightTarget;
+
+      // Method A+B Lightweight Directional Ground Shadows (Soft Radial Texture + Furniture Contact Group)
+      function makeSoftShadowTexture() {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext("2d");
+        const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+        g.addColorStop(0.0, "rgba(4, 6, 10, 0.88)");
+        g.addColorStop(0.42, "rgba(4, 6, 10, 0.56)");
+        g.addColorStop(0.75, "rgba(4, 6, 10, 0.20)");
+        g.addColorStop(1.0, "rgba(4, 6, 10, 0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+      }
+      const softShadowTex = makeSoftShadowTexture();
+      const shadowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+      shadowPlaneGeo.rotateX(-Math.PI / 2);
+
+      const furnitureShadowGroup = new THREE.Group();
+      furnitureShadowGroup.visible = gfxSettings.groundShadows;
+      scene.add(furnitureShadowGroup);
+      const furnitureDirShadows = [];
+
+      function addFurnitureShadow(x, z, w, d, rotY = 0, strength = 0.56, castDir = true) {
+        const mat = new THREE.MeshBasicMaterial({
+          map: softShadowTex,
+          transparent: true,
+          opacity: strength,
+          depthWrite: false,
+        });
+        const m = new THREE.Mesh(shadowPlaneGeo, mat);
+        m.position.set(x, 0.013, z);
+        m.rotation.y = rotY;
+        m.scale.set(w + 0.44, 1, d + 0.44);
+        furnitureShadowGroup.add(m);
+        if (castDir) {
+          furnitureDirShadows.push({ mesh: m, mat, baseX: x, baseZ: z, baseW: w + 0.44, baseStrength: strength });
+        }
+      }
 
       // =========================================================================
       // 5. STORE GEOMETRY & COLLIDERS (Phong / Lambert for Crisp High FPS)
@@ -2633,6 +2726,7 @@
         })
       );
       floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
       scene.add(floor);
 
       const ceiling = new THREE.Mesh(
@@ -2641,6 +2735,7 @@
       );
       ceiling.rotation.x = Math.PI / 2;
       ceiling.position.y = STORE_H;
+      ceiling.receiveShadow = true;
       scene.add(ceiling);
 
       const wallMat = new THREE.MeshLambertMaterial({ map: makeWallTexture() });
@@ -2648,14 +2743,17 @@
 
       const backWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
       backWall.position.set(0, STORE_H / 2, -STORE_D / 2);
+      backWall.receiveShadow = true;
       scene.add(backWall);
 
       const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, STORE_H, STORE_D), wallMat);
       rightWall.position.set(STORE_W / 2, STORE_H / 2, 0);
+      rightWall.receiveShadow = true;
       scene.add(rightWall);
 
       const frontWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
       frontWall.position.set(0, STORE_H / 2, STORE_D / 2);
+      frontWall.receiveShadow = true;
       scene.add(frontWall);
 
       // Left Storefront Glass Wall + Distant Sky + Realistic 3D Bangkok Street & Shophouses
@@ -3360,7 +3458,10 @@
 
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, STORE_H, 0.55), wallMat);
       pillar.position.set(-6.5, STORE_H / 2, 1.8);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
       scene.add(pillar);
+      addFurnitureShadow(-6.5, 1.8, 0.55, 0.55, 0, 0.62, true);
 
       // =========================================================================
       // 6. CHECKOUT COUNTER (Detailed Laminated Panel, Formica Top & POS Textures)
@@ -3553,10 +3654,15 @@
       function buildCounterBlock(x, z, w, d) {
         const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.92, d), counterMat);
         base.position.set(x, 0.46, z);
+        base.castShadow = true;
+        base.receiveShadow = true;
         scene.add(base);
         const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), counterTopMat);
         top.position.set(x, 0.955, z);
+        top.castShadow = true;
+        top.receiveShadow = true;
         scene.add(top);
+        addFurnitureShadow(x, z, w + 0.14, d + 0.14, 0, 0.60, true);
         addCollider(x, z, w + 0.08, d + 0.08, "counter");
       }
 
@@ -3566,10 +3672,13 @@
       const posMat = new THREE.MeshPhongMaterial({ color: 0x1e252e, shininess: 30 });
       const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), posMat);
       posBase.position.set(-5.3, 1.06, 6.1);
+      posBase.castShadow = true;
+      posBase.receiveShadow = true;
       scene.add(posBase);
       const posScreen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.05), posMat);
       posScreen.position.set(-5.3, 1.28, 6.02);
       posScreen.rotation.x = -0.18;
+      posScreen.castShadow = true;
       scene.add(posScreen);
       const posGlow = new THREE.Mesh(
         new THREE.PlaneGeometry(0.30, 0.22),
@@ -3605,13 +3714,18 @@
           [prodMat, prodMat, shelfFrameMat, shelfFrameMat, prodMat, prodMat]
         );
         body.position.y = height / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
         g.add(body);
 
         const cap = new THREE.Mesh(new THREE.BoxGeometry(widthX + 0.06, 0.06, lengthZ + 0.06), shelfFrameMat);
         cap.position.y = height + 0.03;
+        cap.castShadow = true;
+        cap.receiveShadow = true;
         g.add(cap);
 
         scene.add(g);
+        addFurnitureShadow(x, z, widthX + 0.25, lengthZ + 0.25, 0, 0.64, true);
         addCollider(x, z, widthX + 0.08, lengthZ + 0.08, "shelf");
       }
 
@@ -3638,6 +3752,8 @@
 
         const cabinet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.14, h, d), coolerBodyMat);
         cabinet.position.y = h / 2;
+        cabinet.castShadow = true;
+        cabinet.receiveShadow = true;
         group.add(cabinet);
 
         const doorGeo = new THREE.PlaneGeometry(doorW - 0.06, h - 0.28);
@@ -3660,8 +3776,13 @@
         group.add(header);
 
         scene.add(group);
-        if (Math.abs(Math.sin(rotY)) > 0.5) addCollider(x, z, d + 0.1, totalW + 0.15, "cooler");
-        else addCollider(x, z, totalW + 0.15, d + 0.1, "cooler");
+        if (Math.abs(Math.sin(rotY)) > 0.5) {
+          addFurnitureShadow(x, z, d + 0.2, totalW + 0.2, 0, 0.52, false);
+          addCollider(x, z, d + 0.1, totalW + 0.15, "cooler");
+        } else {
+          addFurnitureShadow(x, z, totalW + 0.2, d + 0.2, 0, 0.52, false);
+          addCollider(x, z, totalW + 0.15, d + 0.1, "cooler");
+        }
       }
 
       buildCoolerBank(-1.6, -8.45, 4, 0);
@@ -3686,7 +3807,10 @@
         m.scale.set(w, h, d);
         m.position.set(x, h / 2, z);
         m.rotation.y = ry;
+        m.castShadow = true;
+        m.receiveShadow = true;
         scene.add(m);
+        addFurnitureShadow(x, z, w, d, ry, 0.50, true);
       });
 
       // Overturned convenience store shopping basket (with ventilated molded plastic texture!)
@@ -3707,9 +3831,11 @@
       const bHandle = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.72, 0.02, 0.02), basketHandleMat);
       bHandle.position.set(0, bh / 2 + 0.02, bd / 2 + 0.02);
       basketGroup.add(bBottom, bWallL, bWallR, bWallF, bWallB, bHandle);
+      basketGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       basketGroup.position.set(-0.42, 0.21, 0.95);
       basketGroup.rotation.set(0.15, 0.65, 1.38);
       scene.add(basketGroup);
+      addFurnitureShadow(-0.42, 0.95, 0.42, 0.42, 0.65, 0.46, true);
 
       // Shared geometries & materials for scattered floor debris (zero redundant buffers)
       const canGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.13, 7);
@@ -3820,6 +3946,8 @@
           const m = new THREE.Mesh(geo, mat);
           m.position.set(px, py, pz);
           m.rotation.set(rx, ry, rz);
+          m.castShadow = true;
+          m.receiveShadow = true;
           visualGroup.add(m);
 
           const om = new THREE.Mesh(geo, outlineMat);
@@ -4209,10 +4337,31 @@
         upperBody.add(armLObj.shoulderPivot, armRObj.shoulderPivot);
 
         hips.add(upperBody);
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
         scene.add(root);
+
+        // Method A: Dynamic Projected Ground Shadow (rotates & stretches away from strongest light!)
+        const shadowMat = new THREE.MeshBasicMaterial({
+          map: softShadowTex,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+        });
+        const shadowMesh = new THREE.Mesh(shadowPlaneGeo, shadowMat);
+        shadowMesh.position.set(x, 0.015, z);
+        shadowMesh.scale.set(0.85, 1, 0.85);
+        shadowMesh.visible = gfxSettings.groundShadows;
+        scene.add(shadowMesh);
 
         return {
           group: root,
+          shadowMesh,
+          shadowMat,
           hips,
           upperBody,
           legL: legLObj.hipPivot,
@@ -4823,6 +4972,91 @@
       }
       applyDebugLogState(true);
 
+      // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow Toggles persisted in localStorage
+      const toggleGroundShadowsEl = document.getElementById("toggle-ground-shadows");
+      const toggleFlashShadowsEl = document.getElementById("toggle-flash-shadows");
+      const gfxPresetBtns = Array.from(document.querySelectorAll(".gfx-preset-btn"));
+      let lastFlashCastState = false;
+
+      function saveGraphicsSettings() {
+        try { localStorage.setItem("geo_zombie_graphics_v1", JSON.stringify(gfxSettings)); } catch (_) {}
+      }
+
+      function applyGraphicsSettings(silent = false) {
+        // 1) Pixel Ratio
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfxSettings.maxDpr));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        // 2) Method A+B Ground Shadows
+        furnitureShadowGroup.visible = gfxSettings.groundShadows;
+        for (let i = 0; i < zombies.length; i++) {
+          if (zombies[i].shadowMesh) zombies[i].shadowMesh.visible = gfxSettings.groundShadows;
+        }
+
+        // 3) Flashlight SpotLight ShadowMap (resize map if preset changed)
+        if (flashlight.shadow.mapSize.width !== gfxSettings.shadowMapSize) {
+          flashlight.shadow.mapSize.set(gfxSettings.shadowMapSize, gfxSettings.shadowMapSize);
+          if (flashlight.shadow.map) {
+            flashlight.shadow.map.dispose();
+            flashlight.shadow.map = null;
+          }
+        }
+        flashlight.castShadow = gfxSettings.flashShadows && player.flashlightOn;
+        renderer.shadowMap.needsUpdate = true;
+
+        // 4) Sync Settings UI switches & preset pills
+        if (toggleGroundShadowsEl) {
+          toggleGroundShadowsEl.classList.toggle("on", gfxSettings.groundShadows);
+          toggleGroundShadowsEl.setAttribute("aria-checked", String(gfxSettings.groundShadows));
+        }
+        if (toggleFlashShadowsEl) {
+          toggleFlashShadowsEl.classList.toggle("on", gfxSettings.flashShadows);
+          toggleFlashShadowsEl.setAttribute("aria-checked", String(gfxSettings.flashShadows));
+        }
+        gfxPresetBtns.forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-preset") === gfxSettings.preset);
+        });
+
+        saveGraphicsSettings();
+        if (!silent) {
+          const pName = gfxSettings.preset ? gfxSettings.preset.toUpperCase() : "CUSTOM";
+          showToast(
+            currentLang === "en"
+              ? `Graphics updated (${pName})`
+              : `อัปเดตตั้งค่ากราฟิกแล้ว (${pName})`,
+            "info"
+          );
+        }
+      }
+
+      gfxPresetBtns.forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const pKey = btn.getAttribute("data-preset");
+          if (!GFX_PRESETS[pKey]) return;
+          gfxSettings = { preset: pKey, ...GFX_PRESETS[pKey] };
+          applyGraphicsSettings(false);
+        });
+      });
+
+      if (toggleGroundShadowsEl) {
+        toggleGroundShadowsEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gfxSettings.groundShadows = !gfxSettings.groundShadows;
+          gfxSettings.preset = "custom";
+          applyGraphicsSettings(false);
+        });
+      }
+      if (toggleFlashShadowsEl) {
+        toggleFlashShadowsEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gfxSettings.flashShadows = !gfxSettings.flashShadows;
+          gfxSettings.preset = "custom";
+          applyGraphicsSettings(false);
+        });
+      }
+      applyGraphicsSettings(true);
+
       // Top-Left Sliding Event Log (stays visible long enough to read, then slides up & fades out)
       function inferEventKind(msg) {
         const s = String(msg || "");
@@ -5408,6 +5642,17 @@
         const nightAmt = 1 - Math.min(1, dayAmt * 1.45 + twilight * 0.45);
         exteriorStreet.update(dayAmt, twilight, nightAmt);
 
+        // Method B: Shift directional furniture floor shadows slightly +X (away from left window)
+        const dirShiftX = 0.06 + twilight * 0.16 + dayAmt * 0.24;
+        const dirScaleX = 1.0 + twilight * 0.14 + dayAmt * 0.22;
+        const dirOpMult = 0.72 + twilight * 0.16 + dayAmt * 0.34;
+        for (let i = 0; i < furnitureDirShadows.length; i++) {
+          const fs = furnitureDirShadows[i];
+          fs.mesh.position.x = fs.baseX + dirShiftX;
+          fs.mesh.scale.x = fs.baseW * dirScaleX;
+          fs.mat.opacity = Math.min(0.78, fs.baseStrength * dirOpMult);
+        }
+
         // Redraw outside street backdrop when hour changes noticeably
         if (Math.abs(hour - lastBackdropHour) >= 0.08) {
           lastBackdropHour = hour;
@@ -5445,7 +5690,7 @@
           const k = el.getAttribute("data-i18n-html");
           el.innerHTML = t(k);
         });
-        document.querySelectorAll(".lang-btn").forEach((btn) => {
+        document.querySelectorAll(".lang-btn[data-lang]").forEach((btn) => {
           btn.classList.toggle("active", btn.getAttribute("data-lang") === currentLang);
         });
         updateGyroUI();
@@ -5456,7 +5701,7 @@
         if (!silent) showToast(t("toastLangChanged"));
       }
 
-      document.querySelectorAll(".lang-btn").forEach((btn) => {
+      document.querySelectorAll(".lang-btn[data-lang]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           applyLanguage(btn.getAttribute("data-lang"), false);
@@ -5746,14 +5991,90 @@
         player.pos.y += (targetEyeY - player.pos.y) * Math.min(1, dt * 9);
         camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
 
-        // 3) Update Flashlight (Zero allocations)
+        // 3) Update Flashlight + Real-Time ShadowMap (Zero GPU cost when OFF!)
         camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+        const wantFlashShadow = gfxSettings.flashShadows && player.flashlightOn;
         if (player.flashlightOn) {
           camRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
           flashOffset.copy(camera.position).addScaledVector(camRight, 0.16);
           flashOffset.y -= 0.14;
           flashlight.position.copy(flashOffset);
           flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 7.0);
+          flashlightTarget.updateMatrixWorld();
+        }
+        if (wantFlashShadow) {
+          flashlight.castShadow = true;
+          renderer.shadowMap.needsUpdate = true;
+          lastFlashCastState = true;
+        } else if (lastFlashCastState) {
+          flashlight.castShadow = false;
+          renderer.shadowMap.needsUpdate = true; // Clear stale shadow map once
+          lastFlashCastState = false;
+        }
+
+        // Method A: Dynamic Projected Ground Shadows for Zombies (points & stretches away from strongest light)
+        if (gfxSettings.groundShadows) {
+          for (let zi = 0; zi < zombies.length; zi++) {
+            const z = zombies[zi];
+            if (!z.shadowMesh) continue;
+            const zx = z.group.position.x;
+            const zz = z.group.position.z;
+
+            // Evaluate candidate lights affecting this zombie
+            let bestLx = windowLight.position.x;
+            let bestLy = windowLight.position.y;
+            let bestLz = windowLight.position.z;
+            let bestScore = windowLight.intensity / ((zx - bestLx) * (zx - bestLx) + (zz - bestLz) * (zz - bestLz) + 3.5);
+            let litByFlash = false;
+
+            const cLights = [steadyCeilingLight, flickerLight, coolerLight];
+            for (let li = 0; li < cLights.length; li++) {
+              const lt = cLights[li];
+              const d2 = (zx - lt.position.x) ** 2 + (zz - lt.position.z) ** 2 + 2.2;
+              const sc = lt.intensity / d2;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestLx = lt.position.x;
+                bestLy = lt.position.y;
+                bestLz = lt.position.z;
+              }
+            }
+
+            if (player.flashlightOn) {
+              const fdx = zx - flashlight.position.x;
+              const fdz = zz - flashlight.position.z;
+              const fDist = Math.hypot(fdx, fdz);
+              if (fDist > 0.25 && fDist < 14.5) {
+                const fDot = (fdx * camForward.x + fdz * camForward.z) / fDist;
+                if (fDot > 0.70) {
+                  const fScore = (flashlight.intensity * (fDot - 0.55) * 3.2) / (fDist * fDist * 0.45 + 1.0);
+                  if (fScore > bestScore) {
+                    bestScore = fScore;
+                    bestLx = flashlight.position.x;
+                    bestLy = Math.max(1.1, flashlight.position.y);
+                    bestLz = flashlight.position.z;
+                    litByFlash = true;
+                  }
+                }
+              }
+            }
+
+            const dx = zx - bestLx;
+            const dz = zz - bestLz;
+            const horiz = Math.hypot(dx, dz);
+            const nx = horiz > 0.01 ? dx / horiz : 0;
+            const nz = horiz > 0.01 ? dz / horiz : 1;
+            const crawlMult = (z.state === "crawl" || z.state === "recover") ? 0.48 : 1.0;
+            const stretch = THREE.MathUtils.clamp((horiz / Math.max(0.95, bestLy)) * 0.82, 0.0, 2.0) * crawlMult;
+
+            z.shadowMesh.position.set(zx + nx * stretch * 0.46, 0.015, zz + nz * stretch * 0.46);
+            z.shadowMesh.rotation.y = Math.atan2(dx, dz);
+            z.shadowMesh.scale.set(0.76, 1, 0.78 + stretch * 1.15);
+
+            // Blend softly if real-time Flashlight ShadowMap is already casting on this zombie
+            const baseOp = THREE.MathUtils.clamp(0.28 + bestScore * 2.2, 0.28, 0.72);
+            z.shadowMat.opacity = (litByFlash && wantFlashShadow) ? baseOp * 0.45 : baseOp;
+          }
         }
 
         // 4) Flickering Ceiling Fluorescent (one of the randomized working ceiling lights)
