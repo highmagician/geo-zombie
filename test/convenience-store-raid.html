@@ -1498,6 +1498,11 @@
             <div class="mini-switch"></div>
           </div>
 
+          <div class="debug-toggle-row on" id="toggle-reflections" role="switch" aria-checked="true" tabindex="0">
+            <span data-i18n="reflectionsLabel">✨ เงาสะท้อนพื้น/กระจก/เคาน์เตอร์ (Reflections)</span>
+            <div class="mini-switch"></div>
+          </div>
+
           <div class="debug-toggle-row" id="toggle-debug-log" role="switch" aria-checked="false" tabindex="0">
             <span data-i18n="debugLogLabel">🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)</span>
             <div class="mini-switch"></div>
@@ -1627,6 +1632,7 @@
           groundShadowsLabel: "🌑 เงาจำลองบนพื้นตามทิศแสง (A+B — ลื่น 60 FPS)",
           flashShadowsLabel: "🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)",
           volFogLabel: "🌫️ หมอกฟุ้ง & ลำแสงไฟฉายตามระยะ (Volumetric Fog)",
+          reflectionsLabel: "✨ เงาสะท้อนพื้น/กระจก/เคาน์เตอร์ (Reflections)",
           bagTitle: "กระเป๋า & เสบียง (BAG & THROWABLES)",
           closeBtn: "ปิด ✕",
           pauseTitle: "⏸️ หยุดเกม — ตั้งค่า & DEBUG",
@@ -1691,6 +1697,7 @@
           groundShadowsLabel: "🌑 Ground Shadows (Fast A+B — 60 FPS)",
           flashShadowsLabel: "🔦 Flashlight Real Shadows (ShadowMap)",
           volFogLabel: "🌫️ Volumetric Fog & Flashlight Beam",
+          reflectionsLabel: "✨ Surface Reflections (Floor / Glass / Counter)",
           bagTitle: "BACKPACK & THROWABLES",
           closeBtn: "Close ✕",
           pauseTitle: "⏸️ PAUSED — SETTINGS & DEBUG",
@@ -2530,9 +2537,9 @@
       // =========================================================================
       const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
       const GFX_PRESETS = {
-        lite:   { maxDpr: 1.0,  groundShadows: true, flashShadows: false, volumetricFog: false, shadowMapSize: 512 },
-        medium: { maxDpr: 1.25, groundShadows: true, flashShadows: true,  volumetricFog: true,  shadowMapSize: 512 },
-        max:    { maxDpr: 1.75, groundShadows: true, flashShadows: true,  volumetricFog: true,  shadowMapSize: 1024 },
+        lite:   { maxDpr: 1.0,  groundShadows: false, flashShadows: false, volumetricFog: false, reflections: false, shadowMapSize: 512 },
+        medium: { maxDpr: 1.25, groundShadows: true,  flashShadows: false, volumetricFog: true,  reflections: true,  shadowMapSize: 512 },
+        max:    { maxDpr: 1.75, groundShadows: true,  flashShadows: true,  volumetricFog: true,  reflections: true,  shadowMapSize: 1024 },
       };
       const defaultGfxPreset = isMobile ? "lite" : "max";
       let gfxSettings = { preset: defaultGfxPreset, ...GFX_PRESETS[defaultGfxPreset] };
@@ -2546,6 +2553,7 @@
             groundShadows: typeof savedGfx.groundShadows === "boolean" ? savedGfx.groundShadows : base.groundShadows,
             flashShadows: typeof savedGfx.flashShadows === "boolean" ? savedGfx.flashShadows : base.flashShadows,
             volumetricFog: typeof savedGfx.volumetricFog === "boolean" ? savedGfx.volumetricFog : base.volumetricFog,
+            reflections: typeof savedGfx.reflections === "boolean" ? savedGfx.reflections : base.reflections,
             shadowMapSize: typeof savedGfx.shadowMapSize === "number" ? savedGfx.shadowMapSize : base.shadowMapSize,
           };
         }
@@ -2569,17 +2577,19 @@
       scene.background = new THREE.Color(0x070a10);
       scene.fog = new THREE.FogExp2(0x090d14, 0.058);
 
-      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 72);
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 92);
 
       const STORE_W = 14;   // X: -7 to +7
       const STORE_D = 18;   // Z: -9 (back coolers) to +9 (front wall)
       const STORE_H = 3.5;
 
+      const PLAYER_SPAWN = { x: -6.05, y: 1.62, z: 4.5, yaw: -1.35, pitch: -0.04 };
+
       const player = {
-        pos: new THREE.Vector3(-2.1, 1.62, 6.2),
+        pos: new THREE.Vector3(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z),
         radius: 0.36,
-        yaw: -0.22,
-        pitch: -0.04,
+        yaw: PLAYER_SPAWN.yaw,
+        pitch: PLAYER_SPAWN.pitch,
         crouching: false,
         hp: 100,
         stamina: 100,
@@ -2845,15 +2855,14 @@
       frontWall.receiveShadow = true;
       scene.add(frontWall);
 
-      // Left Storefront Glass Wall + Distant Sky + Realistic 3D Bangkok Street & Shophouses
+      // Left Storefront Glass Wall + Full 360° Dynamic Sky Dome + Realistic 3D Bangkok Street & Shophouses
       const streetBackdrop = createDynamicStorefrontBackdrop();
-      const skyBackdrop = new THREE.Mesh(
-        new THREE.PlaneGeometry(78, 30),
-        new THREE.MeshBasicMaterial({ map: streetBackdrop.tex, fog: false })
+      const skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(56, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        new THREE.MeshBasicMaterial({ map: streetBackdrop.tex, side: THREE.BackSide, fog: false, depthWrite: false })
       );
-      skyBackdrop.rotation.y = Math.PI / 2;
-      skyBackdrop.position.set(-STORE_W / 2 - 28, 9.2, 0);
-      scene.add(skyBackdrop);
+      skyDome.position.set(-10, -2.5, 0);
+      scene.add(skyDome);
 
       function makeShophouseFacadeTex(seed, baseHex, trimHex) {
         const c = document.createElement("canvas");
@@ -4478,6 +4487,9 @@
           phase: Math.random() * Math.PI * 2,
           luredByLight: false,
           luredByNoise: false,
+          wandering: false,
+          wanderTimer: 2.0 + Math.random() * 4.5,
+          wanderTarget: new THREE.Vector3(x, 0, z),
         };
       }
 
@@ -4521,6 +4533,67 @@
         }
         return true;
       }
+
+      function isSpotClear(x, z, pad = 0.5) {
+        const halfW = STORE_W / 2 - pad - 0.18;
+        const halfD = STORE_D / 2 - pad - 0.18;
+        if (x < -halfW || x > halfW || z < -halfD || z > halfD) return false;
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function randomizeZombieSpawns() {
+        const placed = [];
+        const fallbacks = [
+          [ 3.8, -6.2],
+          [ 0.6, -6.4],
+          [ 4.2, -1.2],
+          [-1.5, -6.5],
+          [ 3.6,  3.8],
+        ];
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          let chosen = null;
+          for (let attempt = 0; attempt < 90; attempt++) {
+            const cx = -5.2 + Math.random() * 11.0;
+            const cz = -7.5 + Math.random() * 14.7;
+            if (!isSpotClear(cx, cz, 0.52)) continue;
+            const distFromDoor = Math.hypot(cx - PLAYER_SPAWN.x, cz - PLAYER_SPAWN.z);
+            if (distFromDoor < 6.8) continue;
+            // Must NOT be in immediate line-of-sight of the store entrance door!
+            if (hasLineOfSight(PLAYER_SPAWN.x, PLAYER_SPAWN.z, cx, cz)) continue;
+            let tooClose = false;
+            for (let j = 0; j < placed.length; j++) {
+              if (Math.hypot(cx - placed[j][0], cz - placed[j][1]) < 2.4) {
+                tooClose = true;
+                break;
+              }
+            }
+            if (tooClose) continue;
+            chosen = [cx, cz];
+            break;
+          }
+          if (!chosen) {
+            chosen = fallbacks[i % fallbacks.length];
+          }
+          placed.push(chosen);
+          z.homeX = chosen[0];
+          z.homeZ = chosen[1];
+          z.group.position.set(chosen[0], 0, chosen[1]);
+          z.group.rotation.y = Math.random() * Math.PI * 2;
+          if (z.shadowMesh) z.shadowMesh.position.set(chosen[0], 0.015, chosen[1]);
+          z.lureTarget.set(chosen[0], 0, chosen[1]);
+          z.wanderTarget.set(chosen[0], 0, chosen[1]);
+          z.wandering = false;
+          z.wanderTimer = 1.8 + Math.random() * 4.2;
+        }
+      }
+      randomizeZombieSpawns();
 
       // Reusable collision resolver for both player and zombies
       function resolveEntityCollisions(pos, radius) {
@@ -5078,10 +5151,11 @@
       }
       applyDebugLogState(true);
 
-      // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow & Fog Toggles persisted in localStorage
+      // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow, Fog & Reflection Toggles persisted in localStorage
       const toggleGroundShadowsEl = document.getElementById("toggle-ground-shadows");
       const toggleFlashShadowsEl = document.getElementById("toggle-flash-shadows");
       const toggleVolumetricFogEl = document.getElementById("toggle-volumetric-fog");
+      const toggleReflectionsEl = document.getElementById("toggle-reflections");
       const gfxPresetBtns = Array.from(document.querySelectorAll(".gfx-preset-btn"));
       let lastFlashCastState = false;
       let currentDayAmt = 0.0;
@@ -5121,6 +5195,34 @@
         flashlightBeamGroup.visible = gfxSettings.volumetricFog && player.flashlightOn;
         syncAtmosphericFog();
 
+        // 4b) Surface Reflections (glossy specular sheen on floor tiles, counter, shelves, cooler & glass)
+        const refl = gfxSettings.reflections;
+        if (floor && floor.material) {
+          floor.material.shininess = refl ? 54 : 2;
+          floor.material.specular.setHex(refl ? 0x6a7888 : 0x050505);
+          floor.material.needsUpdate = true;
+        }
+        if (counterTopMat) {
+          counterTopMat.shininess = refl ? 62 : 2;
+          counterTopMat.specular.setHex(refl ? 0x707e8c : 0x050505);
+          counterTopMat.needsUpdate = true;
+        }
+        if (shelfFrameMat) {
+          shelfFrameMat.shininess = refl ? 38 : 2;
+          shelfFrameMat.specular.setHex(refl ? 0x545e68 : 0x050505);
+          shelfFrameMat.needsUpdate = true;
+        }
+        if (coolerBodyMat) {
+          coolerBodyMat.shininess = refl ? 36 : 2;
+          coolerBodyMat.specular.setHex(refl ? 0x5a6875 : 0x050505);
+          coolerBodyMat.needsUpdate = true;
+        }
+        if (leftGlass && leftGlass.material) {
+          leftGlass.material.opacity = refl ? 0.17 : 0.08;
+          leftGlass.material.color.setHex(refl ? 0x98bad8 : 0x6b8299);
+          leftGlass.material.needsUpdate = true;
+        }
+
         // 5) Sync Settings UI switches & preset pills
         if (toggleGroundShadowsEl) {
           toggleGroundShadowsEl.classList.toggle("on", gfxSettings.groundShadows);
@@ -5133,6 +5235,10 @@
         if (toggleVolumetricFogEl) {
           toggleVolumetricFogEl.classList.toggle("on", gfxSettings.volumetricFog);
           toggleVolumetricFogEl.setAttribute("aria-checked", String(gfxSettings.volumetricFog));
+        }
+        if (toggleReflectionsEl) {
+          toggleReflectionsEl.classList.toggle("on", gfxSettings.reflections);
+          toggleReflectionsEl.setAttribute("aria-checked", String(gfxSettings.reflections));
         }
         gfxPresetBtns.forEach((btn) => {
           btn.classList.toggle("active", btn.getAttribute("data-preset") === gfxSettings.preset);
@@ -5180,6 +5286,14 @@
         toggleVolumetricFogEl.addEventListener("click", (e) => {
           e.stopPropagation();
           gfxSettings.volumetricFog = !gfxSettings.volumetricFog;
+          gfxSettings.preset = "custom";
+          applyGraphicsSettings(false);
+        });
+      }
+      if (toggleReflectionsEl) {
+        toggleReflectionsEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gfxSettings.reflections = !gfxSettings.reflections;
           gfxSettings.preset = "custom";
           applyGraphicsSettings(false);
         });
@@ -5809,7 +5923,10 @@
         const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
         showToast(t("toastTimeNow", { time: hhmm }));
       });
-      applyTimeOfDay(1128); // Default 18:48 Dusk
+      const _initNow = new Date();
+      const _initMins = _initNow.getHours() * 60 + _initNow.getMinutes();
+      timeSliderEl.value = String(_initMins);
+      applyTimeOfDay(_initMins); // Default to current local time!
 
       function applyLanguage(lang, silent = false) {
         currentLang = (lang === "en") ? "en" : "th";
@@ -5843,9 +5960,9 @@
       applyLanguage(currentLang, true);
 
       function resetGame() {
-        player.pos.set(-2.1, 1.62, 6.2);
-        player.yaw = -0.22;
-        player.pitch = -0.04;
+        player.pos.set(PLAYER_SPAWN.x, PLAYER_SPAWN.y, PLAYER_SPAWN.z);
+        player.yaw = PLAYER_SPAWN.yaw;
+        player.pitch = PLAYER_SPAWN.pitch;
         if (gyro.enabled) beginGyroCalibrate(160);
         player.hp = 100;
         player.stamina = 100;
@@ -5895,9 +6012,8 @@
         });
         updateLootCounter();
 
-        zombies.forEach((z, idx) => {
-          const [sx, sz] = zombieSpawns[idx];
-          z.group.position.set(sx, 0, sz);
+        randomizeZombieSpawns();
+        zombies.forEach((z) => {
           z.hips.position.set(0, 0.80, 0);
           z.state = "idle";
           z.lureTimer = 0;
@@ -6733,37 +6849,114 @@
             } else {
               z.state = "idle";
               z.lureTimer = 0;
+              z.wandering = false;
+              z.wanderTimer = 2.5 + Math.random() * 4.0;
             }
           }
-          // --- STATE 1: IDLE / ROAMING (Standing still, hunched & eerie sway) ---
+          // --- STATE 1: IDLE / INTERMITTENT WANDER (Walks briefly, then stops & sways) ---
           else {
             z.state = "idle";
+            if (gameActive) {
+              z.wanderTimer -= dt;
+              if (z.wandering) {
+                const wdx = z.wanderTarget.x - z.group.position.x;
+                const wdz = z.wanderTarget.z - z.group.position.z;
+                const wdist = Math.hypot(wdx, wdz);
+                if (wdist > 0.35 && z.wanderTimer > 0) {
+                  const prevX = z.group.position.x;
+                  const prevZ = z.group.position.z;
+                  const spd = 0.56 * dt;
+                  z.group.position.x += (wdx / wdist) * spd;
+                  z.group.position.z += (wdz / wdist) * spd;
+                  resolveEntityCollisions(z.group.position, 0.34);
+                  const moved = Math.hypot(z.group.position.x - prevX, z.group.position.z - prevZ);
+                  if (moved < spd * 0.25) {
+                    // Blocked by obstacle -> stop and rest
+                    z.wandering = false;
+                    z.wanderTimer = 2.2 + Math.random() * 3.5;
+                  } else {
+                    const targetYaw = Math.atan2(wdx, wdz);
+                    let diff = targetYaw - z.group.rotation.y;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    z.group.rotation.y += diff * Math.min(1, dt * 4.5);
+                    z.phase += dt * 3.1;
+                  }
+                } else {
+                  z.wandering = false;
+                  z.wanderTimer = 3.0 + Math.random() * 4.5;
+                }
+              } else if (z.wanderTimer <= 0) {
+                let found = false;
+                for (let tries = 0; tries < 16; tries++) {
+                  const ang = Math.random() * Math.PI * 2;
+                  const r = 1.8 + Math.random() * 2.8;
+                  const tx = z.group.position.x + Math.cos(ang) * r;
+                  const tz = z.group.position.z + Math.sin(ang) * r;
+                  if (isSpotClear(tx, tz, 0.48) && hasLineOfSight(z.group.position.x, z.group.position.z, tx, tz)) {
+                    z.wanderTarget.set(tx, 0, tz);
+                    z.wandering = true;
+                    z.wanderTimer = 3.5 + Math.random() * 4.0;
+                    found = true;
+                    break;
+                  }
+                }
+                if (!found) {
+                  z.wanderTimer = 2.0 + Math.random() * 2.5;
+                }
+              }
+            } else {
+              z.wandering = false;
+            }
           }
 
           // =====================================================================
           // APPLY 6-STATE POSE ANIMATIONS (Smoothly blended per joint!)
           // =====================================================================
           if (z.state === "idle") {
-            // PANEL 1: IDLE — Hunched forward, head cocked sideways, arms hanging limp
-            const sway = Math.sin(elapsed * 1.4 + i * 2.1);
-            z.hips.position.y      += (0.77 + sway * 0.01 - z.hips.position.y) * blend;
-            z.upperBody.rotation.x += (0.22 - z.upperBody.rotation.x) * blend;
-            z.upperBody.rotation.y += (0 - z.upperBody.rotation.y) * blend;
-            z.upperBody.rotation.z += (sway * 0.045 - z.upperBody.rotation.z) * blend;
-            z.head.rotation.x      += (-0.06 - z.head.rotation.x) * blend;
-            z.head.rotation.z      += ((i % 2 === 0 ? 0.24 : -0.22) + sway * 0.05 - z.head.rotation.z) * blend;
-            z.armLPivot.rotation.x += (-0.16 + sway * 0.04 - z.armLPivot.rotation.x) * blend;
-            z.armLPivot.rotation.z += (-0.06 - z.armLPivot.rotation.z) * blend;
-            z.elbowL.rotation.x    += (-0.30 - z.elbowL.rotation.x) * blend;
-            z.armRPivot.rotation.x += (-0.12 - sway * 0.04 - z.armRPivot.rotation.x) * blend;
-            z.armRPivot.rotation.z += ( 0.06 - z.armRPivot.rotation.z) * blend;
-            z.elbowR.rotation.x    += (-0.26 - z.elbowR.rotation.x) * blend;
-            z.legL.rotation.x      += (-0.16 - z.legL.rotation.x) * blend;
-            z.legL.rotation.z      += (-0.04 - z.legL.rotation.z) * blend;
-            z.kneeL.rotation.x     += ( 0.30 - z.kneeL.rotation.x) * blend;
-            z.legR.rotation.x      += (-0.12 - z.legR.rotation.x) * blend;
-            z.legR.rotation.z      += ( 0.04 - z.legR.rotation.z) * blend;
-            z.kneeR.rotation.x     += ( 0.24 - z.kneeR.rotation.x) * blend;
+            if (z.wandering) {
+              // Slow shambling wander gait (hunched, dragging footsteps)
+              const st = Math.sin(z.phase);
+              z.hips.position.y      += (0.76 + Math.abs(st) * 0.018 - z.hips.position.y) * blend;
+              z.upperBody.rotation.x += (0.25 - z.upperBody.rotation.x) * blend;
+              z.upperBody.rotation.y += (st * 0.06 - z.upperBody.rotation.y) * blend;
+              z.upperBody.rotation.z += (st * 0.055 - z.upperBody.rotation.z) * blend;
+              z.head.rotation.x      += (-0.08 - z.head.rotation.x) * blend;
+              z.head.rotation.z      += ((i % 2 === 0 ? 0.20 : -0.18) + st * 0.05 - z.head.rotation.z) * blend;
+              z.armLPivot.rotation.x += (-0.22 - st * 0.14 - z.armLPivot.rotation.x) * blend;
+              z.armLPivot.rotation.z += (-0.08 - z.armLPivot.rotation.z) * blend;
+              z.elbowL.rotation.x    += (-0.34 - z.elbowL.rotation.x) * blend;
+              z.armRPivot.rotation.x += (-0.18 + st * 0.14 - z.armRPivot.rotation.x) * blend;
+              z.armRPivot.rotation.z += ( 0.08 - z.armRPivot.rotation.z) * blend;
+              z.elbowR.rotation.x    += (-0.30 - z.elbowR.rotation.x) * blend;
+              z.legL.rotation.x      += (-0.12 + st * 0.28 - z.legL.rotation.x) * blend;
+              z.legL.rotation.z      += (-0.05 - z.legL.rotation.z) * blend;
+              z.kneeL.rotation.x     += (0.26 + Math.max(0, -st) * 0.34 - z.kneeL.rotation.x) * blend;
+              z.legR.rotation.x      += (-0.12 - st * 0.28 - z.legR.rotation.x) * blend;
+              z.legR.rotation.z      += ( 0.05 - z.legR.rotation.z) * blend;
+              z.kneeR.rotation.x     += (0.26 + Math.max(0, st) * 0.34 - z.kneeR.rotation.x) * blend;
+            } else {
+              // PANEL 1: IDLE — Standing still, hunched forward, head cocked sideways, arms hanging limp
+              const sway = Math.sin(elapsed * 1.4 + i * 2.1);
+              z.hips.position.y      += (0.77 + sway * 0.01 - z.hips.position.y) * blend;
+              z.upperBody.rotation.x += (0.22 - z.upperBody.rotation.x) * blend;
+              z.upperBody.rotation.y += (0 - z.upperBody.rotation.y) * blend;
+              z.upperBody.rotation.z += (sway * 0.045 - z.upperBody.rotation.z) * blend;
+              z.head.rotation.x      += (-0.06 - z.head.rotation.x) * blend;
+              z.head.rotation.z      += ((i % 2 === 0 ? 0.24 : -0.22) + sway * 0.05 - z.head.rotation.z) * blend;
+              z.armLPivot.rotation.x += (-0.16 + sway * 0.04 - z.armLPivot.rotation.x) * blend;
+              z.armLPivot.rotation.z += (-0.06 - z.armLPivot.rotation.z) * blend;
+              z.elbowL.rotation.x    += (-0.30 - z.elbowL.rotation.x) * blend;
+              z.armRPivot.rotation.x += (-0.12 - sway * 0.04 - z.armRPivot.rotation.x) * blend;
+              z.armRPivot.rotation.z += ( 0.06 - z.armRPivot.rotation.z) * blend;
+              z.elbowR.rotation.x    += (-0.26 - z.elbowR.rotation.x) * blend;
+              z.legL.rotation.x      += (-0.16 - z.legL.rotation.x) * blend;
+              z.legL.rotation.z      += (-0.04 - z.legL.rotation.z) * blend;
+              z.kneeL.rotation.x     += ( 0.30 - z.kneeL.rotation.x) * blend;
+              z.legR.rotation.x      += (-0.12 - z.legR.rotation.x) * blend;
+              z.legR.rotation.z      += ( 0.04 - z.legR.rotation.z) * blend;
+              z.kneeR.rotation.x     += ( 0.24 - z.kneeR.rotation.x) * blend;
+            }
           } else if (z.state === "investigate") {
             // PANEL 2: ALERTED / EAVESDROPPING — Wide predatory stance, arms spread ready
             const st = Math.sin(z.phase);
