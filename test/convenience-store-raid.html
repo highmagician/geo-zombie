@@ -2583,6 +2583,7 @@
       const STORE_D = 18;   // Z: -9 (back coolers) to +9 (front wall)
       const STORE_H = 3.5;
 
+      let gameWon = false;
       const PLAYER_SPAWN = { x: -6.05, y: 1.62, z: 4.5, yaw: -1.35, pitch: -0.04 };
 
       const player = {
@@ -5973,6 +5974,13 @@
         player.flashlightOn = false;
         flashlight.visible = false;
         player.dead = false;
+        gameWon = false;
+        {
+          const b = gameoverOverlay.querySelector(".intro-badge");
+          const h = gameoverOverlay.querySelector("h1");
+          if (b) { b.textContent = "CRITICAL INJURY — HP 0%"; b.classList.add("dead"); }
+          if (h) h.textContent = t("gameoverTitle");
+        }
         player.hitShake = 0;
         player.hitFlashTimer = 0;
         player.shoveBannerTimer = 0;
@@ -6428,9 +6436,9 @@
           const dist = toVec.length();
           it._dist = dist;
 
-          if (dist < 2.85) {
+          if (dist < 2.0) {
             const dot = toVec.multiplyScalar(1 / Math.max(0.001, dist)).dot(camForward);
-            if (dot > 0.60) {
+            if (dot > 0.80) {
               const score = dist - dot * 1.4;
               if (score < bestScore) { bestScore = score; bestLoot = it; }
             }
@@ -7061,6 +7069,25 @@
         btnFlashlight.classList.toggle("lure-warn", anyLuredByLight && player.flashlightOn);
 
         const allCollected = lootItems.every((i) => i.collected || i.broken);
+
+        // Win: all supplies secured + reach the entrance door
+        if (allCollected && !player.dead && !gameWon && introOverlay.classList.contains("hidden") &&
+            player.pos.x < -5.7 && Math.abs(player.pos.z - 4.5) < 1.6) {
+          gameWon = true;
+          gamePaused = true;
+          const got = lootItems.filter((i) => i.collected && !i.broken).length;
+          const badge = gameoverOverlay.querySelector(".intro-badge");
+          const h1 = gameoverOverlay.querySelector("h1");
+          if (badge) { badge.textContent = "MISSION COMPLETE"; badge.classList.remove("dead"); }
+          if (h1) h1.textContent = currentLang === "en" ? "You escaped with the supplies!" : "คุณหนีออกมาพร้อมเสบียงได้สำเร็จ!";
+          gameoverSummaryEl.textContent = currentLang === "en"
+            ? `Supplies secured: ${got} items · HP ${Math.round(player.hp)}%`
+            : `เก็บเสบียงได้ ${got} ชิ้น · HP เหลือ ${Math.round(player.hp)}%`;
+          gameoverOverlay.classList.remove("hidden");
+          if (document.pointerLockElement === canvas && document.exitPointerLock) {
+            try { document.exitPointerLock(); } catch (_) {}
+          }
+        }
         if (!allCollected && !player.dead) {
           if (player.shoveBannerTimer > 0) {
             statusBannerEl.textContent = "BITTEN / GRABBED — KEEP DISTANCE!";
