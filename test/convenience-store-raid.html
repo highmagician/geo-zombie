@@ -4651,7 +4651,28 @@
         };
         const qp = new URLSearchParams(location.search);
         if (qp.get("zdemo")) {
+          // Pick an open floor spot where both player and zombie have clear space & line of sight (no occluding counters/shelves)
+          const zdDist = parseFloat(qp.get("zd") || "2.4");
+          let demoSpot = null;
+          for (let gx = -4.5; gx <= 5 && !demoSpot; gx += 0.75) {
+            for (let gz = -6; gz <= 6 && !demoSpot; gz += 0.75) {
+              for (let k = 0; k < 8 && !demoSpot; k++) {
+                const yaw = (k / 8) * Math.PI * 2;
+                const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+                const zx2 = gx + fx * (zdDist + 0.8), zz2 = gz + fz * (zdDist + 0.8);
+                if (isSpotClear(gx, gz, 0.6) && isSpotClear(zx2, zz2, 0.9) &&
+                    isSpotClear(gx + fx * zdDist, gz + fz * zdDist, 0.9) &&
+                    hasLineOfSight(gx, gz, zx2, zz2)) demoSpot = { x: gx, z: gz, yaw };
+              }
+            }
+          }
+          setTimeout(() => {
+            const mins = parseInt(qp.get("t") || "720", 10); // demo defaults to noon for clear visibility
+            if (timeSliderEl) timeSliderEl.value = String(mins);
+            applyTimeOfDay(mins);
+          }, 400);
           setInterval(() => {
+            if (demoSpot) { player.pos.x = demoSpot.x; player.pos.z = demoSpot.z; player.yaw = demoSpot.yaw; player.pitch = -0.12; }
             const zz = zombies[0];
             window.__geo.zombieInFront(0, parseFloat(qp.get("zd") || "2.2"), parseFloat(qp.get("zx") || "0"));
             const m = qp.get("zdemo");
@@ -4661,7 +4682,7 @@
             else if (m === "investigate") { zz.state = "investigate"; zz.lureTimer = 5; zz.lureTarget.set(zz.group.position.x + 3, 0, zz.group.position.z); zz.phase += 0.12; }
             else if (m === "lunge") { zz.state = "lunge"; zz.loseSightTimer = 2; zz.phase += 0.25; }
             else if (m === "recover") { zz.state = "recover"; zz.recoverTimer = 0.5; }
-            player.hp = 100; player.dead = false; player.pitch = 0;
+            player.hp = 100; player.dead = false;
           }, 30);
         }
       }
@@ -6853,7 +6874,7 @@
               z.group.position.z += (moveZ / targetDist) * crawlSpd;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(moveX, moveZ);
-              z.phase += dt * 3.8;
+              z.phase += dt * Math.PI * 0.42 / (2 * 0.6 * Math.sin(0.45));
             }
 
             // PANEL 6 PRONE CRAWL — lying face-down, head craned up to look at the player, arms dragging forward
@@ -7055,7 +7076,7 @@
               z.group.position.z += (dz / dist) * chaseSpeed * dt;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(dx, dz);
-              z.phase += dt * (z.state === "lunge" ? 7.8 : 7.0);
+              z.phase += dt * Math.PI * chaseSpeed / (2 * 0.8 * Math.sin(0.62));
             }
           }
           // --- STATE 2: ALERTED / EAVESDROPPING (Investigating Noise/Light POI) ---
@@ -7071,7 +7092,7 @@
               z.group.position.z += (ldz / ldist) * spd;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(ldx, ldz);
-              z.phase += dt * 4.6;
+              z.phase += dt * Math.PI * 1.02 / (2 * 0.8 * Math.sin(0.36));
             } else {
               z.state = "idle";
               z.lureTimer = 0;
@@ -7106,7 +7127,7 @@
                     while (diff > Math.PI) diff -= Math.PI * 2;
                     while (diff < -Math.PI) diff += Math.PI * 2;
                     z.group.rotation.y += diff * Math.min(1, dt * 4.5);
-                    z.phase += dt * 3.1;
+                    z.phase += dt * Math.PI * 0.56 / (2 * 0.8 * Math.sin(0.28));
                   }
                 } else {
                   z.wandering = false;
