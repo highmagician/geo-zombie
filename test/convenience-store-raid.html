@@ -1,0 +1,2279 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>INDOOR RAID: Soi Sathorn 11 Convenience Store — geo-zombie</title>
+  <style>
+    :root {
+      --hud-bg: rgba(8, 12, 18, 0.62);
+      --hud-border: rgba(255, 255, 255, 0.16);
+      --text: #eef3f8;
+      --muted: rgba(220, 230, 242, 0.72);
+      --accent: #3ddc84;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --cyan: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #06090e;
+      color: var(--text);
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Subtle vignette & low-HP pulse overlay */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(0, 0, 0, 0.62) 100%);
+      transition: box-shadow 0.25s ease;
+    }
+
+    #vignette.danger {
+      box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.55);
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      z-index: 6;
+      pointer-events: none;
+      transition: transform 0.15s ease;
+    }
+    #crosshair .ch-line {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+      transition: background 0.15s ease;
+    }
+    #crosshair .ch-top    { left: 50%; top: 0; width: 2px; height: 8px; transform: translateX(-50%); }
+    #crosshair .ch-bottom { left: 50%; bottom: 0; width: 2px; height: 8px; transform: translateX(-50%); }
+    #crosshair .ch-left   { top: 50%; left: 0; height: 2px; width: 8px; transform: translateY(-50%); }
+    #crosshair .ch-right  { top: 50%; right: 0; height: 2px; width: 8px; transform: translateY(-50%); }
+    #crosshair .ch-dot {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 3px; height: 3px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.9);
+    }
+    #crosshair.loot-target {
+      transform: translate(-50%, -50%) scale(1.22);
+    }
+    #crosshair.loot-target .ch-line,
+    #crosshair.loot-target .ch-dot {
+      background: var(--accent);
+      box-shadow: 0 0 8px rgba(61, 220, 132, 0.9);
+    }
+
+    /* HUD Layer */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Top-Left Telemetry */
+    .hud-telemetry {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: clamp(10px, 1.35vw, 13px);
+      line-height: 1.42;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(238, 243, 248, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
+    }
+    .hud-telemetry .loot-progress {
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(8, 14, 22, 0.65);
+      border: 1px solid rgba(61, 220, 132, 0.4);
+      padding: 3px 9px;
+      border-radius: 4px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Top-Center Status Banner */
+    #status-banner {
+      position: absolute;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(11px, 1.5vw, 15px);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 6px 16px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, transparent, rgba(10, 14, 20, 0.72) 20%, rgba(10, 14, 20, 0.72) 80%, transparent);
+      color: #f8fafc;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+      max-width: 62vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s ease, opacity 0.25s ease;
+    }
+    #status-banner.alert {
+      color: #fca5a5;
+      text-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+    }
+    #status-banner.success {
+      color: var(--accent);
+      text-shadow: 0 0 12px rgba(61, 220, 132, 0.8);
+    }
+
+    /* Top-Right Minimap Radar */
+    .radar-wrap {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      width: clamp(108px, 18vw, 148px);
+      height: clamp(108px, 18vw, 148px);
+      border-radius: 50%;
+      background: rgba(10, 16, 24, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), inset 0 0 20px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+    }
+    #radar-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 50%;
+    }
+    .radar-cardinal {
+      position: absolute;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.88);
+      text-shadow: 0 1px 3px #000;
+    }
+    .radar-n { top: -14px; left: 50%; transform: translateX(-50%); color: #f87171; }
+    .radar-s { bottom: -14px; left: 50%; transform: translateX(-50%); }
+    .radar-w { left: -13px; top: 50%; transform: translateY(-50%); }
+    .radar-e { right: -12px; top: 50%; transform: translateY(-50%); }
+
+    /* Center Loot Prompt */
+    #loot-prompt {
+      position: absolute;
+      top: 57%;
+      left: 50%;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: rgba(10, 18, 26, 0.86);
+      border: 1px solid rgba(61, 220, 132, 0.75);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 16px rgba(61, 220, 132, 0.25);
+      padding: 8px 16px;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    #loot-prompt.visible {
+      display: flex;
+    }
+    #loot-prompt .key-pill {
+      background: var(--accent);
+      color: #052010;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* Bottom-Left: Virtual Joystick + Vitals */
+    .hud-bottom-left {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: max(16px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    #joystick-zone {
+      position: relative;
+      width: clamp(114px, 18vw, 138px);
+      height: clamp(114px, 18vw, 138px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(12, 18, 26, 0.45) 70%);
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .joy-arrow {
+      position: absolute;
+      width: 0;
+      height: 0;
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .joy-up    { top: 9px; left: 50%; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid #fff; }
+    .joy-down  { bottom: 9px; left: 50%; transform: translateX(-50%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #fff; }
+    .joy-left  { left: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-right: 7px solid #fff; }
+    .joy-right { right: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid #fff; }
+
+    #joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44%;
+      height: 44%;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.65), rgba(185, 198, 212, 0.38));
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+
+    .vitals {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(10px, 1.3vw, 12px);
+      line-height: 1.45;
+      letter-spacing: 0.04em;
+      text-shadow: 0 1px 4px #000;
+      color: rgba(238, 243, 248, 0.92);
+    }
+    .noise-bars {
+      display: inline-flex;
+      gap: 2px;
+      vertical-align: middle;
+      margin-left: 4px;
+    }
+    .noise-bars span {
+      display: inline-block;
+      width: 3px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 1px;
+    }
+    .noise-bars span.on { background: var(--accent); }
+    .noise-bars span.warn { background: var(--warn); }
+    .noise-bars span.high { background: var(--danger); }
+
+    /* Bottom-Right Controls */
+    .hud-bottom-right {
+      position: absolute;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      right: max(16px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      gap: 10px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .tac-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      color: var(--text);
+      cursor: pointer;
+      pointer-events: auto;
+      font-family: inherit;
+    }
+    .tac-circle {
+      width: clamp(46px, 7.5vw, 56px);
+      height: clamp(46px, 7.5vw, 56px);
+      border-radius: 50%;
+      background: rgba(12, 18, 26, 0.62);
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .tac-btn:active .tac-circle {
+      transform: scale(0.92);
+    }
+    .tac-btn.active .tac-circle {
+      border-color: var(--accent);
+      background: rgba(61, 220, 132, 0.22);
+      box-shadow: 0 0 16px rgba(61, 220, 132, 0.35);
+    }
+    .tac-btn.primary .tac-circle {
+      width: clamp(58px, 9vw, 68px);
+      height: clamp(58px, 9vw, 68px);
+      font-size: 24px;
+      border-width: 2px;
+    }
+    .tac-btn.ready .tac-circle {
+      border-color: var(--accent);
+      background: rgba(61, 220, 132, 0.32);
+      animation: pulseLoot 1.1s infinite ease-in-out;
+    }
+    @keyframes pulseLoot {
+      0%, 100% { box-shadow: 0 0 10px rgba(61, 220, 132, 0.45); }
+      50%      { box-shadow: 0 0 24px rgba(61, 220, 132, 0.9); }
+    }
+    .tac-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      text-shadow: 0 1px 3px #000;
+      color: rgba(238, 243, 248, 0.9);
+      text-align: center;
+      line-height: 1.15;
+    }
+
+    /* Gyro / Touch Pan Toggle Pill (matching reference image bottom-right) */
+    .mode-toggle {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(8, 14, 20, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 6px 10px;
+      backdrop-filter: blur(4px);
+    }
+    .toggle-track {
+      width: 50px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.38);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      position: relative;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .mode-toggle.gyro-on .toggle-track {
+      background: #22c55e;
+      border-color: #86efac;
+    }
+    .toggle-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+      transition: transform 0.2s ease;
+    }
+    .mode-toggle.gyro-on .toggle-thumb {
+      transform: translateX(24px);
+    }
+    .mode-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      text-shadow: 0 1px 3px #000;
+    }
+    .mode-sub {
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    /* Inventory / Loot Modal */
+    #bag-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(4, 7, 12, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      pointer-events: auto;
+    }
+    #bag-modal.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: 82vh;
+      overflow-y: auto;
+      background: rgba(14, 20, 28, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .modal-head h2 {
+      font-size: 15px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .close-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .loot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .loot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+    }
+    .loot-row.found {
+      border-color: rgba(61, 220, 132, 0.45);
+      background: rgba(61, 220, 132, 0.1);
+    }
+    .loot-row .loc {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .loot-row .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .loot-row.found .tag {
+      background: var(--accent);
+      color: #052010;
+    }
+
+    /* Intro / Start Overlay */
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: radial-gradient(circle at 50% 45%, rgba(16, 24, 36, 0.72), rgba(5, 8, 12, 0.92));
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: auto;
+    }
+    #intro-overlay.hidden { display: none; }
+    .intro-box {
+      max-width: 460px;
+      width: 100%;
+      background: rgba(12, 18, 26, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      padding: 24px 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+      text-align: center;
+    }
+    .intro-badge {
+      display: inline-block;
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--warn);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      letter-spacing: 0.06em;
+    }
+    .intro-box h1 {
+      font-size: 20px;
+      margin-bottom: 6px;
+      letter-spacing: 0.02em;
+    }
+    .intro-box p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+    .controls-guide {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 12.5px;
+      line-height: 1.65;
+    }
+    .controls-guide li {
+      list-style: none;
+      margin-bottom: 4px;
+    }
+    .controls-guide strong {
+      color: var(--accent);
+    }
+    .start-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #052010;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(61, 220, 132, 0.35);
+    }
+    .btn-secondary {
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translate(-50%, 16px);
+      z-index: 35;
+      background: rgba(10, 16, 24, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+      max-width: 84vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="vignette"></div>
+
+  <div id="crosshair">
+    <div class="ch-line ch-top"></div>
+    <div class="ch-line ch-bottom"></div>
+    <div class="ch-line ch-left"></div>
+    <div class="ch-line ch-right"></div>
+    <div class="ch-dot"></div>
+  </div>
+
+  <!-- Tactical HUD -->
+  <div class="hud-layer">
+    <div class="hud-telemetry">
+      <div>GPS: 13.7381° N, 100.5254° E</div>
+      <div>DUSK / 18:48</div>
+      <div>INDOOR RAID: SOI SATHORN 11 CONVENIENCE STORE</div>
+      <div>SEED: #09-1101 (LAYOUT 13/16)</div>
+      <div class="loot-progress" id="loot-counter">LOOT: 0 / 10</div>
+    </div>
+
+    <div id="status-banner">SCAVENGE SUPPLIES — STAY ALERT</div>
+
+    <div class="radar-wrap">
+      <canvas id="radar-canvas" width="160" height="160"></canvas>
+      <span class="radar-cardinal radar-n">N</span>
+      <span class="radar-cardinal radar-s">S</span>
+      <span class="radar-cardinal radar-w">W</span>
+      <span class="radar-cardinal radar-e">E</span>
+    </div>
+
+    <button id="loot-prompt" type="button">
+      <span class="key-pill">เก็บ</span>
+      <span id="loot-prompt-name">บะหมี่ถ้วย</span>
+    </button>
+
+    <div class="hud-bottom-left">
+      <div id="joystick-zone" aria-label="Movement Joystick">
+        <div class="joy-arrow joy-up"></div>
+        <div class="joy-arrow joy-down"></div>
+        <div class="joy-arrow joy-left"></div>
+        <div class="joy-arrow joy-right"></div>
+        <div id="joystick-knob"></div>
+      </div>
+
+      <div class="vitals">
+        <div>HP: <span id="hp-val">100%</span></div>
+        <div>STAMINA: <span id="stamina-val">100%</span></div>
+        <div>
+          NOISE LEVEL:
+          <span class="noise-bars" id="noise-bars">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div class="action-grid">
+        <button class="tac-btn active" id="btn-flashlight" type="button">
+          <div class="tac-circle">🔦</div>
+          <div class="tac-label">ไฟฉาย</div>
+        </button>
+
+        <button class="tac-btn" id="btn-bag" type="button">
+          <div class="tac-circle">🎒</div>
+          <div class="tac-label">กระเป๋า</div>
+        </button>
+
+        <button class="tac-btn" id="btn-crouch" type="button">
+          <div class="tac-circle">🤫</div>
+          <div class="tac-label">ย่องเบา</div>
+        </button>
+
+        <button class="tac-btn primary" id="btn-pickup" type="button">
+          <div class="tac-circle">✋</div>
+          <div class="tac-label">เก็บของ</div>
+        </button>
+      </div>
+
+      <div class="mode-toggle" id="gyro-toggle" role="switch" aria-checked="false">
+        <div class="toggle-track"><div class="toggle-thumb"></div></div>
+        <div class="mode-title" id="gyro-title">TOUCH PAN</div>
+        <div class="mode-sub" id="gyro-sub">(ลากหน้าจอ / กดเปิด Gyro)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backpack / Loot List Modal -->
+  <div id="bag-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>รายการเสบียงในร้าน (SCAVENGE LIST)</h2>
+        <button class="close-btn" id="btn-close-bag" type="button">ปิด ✕</button>
+      </div>
+      <div class="loot-list" id="loot-list"></div>
+    </div>
+  </div>
+
+  <!-- Intro Overlay -->
+  <div id="intro-overlay">
+    <div class="intro-box">
+      <div class="intro-badge">INDOOR RAID PROTOTYPE</div>
+      <h1>ร้านสะดวกซื้อร้าง — ซอยสาทร 11</h1>
+      <p>
+        สำรวจร้านสะดวกซื้อร้างช่วงพลบค่ำ เก็บเสบียงให้ครบทั้ง 10 ชิ้น พร้อมระวังผู้ติดเชื้อที่หลบอยู่ตามซอกชั้นวาง
+      </p>
+      <ul class="controls-guide">
+        <li>🕹️ <strong>เดิน:</strong> ลาก Joystick ซ้ายล่าง (หรือปุ่ม WASD / ลูกศร)</li>
+        <li>👆 <strong>หันหน้า (Touch Pan):</strong> ลากนิ้วบนพื้นที่ว่างในหน้าจอ</li>
+        <li>📱 <strong>หันหน้า (Gyroscope):</strong> กดสวิตช์ Gyro ขวาล่างเพื่อหันตามการหมุนมือถือ</li>
+        <li>✋ <strong>เก็บของ:</strong> เดินเข้าใกล้ไอเทมเรืองแสงแล้วกดปุ่ม <strong>เก็บของ</strong> (หรือปุ่ม E)</li>
+      </ul>
+      <div class="start-actions">
+        <button class="btn-primary" id="btn-start-touch" type="button">เริ่มสำรวจ (Touch Pan)</button>
+        <button class="btn-secondary" id="btn-start-gyro" type="button">เริ่มด้วย Gyroscope 📱</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      // =========================================================================
+      // 1. PROCEDURAL TEXTURE GENERATORS (Canvas2D -> THREE.CanvasTexture)
+      // =========================================================================
+      function makeFloorTexture() {
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#8a877d";
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Ceramic tile grid (4x4 per repeat)
+        const step = 128;
+        for (let y = 0; y < 512; y += step) {
+          for (let x = 0; x < 512; x += step) {
+            const shade = 124 + ((x * 7 + y * 13) % 16) - 8;
+            ctx.fillStyle = `rgb(${shade}, ${shade - 3}, ${shade - 10})`;
+            ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+          }
+        }
+        // Grout lines
+        ctx.strokeStyle = "#3e3c37";
+        ctx.lineWidth = 3;
+        for (let i = 0; i <= 512; i += step) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+        }
+        // Dirt, scuffs & grime stains
+        for (let i = 0; i < 420; i++) {
+          const x = Math.random() * 512;
+          const y = Math.random() * 512;
+          const r = 2 + Math.random() * 14;
+          ctx.fillStyle = `rgba(38, 32, 26, ${0.04 + Math.random() * 0.12})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(7, 9);
+        return tex;
+      }
+
+      function makeCeilingTexture() {
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#5f6569";
+        ctx.fillRect(0, 0, 512, 512);
+
+        const step = 128;
+        for (let y = 0; y < 512; y += step) {
+          for (let x = 0; x < 512; x += step) {
+            // Occasional missing dark ceiling tile
+            const missing = (x === 256 && y === 128);
+            ctx.fillStyle = missing ? "#121519" : "#6c7276";
+            ctx.fillRect(x + 3, y + 3, step - 6, step - 6);
+            if (!missing) {
+              // Water stain / acoustic speckles
+              for (let s = 0; s < 35; s++) {
+                ctx.fillStyle = "rgba(20, 24, 28, 0.18)";
+                ctx.fillRect(x + 6 + Math.random() * (step - 12), y + 6 + Math.random() * (step - 12), 2, 2);
+              }
+            }
+          }
+        }
+        ctx.strokeStyle = "#3c4247";
+        ctx.lineWidth = 4;
+        for (let i = 0; i <= 512; i += step) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(6, 8);
+        return tex;
+      }
+
+      function makeShelfProductsTexture(variant = 0) {
+        const c = document.createElement("canvas");
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#1c2026";
+        ctx.fillRect(0, 0, 512, 512);
+
+        const palettes = [
+          ["#e63946", "#f4a261", "#2a9d8f", "#e9c46a", "#457b9d", "#d62828"],
+          ["#f77f00", "#fcbf49", "#d62828", "#0077b6", "#52b788", "#9b5de5"],
+          ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#f4a261", "#e76f51"],
+        ];
+        const pal = palettes[variant % palettes.length];
+        const rows = 4;
+        const rowH = 512 / rows;
+
+        for (let r = 0; r < rows; r++) {
+          const yTop = r * rowH;
+          // Shelf lip + yellow price strip
+          ctx.fillStyle = "#b8bec4";
+          ctx.fillRect(0, yTop + rowH - 14, 512, 14);
+          ctx.fillStyle = "#eab308";
+          ctx.fillRect(0, yTop + rowH - 9, 512, 5);
+
+          // Products on shelf (with occasional gaps for ransacked look!)
+          let x = 8;
+          while (x < 490) {
+            if (Math.random() < 0.22) {
+              x += 28 + Math.random() * 24;
+              continue;
+            }
+            const w = 22 + Math.random() * 22;
+            const h = 52 + Math.random() * 44;
+            const py = yTop + rowH - 14 - h;
+            const col = pal[Math.floor(Math.random() * pal.length)];
+
+            ctx.fillStyle = col;
+            ctx.fillRect(x, py, w, h);
+            // Label band
+            ctx.fillStyle = "rgba(255,255,255,0.82)";
+            ctx.fillRect(x + 3, py + h * 0.24, w - 6, h * 0.28);
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.fillRect(x + 5, py + h * 0.34, w - 10, 4);
+            // Side shading
+            ctx.fillStyle = "rgba(0,0,0,0.25)";
+            ctx.fillRect(x + w - 4, py, 4, h);
+
+            x += w + 4 + Math.random() * 5;
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      function makeCoolerDoorTexture(seed = 0) {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext("2d");
+
+        // Illuminated cold interior gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, "#d8f3ff");
+        grad.addColorStop(0.5, "#9bd6ec");
+        grad.addColorStop(1, "#5c99b5");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 512);
+
+        const drinkColors = ["#dc2626", "#16a34a", "#2563eb", "#f59e0b", "#7c3aed", "#ec4899", "#0ea5e9"];
+        const shelves = 6;
+        for (let s = 0; s < shelves; s++) {
+          const y = 34 + s * 76;
+          // Metal rack
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(10, y + 54, 236, 6);
+          // Bottles / Cans
+          for (let bx = 18; bx < 226; bx += 26) {
+            if (((bx + s * 17 + seed * 31) % 7) === 0) continue; // missing bottle
+            const col = drinkColors[(s + Math.floor(bx / 52) + seed) % drinkColors.length];
+            const bh = 38 + ((bx + s) % 10);
+            ctx.fillStyle = col;
+            ctx.fillRect(bx, y + 54 - bh, 18, bh);
+            // Cap
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(bx + 5, y + 54 - bh - 5, 8, 5);
+            // Label
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.fillRect(bx + 2, y + 54 - bh * 0.6, 14, 11);
+          }
+        }
+
+        // Glass door frame + reflection streak
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 14;
+        ctx.strokeRect(7, 7, 242, 498);
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.beginPath();
+        ctx.moveTo(24, 16); ctx.lineTo(90, 16); ctx.lineTo(36, 496); ctx.lineTo(16, 496);
+        ctx.closePath(); ctx.fill();
+
+        // Door handle
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(222, 210, 9, 92);
+
+        const tex = new THREE.CanvasTexture(c);
+        return tex;
+      }
+
+      function makeStorefrontBackdropTexture() {
+        const c = document.createElement("canvas");
+        c.width = 1024; c.height = 512;
+        const ctx = c.getContext("2d");
+
+        // Bangkok dusk twilight sky
+        const sky = ctx.createLinearGradient(0, 0, 0, 320);
+        sky.addColorStop(0, "#121c33");
+        sky.addColorStop(0.55, "#2b304d");
+        sky.addColorStop(0.85, "#874c3e");
+        sky.addColorStop(1, "#c26c3b");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, 1024, 320);
+
+        // Asphalt street & sidewalk
+        ctx.fillStyle = "#1e222a";
+        ctx.fillRect(0, 320, 1024, 192);
+        ctx.fillStyle = "#323741";
+        ctx.fillRect(0, 320, 1024, 28);
+
+        // Opposite Thai shophouses silhouettes
+        const bldgs = [
+          [20, 120, 140, 200], [165, 150, 110, 170], [280, 95, 160, 225],
+          [450, 165, 130, 155], [590, 110, 150, 210], [745, 140, 120, 180],
+          [870, 100, 140, 220]
+        ];
+        bldgs.forEach(([x, y, w, h]) => {
+          ctx.fillStyle = "#161a24";
+          ctx.fillRect(x, y, w, h);
+          // Dim warm windows
+          for (let wy = y + 20; wy < y + h - 30; wy += 36) {
+            for (let wx = x + 14; wx < x + w - 20; wx += 28) {
+              if (Math.random() < 0.25) {
+                ctx.fillStyle = "rgba(255, 196, 110, 0.35)";
+                ctx.fillRect(wx, wy, 14, 18);
+              }
+            }
+          }
+        });
+
+        // Warm sodium streetlights + glow halos
+        [180, 520, 860].forEach((lx) => {
+          ctx.fillStyle = "#0e1218";
+          ctx.fillRect(lx - 4, 120, 8, 205);
+          ctx.fillRect(lx, 120, 34, 5);
+          const glow = ctx.createRadialGradient(lx + 32, 128, 4, lx + 32, 128, 86);
+          glow.addColorStop(0, "rgba(255, 215, 140, 0.95)");
+          glow.addColorStop(0.35, "rgba(255, 165, 80, 0.35)");
+          glow.addColorStop(1, "rgba(255, 150, 60, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(lx + 32, 128, 86, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Overhead power lines (classic Bangkok soi detail!)
+        ctx.strokeStyle = "rgba(10, 12, 16, 0.7)";
+        ctx.lineWidth = 2;
+        [150, 168, 182].forEach((wy) => {
+          ctx.beginPath();
+          ctx.moveTo(0, wy);
+          ctx.quadraticCurveTo(512, wy + 28, 1024, wy - 6);
+          ctx.stroke();
+        });
+
+        // Parked red motorbike silhouette outside the glass door
+        ctx.fillStyle = "#6e1d24";
+        ctx.fillRect(360, 316, 62, 26);
+        ctx.fillStyle = "#111";
+        ctx.beginPath(); ctx.arc(372, 348, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(412, 348, 16, 0, Math.PI * 2); ctx.fill();
+
+        const tex = new THREE.CanvasTexture(c);
+        return tex;
+      }
+
+      // =========================================================================
+      // 2. AUDIO SYNTHESIZER (Subtle atmospheric footsteps & loot pickup sounds)
+      // =========================================================================
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playPickupSound() {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      function playFootstep(crouching) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(crouching ? 75 : 105, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.06);
+        gain.gain.setValueAtTime(crouching ? 0.03 : 0.065, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      }
+
+      function playFlashlightClick() {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(1400, now);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.03);
+      }
+
+      // =========================================================================
+      // 3. THREE.JS SCENE SETUP
+      // =========================================================================
+      const canvas = document.getElementById("game-canvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.shadowMap.enabled = false; // Crisp & fast 60fps on mobile
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1019);
+      scene.fog = new THREE.FogExp2(0x0e141f, 0.052);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 48);
+      // Player starts near front-left entrance facing down the main aisle (matching reference shot!)
+      const STORE_W = 14;   // X: -7 to +7
+      const STORE_D = 18;   // Z: -9 (back coolers) to +9 (front wall)
+      const STORE_H = 3.5;
+
+      const player = {
+        pos: new THREE.Vector3(-2.1, 1.62, 6.2),
+        radius: 0.36,
+        yaw: -0.22,     // radians (0 = looking -Z towards back coolers)
+        pitch: -0.04,
+        crouching: false,
+        hp: 100,
+        stamina: 100,
+        noise: 0.12,
+        bobPhase: 0,
+        lastStepPhase: 0,
+        flashlightOn: true,
+      };
+
+      // =========================================================================
+      // 4. LIGHTING (Dusk Window Spill + Coolers + Flickering Fluorescents + Flashlight)
+      // =========================================================================
+      const hemiLight = new THREE.HemisphereLight(0x6b83a6, 0x26201a, 0.42);
+      scene.add(hemiLight);
+
+      // Warm dusk spill through left storefront windows (X = -7)
+      const duskLight1 = new THREE.PointLight(0xd98a54, 0.95, 13, 1.5);
+      duskLight1.position.set(-5.8, 2.2, 4.5);
+      scene.add(duskLight1);
+
+      const duskLight2 = new THREE.PointLight(0x8aa0d4, 0.75, 13, 1.5);
+      duskLight2.position.set(-5.8, 2.2, -1.5);
+      scene.add(duskLight2);
+
+      // Cool cyan glow from back & right beverage coolers
+      const coolerLightBack = new THREE.PointLight(0x88dcff, 1.15, 11, 1.6);
+      coolerLightBack.position.set(0.5, 2.0, -7.4);
+      scene.add(coolerLightBack);
+
+      const coolerLightRight = new THREE.PointLight(0x7fd4ff, 0.85, 10, 1.6);
+      coolerLightRight.position.set(5.4, 2.0, -3.5);
+      scene.add(coolerLightRight);
+
+      // Overhead fluorescent fixtures (some working, some flickering, some dead)
+      const flickeringLights = [];
+      const fixturePositions = [
+        [-3.2, 3.38,  4.2, "dim"],
+        [ 2.5, 3.38,  4.2, "dead"],
+        [-3.2, 3.38, -0.8, "flicker"],
+        [ 2.5, 3.38, -0.8, "on"],
+        [-3.2, 3.38, -5.6, "dead"],
+        [ 2.5, 3.38, -5.6, "flicker"],
+      ];
+
+      const fixtureMatOn = new THREE.MeshBasicMaterial({ color: 0xe6f7ff });
+      const fixtureMatDead = new THREE.MeshStandardMaterial({ color: 0x333b42, roughness: 0.7 });
+      const fixtureHousingMat = new THREE.MeshStandardMaterial({ color: 0x475059, roughness: 0.6, metalness: 0.3 });
+
+      fixturePositions.forEach(([x, y, z, mode], idx) => {
+        const group = new THREE.Group();
+        group.position.set(x, y, z);
+
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 1.65), fixtureHousingMat);
+        group.add(housing);
+
+        const tubeMat = mode === "dead" ? fixtureMatDead : fixtureMatOn.clone();
+        const tube = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.55), tubeMat);
+        tube.position.y = -0.05;
+        group.add(tube);
+        scene.add(group);
+
+        if (mode !== "dead") {
+          const baseInt = mode === "dim" ? 0.38 : 0.72;
+          const pt = new THREE.PointLight(0xdff4ff, baseInt, 9.5, 1.7);
+          pt.position.set(x, y - 0.35, z);
+          scene.add(pt);
+          if (mode === "flicker") {
+            flickeringLights.push({ light: pt, tubeMat, baseInt, seed: idx * 7.3 });
+          }
+        }
+      });
+
+      // Player's Tactical Flashlight (SpotLight + subtle fill PointLight)
+      const flashlight = new THREE.SpotLight(0xfff4e0, 2.8, 17, Math.PI / 5.2, 0.48, 1.35);
+      const flashlightTarget = new THREE.Object3D();
+      scene.add(flashlight);
+      scene.add(flashlightTarget);
+      flashlight.target = flashlightTarget;
+
+      const flashFill = new THREE.PointLight(0xffe8c8, 0.32, 4.5, 2.0);
+      scene.add(flashFill);
+
+      // =========================================================================
+      // 5. STORE GEOMETRY & COLLIDERS
+      // =========================================================================
+      const colliders = []; // { minX, maxX, minZ, maxZ, label }
+      function addCollider(cx, cz, w, d, label = "") {
+        colliders.push({
+          minX: cx - w / 2,
+          maxX: cx + w / 2,
+          minZ: cz - d / 2,
+          maxZ: cz + d / 2,
+          cx, cz, w, d, label
+        });
+      }
+
+      // Floor & Ceiling
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(STORE_W, STORE_D),
+        new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.78, metalness: 0.08 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(STORE_W, STORE_D),
+        new THREE.MeshStandardMaterial({ map: makeCeilingTexture(), roughness: 0.92 })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = STORE_H;
+      scene.add(ceiling);
+
+      // Walls
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x545a61, roughness: 0.88 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x222831, roughness: 0.6, metalness: 0.35 });
+
+      // Back wall (Z = -9)
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
+      backWall.position.set(0, STORE_H / 2, -STORE_D / 2);
+      scene.add(backWall);
+
+      // Right wall (X = +7)
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, STORE_H, STORE_D), wallMat);
+      rightWall.position.set(STORE_W / 2, STORE_H / 2, 0);
+      scene.add(rightWall);
+
+      // Front wall (Z = +9)
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(STORE_W, STORE_H, 0.2), wallMat);
+      frontWall.position.set(0, STORE_H / 2, STORE_D / 2);
+      scene.add(frontWall);
+
+      // Left Storefront Glass Wall (X = -7) + Outside Dusk Street Backdrop
+      const backdrop = new THREE.Mesh(
+        new THREE.PlaneGeometry(STORE_D + 6, STORE_H + 2.4),
+        new THREE.MeshBasicMaterial({ map: makeStorefrontBackdropTexture() })
+      );
+      backdrop.rotation.y = Math.PI / 2;
+      backdrop.position.set(-STORE_W / 2 - 2.6, STORE_H / 2 + 0.3, 0);
+      scene.add(backdrop);
+
+      // Glass pane + metal mullions on Left wall
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x89a8c4,
+        transparent: true,
+        opacity: 0.16,
+        roughness: 0.15,
+        metalness: 0.5,
+      });
+      const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(STORE_D, STORE_H - 0.55), glassMat);
+      leftGlass.rotation.y = Math.PI / 2;
+      leftGlass.position.set(-STORE_W / 2 + 0.05, STORE_H / 2 + 0.12, 0);
+      scene.add(leftGlass);
+
+      // Lower kickplate + upper header + vertical mullions
+      const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, STORE_D), wallMat);
+      lowerWall.position.set(-STORE_W / 2, 0.275, 0);
+      scene.add(lowerWall);
+      const upperHeader = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.35, STORE_D), trimMat);
+      upperHeader.position.set(-STORE_W / 2, STORE_H - 0.175, 0);
+      scene.add(upperHeader);
+
+      for (let z = -STORE_D / 2; z <= STORE_D / 2; z += 2.25) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, STORE_H, 0.12), trimMat);
+        mullion.position.set(-STORE_W / 2 + 0.04, STORE_H / 2, z);
+        scene.add(mullion);
+      }
+      // Horizontal mid-transom bar
+      const transom = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, STORE_D), trimMat);
+      transom.position.set(-STORE_W / 2 + 0.04, 2.35, 0);
+      scene.add(transom);
+
+      // Double entrance door handles near Z = 4.5
+      [-0.14, 0.14].forEach((dz) => {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.04), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.2 }));
+        handle.position.set(-STORE_W / 2 + 0.12, 1.18, 4.5 + dz);
+        scene.add(handle);
+      });
+
+      // Structural concrete column (like the one between storefront and aisles in the reference image)
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, STORE_H, 0.55), wallMat);
+      pillar.position.set(-6.5, STORE_H / 2, 1.8);
+      scene.add(pillar);
+
+      // =========================================================================
+      // 6. CHECKOUT COUNTER (Front-Left)
+      // =========================================================================
+      const counterMat = new THREE.MeshStandardMaterial({ color: 0x7a7e82, roughness: 0.72 });
+      const counterTopMat = new THREE.MeshStandardMaterial({ color: 0xa6abb0, roughness: 0.45 });
+
+      function buildCounterBlock(x, z, w, d) {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.92, d), counterMat);
+        base.position.set(x, 0.46, z);
+        scene.add(base);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), counterTopMat);
+        top.position.set(x, 0.955, z);
+        scene.add(top);
+        addCollider(x, z, w + 0.08, d + 0.08, "counter");
+      }
+
+      buildCounterBlock(-5.1, 6.2, 2.2, 1.15);
+      buildCounterBlock(-4.2, 7.6, 0.95, 1.9);
+
+      // Cash Register / POS Monitor on counter
+      const posMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.5 });
+      const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), posMat);
+      posBase.position.set(-5.3, 1.06, 6.1);
+      scene.add(posBase);
+      const posScreen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.05), posMat);
+      posScreen.position.set(-5.3, 1.28, 6.02);
+      posScreen.rotation.x = -0.18;
+      scene.add(posScreen);
+      const posGlow = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.30, 0.22),
+        new THREE.MeshBasicMaterial({ color: 0x1b4d3e })
+      );
+      posGlow.position.set(-5.3, 1.28, 6.05);
+      posGlow.rotation.x = -0.18;
+      scene.add(posGlow);
+
+      // =========================================================================
+      // 7. GONDOLA SHELVING AISLES (With procedural snack & cup noodle textures)
+      // =========================================================================
+      const shelfTex0 = makeShelfProductsTexture(0);
+      const shelfTex1 = makeShelfProductsTexture(1);
+      const shelfTex2 = makeShelfProductsTexture(2);
+      const shelfFrameMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.6, metalness: 0.25 });
+
+      function buildGondola(x, z, lengthZ, height = 1.85, variant = 0) {
+        const widthX = 1.12;
+        const tex = [shelfTex0, shelfTex1, shelfTex2][variant % 3];
+        const prodMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72 });
+
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+
+        // Main body
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(widthX, height, lengthZ),
+          [prodMat, prodMat, shelfFrameMat, shelfFrameMat, prodMat, prodMat]
+        );
+        body.position.y = height / 2;
+        g.add(body);
+
+        // Top metal cap
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(widthX + 0.06, 0.06, lengthZ + 0.06), shelfFrameMat);
+        cap.position.y = height + 0.03;
+        g.add(cap);
+
+        scene.add(g);
+        addCollider(x, z, widthX + 0.08, lengthZ + 0.08, "shelf");
+      }
+
+      // 3 main aisles like a real Thai convenience store
+      buildGondola(-2.4, -0.8, 7.2, 1.82, 0);   // Left-center snack aisle (featured in reference!)
+      buildGondola( 1.2, -0.8, 7.2, 1.82, 1);   // Center-right grocery aisle
+      buildGondola( 4.3,  2.2, 4.4, 1.78, 2);   // Right-front cup noodles & snacks aisle
+
+      // =========================================================================
+      // 8. ILLUMINATED BEVERAGE COOLERS (Back wall & Right wall)
+      // =========================================================================
+      const coolerBodyMat = new THREE.MeshStandardMaterial({ color: 0x252c35, roughness: 0.5, metalness: 0.35 });
+
+      function buildCoolerBank(x, z, count, rotY = 0) {
+        const doorW = 1.05;
+        const h = 2.38;
+        const d = 0.85;
+        const totalW = count * doorW;
+
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.rotation.y = rotY;
+
+        const cabinet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.14, h, d), coolerBodyMat);
+        cabinet.position.y = h / 2;
+        group.add(cabinet);
+
+        for (let i = 0; i < count; i++) {
+          const tex = makeCoolerDoorTexture(i + Math.round(x + z));
+          const doorMat = new THREE.MeshStandardMaterial({
+            map: tex,
+            emissive: new THREE.Color(0x5ec6f2),
+            emissiveMap: tex,
+            emissiveIntensity: 0.55,
+            roughness: 0.25,
+          });
+          const door = new THREE.Mesh(new THREE.PlaneGeometry(doorW - 0.06, h - 0.28), doorMat);
+          door.position.set(-totalW / 2 + doorW * (i + 0.5), h / 2 + 0.02, d / 2 + 0.01);
+          group.add(door);
+        }
+
+        // Top glowing header strip
+        const header = new THREE.Mesh(
+          new THREE.BoxGeometry(totalW, 0.18, 0.04),
+          new THREE.MeshBasicMaterial({ color: 0x8ad8ff })
+        );
+        header.position.set(0, h - 0.09, d / 2 + 0.01);
+        group.add(header);
+
+        scene.add(group);
+
+        if (Math.abs(Math.sin(rotY)) > 0.5) {
+          addCollider(x, z, d + 0.1, totalW + 0.15, "cooler");
+        } else {
+          addCollider(x, z, totalW + 0.15, d + 0.1, "cooler");
+        }
+      }
+
+      // Back wall coolers (Z = -8.45)
+      buildCoolerBank(-1.6, -8.45, 4, 0);
+      buildCoolerBank( 3.2, -8.45, 3, 0);
+      // Right wall coolers (X = 6.45)
+      buildCoolerBank( 6.45, -4.2, 4, -Math.PI / 2);
+
+      // =========================================================================
+      // 9. ABANDONED DEBRIS (Cardboard boxes, fallen cans, snack bags, shopping basket)
+      // =========================================================================
+      const boxMat = new THREE.MeshStandardMaterial({ color: 0x8c6844, roughness: 0.9 });
+      const debrisBoxes = [
+        [-0.7, 2.7, 0.55, 0.42, 0.48, 0.3],
+        [-3.9, 3.6, 0.50, 0.38, 0.44, -0.4],
+        [ 2.7, -4.6, 0.62, 0.46, 0.52, 0.2],
+        [ 2.9, -4.1, 0.42, 0.32, 0.38, 0.7],
+        [-5.6, -4.8, 0.58, 0.44, 0.50, -0.2],
+        [-5.2, -5.3, 0.44, 0.34, 0.40, 0.5],
+      ];
+      debrisBoxes.forEach(([x, z, w, h, d, ry]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+        m.position.set(x, h / 2, z);
+        m.rotation.y = ry;
+        scene.add(m);
+      });
+
+      // Overturned wire shopping cart / basket in main aisle (just like reference image!)
+      const wireMat = new THREE.MeshStandardMaterial({ color: 0x7b8694, roughness: 0.45, metalness: 0.7, wireframe: true });
+      const cart = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.46, 0.92), wireMat);
+      cart.position.set(-0.35, 0.28, 0.8);
+      cart.rotation.set(0.12, 0.55, 1.38);
+      scene.add(cart);
+
+      // Scattered fallen snack bags & drink cans on floor
+      const snackColors = [0xdc2626, 0xeab308, 0x2563eb, 0x16a34a, 0xf97316];
+      for (let i = 0; i < 36; i++) {
+        const sx = (Math.random() - 0.5) * (STORE_W - 2.2);
+        const sz = (Math.random() - 0.5) * (STORE_D - 2.4);
+        const isCan = i % 3 === 0;
+        const mat = new THREE.MeshStandardMaterial({ color: snackColors[i % snackColors.length], roughness: 0.6 });
+        const mesh = isCan
+          ? new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.13, 8), mat)
+          : new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.22), mat);
+        mesh.position.set(sx, isCan ? 0.04 : 0.02, sz);
+        mesh.rotation.y = Math.random() * Math.PI * 2;
+        if (isCan) mesh.rotation.z = Math.PI / 2;
+        scene.add(mesh);
+      }
+
+      // =========================================================================
+      // 10. LOOTABLE SUPPLIES (10 Scavenge Items across the store)
+      // =========================================================================
+      const lootSpecs = [
+        { id: "water",   name: "น้ำดื่มแพ็ค (Bottled Water)",     loc: "ตู้แช่ด้านหลัง",      pos: [-1.5, 0.95, -7.75], color: 0x38bdf8, shape: "bottle" },
+        { id: "noodles", name: "บะหมี่ถ้วย (Cup Noodles)",         loc: "ชั้นขนมด้านขวา",      pos: [ 3.65, 1.15, 2.4],  color: 0xf97316, shape: "cup" },
+        { id: "medkit",  name: "ชุดปฐมพยาบาล (Medkit)",            loc: "หลังเคาน์เตอร์คิดเงิน", pos: [-4.95, 1.10, 6.4],  color: 0xef4444, shape: "box" },
+        { id: "battery", name: "ถ่านไฟฉาย AA (Batteries)",         loc: "หน้าเคาน์เตอร์",       pos: [-3.95, 1.08, 7.45], color: 0xfacc15, shape: "pack" },
+        { id: "canned",  name: "ปลากระป๋อง (Canned Food)",         loc: "ทางเดินกลางซ้าย",      pos: [-1.72, 1.05, -0.6], color: 0xfb7185, shape: "can" },
+        { id: "energy",  name: "เครื่องดื่มชูกำลัง (Energy Drink)", loc: "ตู้แช่ฝั่งขวา",        pos: [ 5.82, 1.05, -3.6], color: 0x22c55e, shape: "bottle" },
+        { id: "snacks",  name: "ขนมอบกรอบ (Snack Pack)",           loc: "หัวชั้นขนม",           pos: [-2.4,  1.12,  2.95], color: 0xf59e0b, shape: "pack" },
+        { id: "bandages",name: "ผ้าพันแผล (Bandages)",             loc: "ชั้นของใช้ตรงกลาง",    pos: [ 0.52, 1.12, -2.2], color: 0xe2e8f0, shape: "box" },
+        { id: "radio",   name: "วิทยุสื่อสาร (Walkie-Talkie)",     loc: "ลังมุมซ้ายหลัง",       pos: [-5.55, 0.58, -4.8], color: 0x3ddc84, shape: "pack" },
+        { id: "ammo",    name: "กล่องเสบียงฉุกเฉิน (Supply Case)",  loc: "มุมตู้แช่ขวาหลัง",     pos: [ 4.2,  0.55, -7.6], color: 0xa78bfa, shape: "box" },
+      ];
+
+      const lootItems = lootSpecs.map((spec) => {
+        const group = new THREE.Group();
+        group.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: spec.color,
+          emissive: new THREE.Color(spec.color),
+          emissiveIntensity: 0.35,
+          roughness: 0.35,
+        });
+
+        let mesh;
+        if (spec.shape === "bottle") {
+          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.26, 12), mat);
+        } else if (spec.shape === "cup") {
+          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.16, 12), mat);
+        } else if (spec.shape === "can") {
+          mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.15, 12), mat);
+        } else if (spec.shape === "pack") {
+          mesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.09), mat);
+        } else {
+          mesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.22), mat);
+        }
+        group.add(mesh);
+
+        // Glowing beacon ring
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.16, 0.21, 24),
+          new THREE.MeshBasicMaterial({ color: 0x3ddc84, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = -0.14;
+        group.add(ring);
+
+        scene.add(group);
+        return { ...spec, group, mesh, ring, collected: false, baseY: spec.pos[1] };
+      });
+
+      // =========================================================================
+      // 11. LURKING ZOMBIES (Stylized silhouettes in back aisles for tension!)
+      // =========================================================================
+      function createZombie(x, z, patrolAxis = "x", range = 1.8) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0x6f7a68, roughness: 0.85 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0x7c7264, roughness: 0.9 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2f353b, roughness: 0.9 });
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+
+        // Legs
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.78, 0.18), pantsMat);
+        legL.position.set(-0.12, 0.39, 0);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.78, 0.18), pantsMat);
+        legR.position.set(0.12, 0.39, 0);
+        g.add(legL, legR);
+
+        // Torso (slightly hunched forward)
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), shirtMat);
+        torso.position.set(0, 1.08, 0.04);
+        torso.rotation.x = 0.16;
+        g.add(torso);
+
+        // Head
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), skinMat);
+        head.position.set(0, 1.54, 0.11);
+        g.add(head);
+
+        // Subtle pale eyes
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.02), eyeMat);
+        eyeL.position.set(-0.055, 1.56, 0.24);
+        const eyeR = eyeL.clone();
+        eyeR.position.x = 0.055;
+        g.add(eyeL, eyeR);
+
+        // Outstretched arms
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.58, 0.13), skinMat);
+        armL.position.set(-0.30, 1.15, 0.22);
+        armL.rotation.x = -1.1;
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.58, 0.13), skinMat);
+        armR.position.set(0.30, 1.15, 0.22);
+        armR.rotation.x = -0.95;
+        g.add(armL, armR);
+
+        scene.add(g);
+        return {
+          group: g, legL, legR, armL, armR, head,
+          homeX: x, homeZ: z, patrolAxis, range,
+          phase: Math.random() * Math.PI * 2,
+          alerted: false,
+        };
+      }
+
+      const zombies = [
+        createZombie(-0.6, -5.8, "x", 1.7),
+        createZombie( 3.1, -6.2, "x", 1.3),
+        createZombie(-4.7, -2.5, "z", 2.0),
+      ];
+
+      // =========================================================================
+      // 12. CONTROLS: MULTI-TOUCH JOYSTICK + DRAG LOOK + GYROSCOPE + KEYBOARD
+      // =========================================================================
+      const joyZone = document.getElementById("joystick-zone");
+      const joyKnob = document.getElementById("joystick-knob");
+      const joyState = {
+        active: false,
+        pointerId: null,
+        vx: 0, // -1..1 (strafe)
+        vy: 0, // -1..1 (forward/backward; +1 = forward)
+      };
+
+      function updateJoystickFromClient(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        joyState.vx = dx / maxR;
+        joyState.vy = -dy / maxR; // up on screen = forward (+1)
+      }
+
+      function resetJoystick() {
+        joyState.active = false;
+        joyState.pointerId = null;
+        joyState.vx = 0;
+        joyState.vy = 0;
+        joyKnob.style.transform = "translate(-50%, -50%)";
+      }
+
+      joyZone.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        ensureAudio();
+        joyZone.setPointerCapture(e.pointerId);
+        joyState.active = true;
+        joyState.pointerId = e.pointerId;
+        updateJoystickFromClient(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener("pointermove", (e) => {
+        if (!joyState.active || e.pointerId !== joyState.pointerId) return;
+        e.stopPropagation();
+        updateJoystickFromClient(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener("pointerup", (e) => {
+        if (e.pointerId === joyState.pointerId) resetJoystick();
+      });
+      joyZone.addEventListener("pointercancel", (e) => {
+        if (e.pointerId === joyState.pointerId) resetJoystick();
+      });
+
+      // Touch / Mouse Drag Look on empty screen (independent pointerId!)
+      const dragLook = {
+        active: false,
+        pointerId: null,
+        lastX: 0,
+        lastY: 0,
+      };
+      const LOOK_SENSITIVITY = 0.0042;
+      const MAX_PITCH = THREE.MathUtils.degToRad(78);
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (dragLook.active) return;
+        ensureAudio();
+        dragLook.active = true;
+        dragLook.pointerId = e.pointerId;
+        dragLook.lastX = e.clientX;
+        dragLook.lastY = e.clientY;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!dragLook.active || e.pointerId !== dragLook.pointerId) return;
+        const dx = e.clientX - dragLook.lastX;
+        const dy = e.clientY - dragLook.lastY;
+        dragLook.lastX = e.clientX;
+        dragLook.lastY = e.clientY;
+
+        if (gyro.enabled) {
+          // Even in Gyro mode, horizontal drag lets the player recenter/turn comfortably!
+          gyro.yawOffset -= dx * LOOK_SENSITIVITY;
+        } else {
+          player.yaw -= dx * LOOK_SENSITIVITY;
+          player.pitch = THREE.MathUtils.clamp(player.pitch - dy * LOOK_SENSITIVITY, -MAX_PITCH, MAX_PITCH);
+        }
+      });
+
+      function endDragLook(e) {
+        if (dragLook.active && e.pointerId === dragLook.pointerId) {
+          dragLook.active = false;
+          dragLook.pointerId = null;
+        }
+      }
+      canvas.addEventListener("pointerup", endDragLook);
+      canvas.addEventListener("pointercancel", endDragLook);
+
+      // Keyboard fallback for desktop testing
+      const keys = {};
+      window.addEventListener("keydown", (e) => {
+        const k = e.key.toLowerCase();
+        keys[k] = true;
+        if (k === "e" || k === " ") {
+          attemptPickup();
+        } else if (k === "f") {
+          toggleFlashlight();
+        } else if (k === "c" || k === "shift") {
+          toggleCrouch();
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key.toLowerCase()] = false;
+      });
+
+      // =========================================================================
+      // 13. GYROSCOPE LOOK CONTROLLER (Quaternion-based, iOS & Android safe)
+      // =========================================================================
+      const gyro = {
+        enabled: false,
+        hasData: false,
+        needsCalibrate: false,
+        yawOffset: 0,
+        targetQuat: new THREE.Quaternion(),
+        currentQuat: new THREE.Quaternion(),
+        _euler: new THREE.Euler(),
+        _q1: new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)),
+        _q0: new THREE.Quaternion(),
+        _zee: new THREE.Vector3(0, 0, 1),
+        _yAxis: new THREE.Vector3(0, 1, 0),
+        _offsetQuat: new THREE.Quaternion(),
+        _fwd: new THREE.Vector3(),
+      };
+
+      function getScreenOrientationRad() {
+        const angle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number")
+          ? window.screen.orientation.angle
+          : (typeof window.orientation === "number" ? window.orientation : 0);
+        return THREE.MathUtils.degToRad(angle);
+      }
+
+      function onDeviceOrientation(e) {
+        if (!gyro.enabled) return;
+        if (e.alpha === null && e.beta === null && e.gamma === null) return;
+
+        const alpha = THREE.MathUtils.degToRad(e.alpha || 0);
+        const beta  = THREE.MathUtils.degToRad(e.beta || 0);
+        const gamma = THREE.MathUtils.degToRad(e.gamma || 0);
+        const orient = getScreenOrientationRad();
+
+        // Standard W3C DeviceOrientation -> Three.js camera quaternion
+        gyro._euler.set(beta, alpha, -gamma, "YXZ");
+        gyro.targetQuat.setFromEuler(gyro._euler);
+        gyro.targetQuat.multiply(gyro._q1);
+        gyro.targetQuat.multiply(gyro._q0.setFromAxisAngle(gyro._zee, -orient));
+
+        if (gyro.needsCalibrate) {
+          // Align sensor's current yaw with player's current yaw so toggling Gyro doesn't jump!
+          gyro._fwd.set(0, 0, -1).applyQuaternion(gyro.targetQuat);
+          const sensorYaw = Math.atan2(-gyro._fwd.x, -gyro._fwd.z);
+          gyro.yawOffset = player.yaw - sensorYaw;
+          gyro.currentQuat.copy(gyro.targetQuat);
+          gyro.needsCalibrate = false;
+        }
+        gyro.hasData = true;
+      }
+
+      const gyroToggleEl = document.getElementById("gyro-toggle");
+      const gyroTitleEl = document.getElementById("gyro-title");
+      const gyroSubEl = document.getElementById("gyro-sub");
+
+      function updateGyroUI() {
+        gyroToggleEl.classList.toggle("gyro-on", gyro.enabled);
+        gyroToggleEl.setAttribute("aria-checked", String(gyro.enabled));
+        gyroTitleEl.textContent = gyro.enabled ? "GYRO MODE" : "TOUCH PAN";
+        gyroSubEl.textContent = gyro.enabled ? "(หมุนมือถือเพื่อหันหน้า)" : "(ลากหน้าจอ / กดเปิด Gyro)";
+      }
+
+      async function setGyroEnabled(wantEnable) {
+        if (!wantEnable) {
+          gyro.enabled = false;
+          window.removeEventListener("deviceorientation", onDeviceOrientation);
+          updateGyroUI();
+          showToast("เปลี่ยนเป็นโหมด Touch Pan (ลากหน้าจอเพื่อหันหน้า)");
+          return;
+        }
+
+        if (typeof window.DeviceOrientationEvent === "undefined") {
+          showToast("อุปกรณ์นี้ไม่รองรับ Gyroscope — ใช้การลากหน้าจอแทน");
+          return;
+        }
+
+        try {
+          if (typeof window.DeviceOrientationEvent.requestPermission === "function") {
+            const res = await window.DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") {
+              showToast("ไม่ได้รับอนุญาตใช้ Gyroscope — ใช้การลากหน้าจอแทน");
+              return;
+            }
+          }
+        } catch (err) {
+          showToast("ไม่สามารถขอสิทธิ์ Gyroscope ได้");
+          return;
+        }
+
+        gyro.enabled = true;
+        gyro.hasData = false;
+        gyro.needsCalibrate = true;
+        window.addEventListener("deviceorientation", onDeviceOrientation, true);
+        updateGyroUI();
+        showToast("เปิดโหมด Gyroscope แล้ว — หมุนมือถือเพื่อหันหน้า");
+
+        // Fallback hint if desktop browser fires no sensor events
+        setTimeout(() => {
+          if (gyro.enabled && !gyro.hasData) {
+            showToast("ไม่พบสัญญาณ Gyroscope (สามารถลากหน้าจอหันได้เช่นกัน)");
+          }
+        }, 1600);
+      }
+
+      gyroToggleEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        ensureAudio();
+        setGyroEnabled(!gyro.enabled);
+      });
+
+      // =========================================================================
+      // 14. HUD ACTIONS, LOOT INTERACTION & COLLISION
+      // =========================================================================
+      const lootCounterEl = document.getElementById("loot-counter");
+      const statusBannerEl = document.getElementById("status-banner");
+      const lootPromptEl = document.getElementById("loot-prompt");
+      const lootPromptNameEl = document.getElementById("loot-prompt-name");
+      const crosshairEl = document.getElementById("crosshair");
+      const btnPickup = document.getElementById("btn-pickup");
+      const btnFlashlight = document.getElementById("btn-flashlight");
+      const btnCrouch = document.getElementById("btn-crouch");
+      const btnBag = document.getElementById("btn-bag");
+      const bagModal = document.getElementById("bag-modal");
+      const lootListEl = document.getElementById("loot-list");
+      const hpValEl = document.getElementById("hp-val");
+      const staminaValEl = document.getElementById("stamina-val");
+      const noiseBarsEls = Array.from(document.querySelectorAll("#noise-bars span"));
+      const vignetteEl = document.getElementById("vignette");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+      }
+
+      function renderBagList() {
+        lootListEl.innerHTML = lootItems.map((it) => `
+          <div class="loot-row ${it.collected ? "found" : ""}">
+            <div>
+              <div><strong>${it.name}</strong></div>
+              <div class="loc">📍 ${it.loc}</div>
+            </div>
+            <span class="tag">${it.collected ? "เก็บแล้ว ✓" : "ยังไม่พบ"}</span>
+          </div>
+        `).join("");
+      }
+
+      function toggleFlashlight() {
+        ensureAudio();
+        player.flashlightOn = !player.flashlightOn;
+        flashlight.visible = player.flashlightOn;
+        flashFill.visible = player.flashlightOn;
+        btnFlashlight.classList.toggle("active", player.flashlightOn);
+        playFlashlightClick();
+      }
+
+      function toggleCrouch() {
+        ensureAudio();
+        player.crouching = !player.crouching;
+        btnCrouch.classList.toggle("active", player.crouching);
+        showToast(player.crouching ? "โหมดย่องเบา — ลดเสียงฝีเท้า" : "ยืนปกติ");
+      }
+
+      btnFlashlight.addEventListener("click", (e) => { e.stopPropagation(); toggleFlashlight(); });
+      btnCrouch.addEventListener("click", (e) => { e.stopPropagation(); toggleCrouch(); });
+      btnBag.addEventListener("click", (e) => {
+        e.stopPropagation();
+        renderBagList();
+        bagModal.classList.add("open");
+      });
+      document.getElementById("btn-close-bag").addEventListener("click", () => bagModal.classList.remove("open"));
+      bagModal.addEventListener("click", (e) => { if (e.target === bagModal) bagModal.classList.remove("open"); });
+
+      let focusedLoot = null;
+
+      function attemptPickup() {
+        if (!focusedLoot || focusedLoot.collected) return;
+        ensureAudio();
+        focusedLoot.collected = true;
+        focusedLoot.group.visible = false;
+        playPickupSound();
+
+        const collectedCount = lootItems.filter((i) => i.collected).length;
+        lootCounterEl.textContent = `LOOT: ${collectedCount} / ${lootItems.length}`;
+        showToast(`เก็บแล้ว: ${focusedLoot.name}`);
+
+        if (collectedCount === lootItems.length) {
+          statusBannerEl.textContent = "ALL SUPPLIES SECURED — READY TO EXTRACT!";
+          statusBannerEl.className = "success";
+          showToast("🎉 เก็บเสบียงครบทั้ง 10 ชิ้นแล้ว!");
+        }
+        focusedLoot = null;
+        lootPromptEl.classList.remove("visible");
+        crosshairEl.classList.remove("loot-target");
+        btnPickup.classList.remove("ready");
+      }
+
+      btnPickup.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
+      lootPromptEl.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
+
+      // Intro overlay start buttons
+      const introOverlay = document.getElementById("intro-overlay");
+      document.getElementById("btn-start-touch").addEventListener("click", () => {
+        ensureAudio();
+        introOverlay.classList.add("hidden");
+      });
+      document.getElementById("btn-start-gyro").addEventListener("click", async () => {
+        ensureAudio();
+        introOverlay.classList.add("hidden");
+        await setGyroEnabled(true);
+      });
+
+      // AABB Circle vs Box sliding collision
+      function resolveCollisions(pos) {
+        const r = player.radius;
+        // Keep inside store walls
+        const halfW = STORE_W / 2 - r - 0.18;
+        const halfD = STORE_D / 2 - r - 0.18;
+        pos.x = THREE.MathUtils.clamp(pos.x, -halfW, halfW);
+        pos.z = THREE.MathUtils.clamp(pos.z, -halfD, halfD);
+
+        // Push out of shelves, counters, coolers
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          const closestX = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
+          const closestZ = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
+          const dx = pos.x - closestX;
+          const dz = pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < r * r) {
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const push = r - dist;
+              pos.x += (dx / dist) * push;
+              pos.z += (dz / dist) * push;
+            } else {
+              // Inside box center fallback: push along shallowest axis
+              const dl = Math.abs(pos.x - b.minX);
+              const dr = Math.abs(b.maxX - pos.x);
+              const dt = Math.abs(pos.z - b.minZ);
+              const db = Math.abs(b.maxZ - pos.z);
+              const m = Math.min(dl, dr, dt, db);
+              if (m === dl) pos.x = b.minX - r;
+              else if (m === dr) pos.x = b.maxX + r;
+              else if (m === dt) pos.z = b.minZ - r;
+              else pos.z = b.maxZ + r;
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // 15. TACTICAL MINIMAP RADAR RENDERER
+      // =========================================================================
+      const radarCanvas = document.getElementById("radar-canvas");
+      const rCtx = radarCanvas.getContext("2d");
+
+      function drawRadar() {
+        const w = radarCanvas.width;
+        const h = radarCanvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const scale = 6.2; // pixels per meter
+
+        rCtx.clearRect(0, 0, w, h);
+
+        // Subtle radar rings & crosshairs
+        rCtx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+        rCtx.lineWidth = 1;
+        [24, 48, 72].forEach((r) => {
+          rCtx.beginPath(); rCtx.arc(cx, cy, r, 0, Math.PI * 2); rCtx.stroke();
+        });
+        rCtx.beginPath(); rCtx.moveTo(cx, 6); rCtx.lineTo(cx, h - 6); rCtx.stroke();
+        rCtx.beginPath(); rCtx.moveTo(6, cy); rCtx.lineTo(w - 6, cy); rCtx.stroke();
+
+        // Store footprint (North-up fixed)
+        rCtx.save();
+        rCtx.translate(cx, cy);
+
+        // Store outline
+        rCtx.fillStyle = "rgba(180, 200, 220, 0.14)";
+        rCtx.strokeStyle = "rgba(220, 235, 250, 0.5)";
+        rCtx.lineWidth = 1.5;
+        rCtx.fillRect((-STORE_W / 2) * scale, (-STORE_D / 2) * scale, STORE_W * scale, STORE_D * scale);
+        rCtx.strokeRect((-STORE_W / 2) * scale, (-STORE_D / 2) * scale, STORE_W * scale, STORE_D * scale);
+
+        // Shelves / counters / coolers
+        rCtx.fillStyle = "rgba(200, 215, 230, 0.34)";
+        for (const b of colliders) {
+          rCtx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
+        }
+
+        // Uncollected Loot (green dots)
+        for (const it of lootItems) {
+          if (it.collected) continue;
+          rCtx.fillStyle = "#3ddc84";
+          rCtx.beginPath();
+          rCtx.arc(it.pos[0] * scale, it.pos[2] * scale, 2.7, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+
+        // Zombies (pulsing red dots)
+        for (const z of zombies) {
+          rCtx.fillStyle = "#ef4444";
+          rCtx.beginPath();
+          rCtx.arc(z.group.position.x * scale, z.group.position.z * scale, 3.2, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+
+        // Player position + FOV cone
+        const px = player.pos.x * scale;
+        const pz = player.pos.z * scale;
+        // In Three.js, yaw=0 faces -Z (up on radar). Positive yaw turns left (-X).
+        const headingRad = -player.yaw - Math.PI / 2;
+
+        // FOV wedge
+        rCtx.fillStyle = "rgba(255, 255, 255, 0.18)";
+        rCtx.beginPath();
+        rCtx.moveTo(px, pz);
+        rCtx.arc(px, pz, 28, headingRad - 0.55, headingRad + 0.55);
+        rCtx.closePath();
+        rCtx.fill();
+
+        // Player arrow
+        rCtx.save();
+        rCtx.translate(px, pz);
+        rCtx.rotate(headingRad + Math.PI / 2);
+        rCtx.fillStyle = "#ffffff";
+        rCtx.beginPath();
+        rCtx.moveTo(0, -6);
+        rCtx.lineTo(4.2, 4.5);
+        rCtx.lineTo(0, 2);
+        rCtx.lineTo(-4.2, 4.5);
+        rCtx.closePath();
+        rCtx.fill();
+        rCtx.restore();
+
+        rCtx.restore();
+      }
+
+      // =========================================================================
+      // 16. MAIN ANIMATION LOOP
+      // =========================================================================
+      const clock = new THREE.Clock();
+      const camForward = new THREE.Vector3();
+      const camRight = new THREE.Vector3();
+      const moveVec = new THREE.Vector3();
+      const tmpEuler = new THREE.Euler(0, 0, 0, "YXZ");
+      const toLoot = new THREE.Vector3();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+
+        // 1) Update Camera Orientation (Gyro or Touch Pan)
+        if (gyro.enabled && gyro.hasData) {
+          gyro.currentQuat.slerp(gyro.targetQuat, Math.min(1, dt * 10));
+          gyro._offsetQuat.setFromAxisAngle(gyro._yAxis, gyro.yawOffset);
+          camera.quaternion.copy(gyro._offsetQuat).multiply(gyro.currentQuat);
+
+          // Sync yaw/pitch from active quaternion so switching back to Touch Pan is seamless
+          tmpEuler.setFromQuaternion(camera.quaternion, "YXZ");
+          player.yaw = tmpEuler.y;
+          player.pitch = THREE.MathUtils.clamp(tmpEuler.x, -MAX_PITCH, MAX_PITCH);
+        } else {
+          tmpEuler.set(player.pitch, player.yaw, 0, "YXZ");
+          camera.quaternion.setFromEuler(tmpEuler);
+        }
+
+        // 2) Gather Movement Input (Joystick + Keyboard)
+        let inX = joyState.vx;
+        let inY = joyState.vy;
+        if (keys["w"] || keys["arrowup"]) inY += 1;
+        if (keys["s"] || keys["arrowdown"]) inY -= 1;
+        if (keys["d"] || keys["arrowright"]) inX += 1;
+        if (keys["a"] || keys["arrowleft"]) inX -= 1;
+
+        const mag = Math.hypot(inX, inY);
+        if (mag > 1) { inX /= mag; inY /= mag; }
+
+        const isMoving = mag > 0.08;
+        const baseSpeed = player.crouching ? 1.65 : 3.2;
+
+        // Move relative to camera's horizontal facing direction
+        camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        camForward.y = 0;
+        if (camForward.lengthSq() > 1e-5) camForward.normalize();
+        else camForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+
+        camRight.set(-camForward.z, 0, camForward.x);
+
+        if (isMoving) {
+          moveVec.set(0, 0, 0)
+            .addScaledVector(camForward, inY)
+            .addScaledVector(camRight, inX)
+            .multiplyScalar(baseSpeed * dt);
+          player.pos.add(moveVec);
+          resolveCollisions(player.pos);
+
+          // Head bobbing & footstep sound
+          const bobRate = player.crouching ? 6.5 : 10.2;
+          player.bobPhase += dt * bobRate * Math.min(1, mag);
+          const stepIndex = Math.floor(player.bobPhase / Math.PI);
+          if (stepIndex !== player.lastStepPhase) {
+            player.lastStepPhase = stepIndex;
+            playFootstep(player.crouching);
+          }
+
+          player.stamina = Math.max(20, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
+        } else {
+          player.stamina = Math.min(100, player.stamina + 9 * dt);
+        }
+
+        // Smooth eye height (stand vs crouch) + head-bob
+        const targetEyeY = player.crouching ? 1.12 : 1.62;
+        const bobOffset = isMoving ? Math.sin(player.bobPhase) * (player.crouching ? 0.02 : 0.042) : 0;
+        player.pos.y += (targetEyeY - player.pos.y) * Math.min(1, dt * 9);
+        camera.position.set(player.pos.x, player.pos.y + bobOffset, player.pos.z);
+
+        // 3) Update Flashlight attached to camera
+        if (player.flashlightOn) {
+          camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+          camRight.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+          flashlight.position.copy(camera.position)
+            .addScaledVector(camRight, 0.16)
+            .add(new THREE.Vector3(0, -0.14, 0));
+          flashlightTarget.position.copy(camera.position).addScaledVector(camForward, 6.5);
+          flashFill.position.copy(camera.position).addScaledVector(camForward, 0.5);
+        }
+
+        // 4) Flickering Ceiling Fluorescents
+        for (const f of flickeringLights) {
+          const n = Math.sin(elapsed * 23 + f.seed) * Math.sin(elapsed * 7.1 + f.seed * 2);
+          const dip = n > 0.72 ? 0.12 : 1.0;
+          f.light.intensity = f.baseInt * dip;
+          f.tubeMat.color.setHex(dip < 0.5 ? 0x3b4852 : 0xe6f7ff);
+        }
+
+        // 5) Animate Loot Items & Check Nearest Aimed Loot
+        let bestLoot = null;
+        let bestScore = Infinity;
+        camForward.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+        for (const it of lootItems) {
+          if (it.collected) continue;
+          it.mesh.rotation.y = elapsed * 1.4;
+          it.mesh.position.y = Math.sin(elapsed * 2.6 + it.pos[0]) * 0.035;
+          const s = 1 + Math.sin(elapsed * 4.2) * 0.12;
+          it.ring.scale.set(s, s, 1);
+
+          toLoot.subVectors(it.group.position, camera.position);
+          const dist = toLoot.length();
+          if (dist < 2.65) {
+            const dot = toLoot.normalize().dot(camForward);
+            if (dot > 0.62) {
+              const score = dist - dot * 1.4;
+              if (score < bestScore) {
+                bestScore = score;
+                bestLoot = it;
+              }
+            }
+          }
+        }
+
+        focusedLoot = bestLoot;
+        if (focusedLoot) {
+          lootPromptNameEl.textContent = focusedLoot.name;
+          lootPromptEl.classList.add("visible");
+          crosshairEl.classList.add("loot-target");
+          btnPickup.classList.add("ready");
+        } else {
+          lootPromptEl.classList.remove("visible");
+          crosshairEl.classList.remove("loot-target");
+          btnPickup.classList.remove("ready");
+        }
+
+        // 6) Animate Zombies & Proximity Tension
+        let minZombieDist = Infinity;
+        for (const z of zombies) {
+          const dx = player.pos.x - z.group.position.x;
+          const dz = player.pos.z - z.group.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < minZombieDist) minZombieDist = dist;
+
+          // Detect player if close or noisy
+          const detectRange = player.crouching ? 3.2 : 5.4;
+          z.alerted = dist < detectRange;
+
+          if (z.alerted && dist > 1.15) {
+            // Slow creepy shamble toward player
+            const spd = 0.72 * dt;
+            z.group.position.x += (dx / dist) * spd;
+            z.group.position.z += (dz / dist) * spd;
+            z.group.rotation.y = Math.atan2(dx, dz);
+            z.phase += dt * 5.2;
+          } else {
+            // Idle patrol in back aisles
+            z.phase += dt * 1.8;
+            if (z.patrolAxis === "x") {
+              const nx = z.homeX + Math.sin(z.phase * 0.45) * z.range;
+              z.group.rotation.y = Math.cos(z.phase * 0.45) > 0 ? Math.PI / 2 : -Math.PI / 2;
+              z.group.position.x = nx;
+            } else {
+              const nz = z.homeZ + Math.sin(z.phase * 0.45) * z.range;
+              z.group.rotation.y = Math.cos(z.phase * 0.45) > 0 ? 0 : Math.PI;
+              z.group.position.z = nz;
+            }
+          }
+
+          // Shambling limb sway
+          z.legL.rotation.x = Math.sin(z.phase) * 0.35;
+          z.legR.rotation.x = -Math.sin(z.phase) * 0.35;
+          z.armL.rotation.x = -1.1 + Math.sin(z.phase * 0.8) * 0.14;
+          z.armR.rotation.x = -0.95 - Math.sin(z.phase * 0.8) * 0.14;
+          z.head.rotation.z = Math.sin(z.phase * 0.6) * 0.12;
+
+          // Gentle damage if player bumps right into a zombie
+          if (dist < 1.05) {
+            player.hp = Math.max(15, player.hp - 12 * dt);
+          }
+        }
+
+        // 7) Update Vitals, Noise & Alert Banner
+        const targetNoise = isMoving ? (player.crouching ? 0.32 : 0.78) : 0.12;
+        player.noise += (targetNoise - player.noise) * Math.min(1, dt * 6);
+
+        hpValEl.textContent = `${Math.round(player.hp)}%`;
+        staminaValEl.textContent = `${Math.round(player.stamina)}%`;
+
+        const litBars = Math.round(player.noise * noiseBarsEls.length);
+        noiseBarsEls.forEach((el, idx) => {
+          el.className = "";
+          if (idx < litBars) {
+            el.classList.add(idx >= 6 ? "high" : idx >= 4 ? "warn" : "on");
+          }
+        });
+
+        const allCollected = lootItems.every((i) => i.collected);
+        if (!allCollected) {
+          if (minZombieDist < 4.5) {
+            statusBannerEl.textContent = "HOSTILE THREATS DETECTED — KEEP DISTANCE";
+            statusBannerEl.className = "alert";
+            vignetteEl.classList.toggle("danger", minZombieDist < 2.2);
+          } else {
+            statusBannerEl.textContent = "SCAVENGE SUPPLIES — STAY ALERT";
+            statusBannerEl.className = "";
+            vignetteEl.classList.remove("danger");
+          }
+        }
+
+        // 8) Render Scene & Minimap Radar
+        renderer.render(scene, camera);
+        drawRadar();
+      }
+
+      // Resize handler
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    })();
+  </script>
+</body>
+</html>
