@@ -122,12 +122,10 @@
     }
     .obj-card {
       width: 100%;
-      background: rgba(8, 14, 22, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-left: 3px solid var(--accent);
-      border-radius: 8px;
-      padding: 7px 10px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      background: transparent;
+      border: none;
+      padding: 2px 0;
+      box-shadow: none;
     }
     .obj-head {
       display: flex;
@@ -137,37 +135,40 @@
       margin-bottom: 3px;
     }
     .obj-title {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 800;
       letter-spacing: 0.05em;
       text-transform: uppercase;
       color: var(--accent);
-      text-shadow: 0 1px 3px #000;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
     }
     .loot-progress {
       display: inline-flex;
       align-items: center;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
-      background: rgba(61, 220, 132, 0.14);
-      border: 1px solid rgba(61, 220, 132, 0.45);
+      font-size: 11.5px;
+      background: rgba(61, 220, 132, 0.16);
+      border: 1px solid rgba(61, 220, 132, 0.5);
       padding: 1px 7px;
       border-radius: 999px;
       color: #86efac;
-      font-weight: 700;
+      font-weight: 800;
       white-space: nowrap;
+      text-shadow: 0 1px 3px #000;
     }
     .obj-desc {
-      font-size: 11.5px;
-      color: rgba(238, 243, 248, 0.92);
+      font-size: 12px;
+      color: rgba(244, 248, 252, 0.96);
       line-height: 1.3;
       margin-bottom: 6px;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
     }
     .obj-bar-track {
       width: 100%;
       height: 5px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       overflow: hidden;
     }
     .obj-bar-fill {
@@ -287,6 +288,7 @@
       text-overflow: ellipsis;
       transition: color 0.18s ease;
     }
+    #status-banner:empty { display: none; }
     @media (max-width: 680px) {
       #status-banner {
         display: none;
@@ -861,57 +863,54 @@
       pointer-events: none;
     }
 
-    /* Gyro / Touch Pan Toggle Pill (beside Crouch button) */
+    /* Gyro Compass Icon Toggle Button (beside Crouch button) */
     .mode-toggle {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
       pointer-events: auto;
       cursor: pointer;
-      background: rgba(8, 14, 20, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 12px;
-      padding: 6px 10px;
-      min-width: 96px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-      transition: border-color 0.2s ease, background 0.2s ease;
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--ink);
     }
-    .mode-toggle.gyro-on {
-      border-color: rgba(134, 239, 172, 0.65);
-      background: rgba(12, 34, 24, 0.78);
-    }
-    .toggle-track {
-      width: 44px;
-      height: 22px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.38);
-      border: 1.5px solid rgba(255, 255, 255, 0.35);
-      position: relative;
-      transition: background 0.2s ease, border-color 0.2s ease;
-    }
-    .mode-toggle.gyro-on .toggle-track {
-      background: #22c55e;
-      border-color: #86efac;
-    }
-    .toggle-thumb {
-      position: absolute;
-      top: 1.5px; left: 2px;
-      width: 16px; height: 16px;
+    .mode-toggle .compass-circle {
+      width: 52px;
+      height: 52px;
       border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
-      transition: transform 0.2s ease;
+      background: rgba(8, 14, 20, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
     }
-    .mode-toggle.gyro-on .toggle-thumb { transform: translateX(21px); }
+    .mode-toggle:active .compass-circle { transform: scale(0.94); }
+    .mode-toggle .compass-svg {
+      width: 28px;
+      height: 28px;
+      transition: transform 0.35s ease;
+    }
+    .mode-toggle.gyro-on .compass-circle {
+      border-color: #86efac;
+      background: rgba(16, 48, 30, 0.85);
+      box-shadow: 0 0 14px rgba(61, 220, 132, 0.55);
+    }
+    .mode-toggle.gyro-on .compass-svg {
+      transform: rotate(35deg);
+    }
     .mode-title {
-      font-size: 9.5px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       text-shadow: 0 1px 3px #000;
+      color: rgba(238, 243, 248, 0.9);
     }
-    .mode-sub { font-size: 8.5px; color: var(--muted); text-align: center; line-height: 1.15; }
+    .mode-toggle.gyro-on .mode-title { color: #86efac; }
 
     /* Modals & Overlays */
     .modal-backdrop {
@@ -1283,7 +1282,7 @@
       <div id="event-log" aria-live="polite"></div>
     </div>
 
-    <div id="status-banner">SCAVENGE SUPPLIES — MOVE QUIETLY</div>
+    <div id="status-banner"></div>
 
     <!-- Top-Right: Minimap Radar + Menu Button -->
     <div class="hud-top-right">
@@ -1297,19 +1296,26 @@
       <button class="hud-menu-btn" id="btn-pause-hud" type="button" data-i18n="hudMenuBtn">⚙️ MENU (ESC)</button>
     </div>
 
-    <!-- Bottom-Left: Crouch + Gyro Toggle + Virtual Joystick -->
+    <!-- Bottom-Left: Crouch + Compass Gyro Toggle + Virtual Joystick -->
     <div class="hud-bottom-left">
       <div class="left-action-row">
         <button class="tac-btn" id="btn-crouch" type="button">
           <div class="tac-circle">🤫</div>
-          <div class="tac-label" data-i18n="hudCrouch">ย่องเบา</div>
+          <div class="tac-label" id="crouch-label">ย่องเบา (Shift)</div>
         </button>
 
-        <div class="mode-toggle" id="gyro-toggle" role="switch" aria-checked="false">
-          <div class="toggle-track"><div class="toggle-thumb"></div></div>
-          <div class="mode-title" id="gyro-title">TOUCH PAN</div>
-          <div class="mode-sub" id="gyro-sub">(ลากจอ / เปิด Gyro)</div>
-        </div>
+        <button class="mode-toggle" id="gyro-toggle" type="button" role="switch" aria-checked="false" aria-label="Toggle Gyroscope">
+          <div class="compass-circle">
+            <svg class="compass-svg" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="16" cy="16" r="13" stroke="currentColor" stroke-width="1.8" opacity="0.88"/>
+              <path d="M16 3.5V6.2M16 25.8V28.5M3.5 16H6.2M25.8 16H28.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.65"/>
+              <polygon points="16,6.5 19.2,16 16,14.2 12.8,16" fill="#ef4444"/>
+              <polygon points="16,25.5 19.2,16 16,17.8 12.8,16" fill="#e2e8f0"/>
+              <circle cx="16" cy="16" r="1.7" fill="#0f172a" stroke="#f8fafc" stroke-width="1"/>
+            </svg>
+          </div>
+          <div class="mode-title" id="gyro-title">GYRO OFF</div>
+        </button>
       </div>
 
       <div id="joystick-zone" aria-label="Movement Joystick">
@@ -1348,7 +1354,7 @@
       <!-- Center of 1/4 circle: BIG Melee Button -->
       <button class="tac-btn big-melee radial-btn radial-center" id="btn-melee" type="button">
         <div class="tac-circle">🏏</div>
-        <div class="tac-label" data-i18n="hudMelee">ตี</div>
+        <div class="tac-label" id="melee-label">ตี (LMB)</div>
       </button>
 
       <!-- Clockwise Pos 1 (9 o'clock, bottom edge): Item Name + Pickup Button -->
@@ -1363,19 +1369,19 @@
       <!-- Clockwise Pos 2 (10 o'clock): Throw -->
       <button class="tac-btn radial-btn radial-pos-2" id="btn-throw" type="button">
         <div class="tac-circle">🎯</div>
-        <div class="tac-label" id="throw-label" data-i18n="hudThrow">ปาของ</div>
+        <div class="tac-label" id="throw-label">ปาของ (Q)</div>
       </button>
 
       <!-- Clockwise Pos 3 (11 o'clock): Bag -->
       <button class="tac-btn radial-btn radial-pos-3" id="btn-bag" type="button">
         <div class="tac-circle">🎒</div>
-        <div class="tac-label" data-i18n="hudBag">กระเป๋า</div>
+        <div class="tac-label" id="bag-label">กระเป๋า (B)</div>
       </button>
 
       <!-- Clockwise Pos 4 (12 o'clock): Flashlight -->
       <button class="tac-btn radial-btn radial-pos-4" id="btn-flashlight" type="button">
         <div class="tac-circle">🔦</div>
-        <div class="tac-label" data-i18n="hudFlash">ไฟฉาย</div>
+        <div class="tac-label" id="flash-label">ไฟฉาย (F)</div>
       </button>
     </div>
   </div>
@@ -2668,62 +2674,125 @@
         const ctx = c.getContext("2d");
         const r = seededRand(seed);
 
-        // Weathered stucco/concrete base
+        // Grimy, weathered stucco/concrete base
         ctx.fillStyle = baseHex;
         ctx.fillRect(0, 0, 256, 512);
 
-        // Subtle concrete block seams & rain grime streaks
-        for (let i = 0; i < 45; i++) {
-          const sx = r() * 256;
-          const sy = r() * 380;
-          const sh = 35 + r() * 110;
-          const g = ctx.createLinearGradient(0, sy, 0, sy + sh);
-          g.addColorStop(0, "rgba(18, 20, 24, 0.24)");
-          g.addColorStop(1, "rgba(18, 20, 24, 0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(sx, sy, 4 + r() * 14, sh);
+        // Mottled dampness, mold & peeling paint patches revealing raw dark concrete
+        for (let i = 0; i < 65; i++) {
+          const px = r() * 256;
+          const py = r() * 440;
+          const pw = 12 + r() * 44;
+          const ph = 10 + r() * 38;
+          ctx.fillStyle = r() < 0.55
+            ? `rgba(22, 24, 22, ${(0.12 + r() * 0.18).toFixed(2)})`
+            : `rgba(46, 42, 36, ${(0.16 + r() * 0.22).toFixed(2)})`;
+          ctx.fillRect(px, py, pw, ph);
         }
 
-        // Side pilasters & horizontal floor slab cornices (4 floors)
+        // Heavy tropical monsoon black-mold / rainwater streaks dripping down the wall
+        for (let i = 0; i < 72; i++) {
+          const sx = r() * 256;
+          const sy = r() * 390;
+          const sh = 45 + r() * 145;
+          const g = ctx.createLinearGradient(0, sy, 0, sy + sh);
+          g.addColorStop(0, `rgba(12, 14, 15, ${(0.32 + r() * 0.22).toFixed(2)})`);
+          g.addColorStop(1, "rgba(12, 14, 15, 0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(sx, sy, 3 + r() * 13, sh);
+        }
+
+        // Fine structural plaster cracks
+        ctx.strokeStyle = "rgba(14, 16, 18, 0.45)";
+        ctx.lineWidth = 1.3;
+        for (let i = 0; i < 12; i++) {
+          let cx = r() * 256, cy = r() * 380;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let s = 0; s < 5; s++) {
+            cx += (r() - 0.5) * 24;
+            cy += 10 + r() * 18;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+
+        // Side pilasters & weathered horizontal floor slab cornices (4 floors)
         ctx.fillStyle = trimHex;
         ctx.fillRect(0, 0, 18, 512);
         ctx.fillRect(238, 0, 18, 512);
         [10, 128, 252, 376].forEach((fy) => {
           ctx.fillStyle = trimHex;
           ctx.fillRect(0, fy, 256, 14);
-          ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.fillRect(0, fy + 14, 256, 7);
+          // Deep damp shadow & algae/grime bleeding under every floor ledge
+          const lg = ctx.createLinearGradient(0, fy + 14, 0, fy + 44);
+          lg.addColorStop(0, "rgba(10, 12, 12, 0.58)");
+          lg.addColorStop(1, "rgba(10, 12, 12, 0)");
+          ctx.fillStyle = lg;
+          ctx.fillRect(0, fy + 14, 256, 30);
         });
 
-        // Upper floor windows (dark glass + aluminum frames + security bars)
+        // Upper floor windows (grimy dark glass + rusted grilles + occasional broken/boarded glass)
         [38, 160, 282].forEach((wy) => {
           [34, 142].forEach((wx) => {
-            ctx.fillStyle = "#18202a";
+            // Water stain dripping from both corners of window sill
+            [wx + 2, wx + 66].forEach((dx) => {
+              const wg = ctx.createLinearGradient(0, wy + 74, 0, wy + 114);
+              wg.addColorStop(0, "rgba(12, 14, 14, 0.48)");
+              wg.addColorStop(1, "rgba(12, 14, 14, 0)");
+              ctx.fillStyle = wg;
+              ctx.fillRect(dx, wy + 74, 12, 40);
+            });
+
+            ctx.fillStyle = "#11161c";
             ctx.fillRect(wx, wy, 80, 74);
-            ctx.strokeStyle = "#525b66";
+            ctx.strokeStyle = "#3c4248";
             ctx.lineWidth = 4;
             ctx.strokeRect(wx, wy, 80, 74);
-            // Mullions & Thai steel security grille
+            // Mullions & rusted Thai steel security grille
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(wx + 40, wy); ctx.lineTo(wx + 40, wy + 74);
             ctx.moveTo(wx, wy + 37); ctx.lineTo(wx + 80, wy + 37);
             ctx.stroke();
-            ctx.fillStyle = "rgba(140, 165, 195, 0.14)";
-            ctx.fillRect(wx + 4, wy + 4, 32, 28);
+
+            // Cracked pane or boarded wooden planks on some windows
+            if (r() < 0.30) {
+              ctx.fillStyle = "#4a3828";
+              ctx.fillRect(wx + 4, wy + 18, 72, 11);
+              ctx.fillRect(wx + 4, wy + 44, 72, 11);
+              ctx.strokeStyle = "#261b12";
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(wx + 4, wy + 18, 72, 11);
+              ctx.strokeRect(wx + 4, wy + 44, 72, 11);
+            } else if (r() < 0.45) {
+              ctx.strokeStyle = "rgba(180, 195, 210, 0.22)";
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(wx + 12, wy + 10); ctx.lineTo(wx + 52, wy + 58);
+              ctx.moveTo(wx + 32, wy + 34); ctx.lineTo(wx + 70, wy + 22);
+              ctx.stroke();
+            }
           });
         });
 
-        // Ground floor metal roll-up shutter (ประตูม้วนเหล็ก)
-        ctx.fillStyle = "#3a4048";
+        // Ground floor heavily rusted & weathered metal roll-up shutter (ประตูม้วนเหล็กขึ้นสนิม)
+        ctx.fillStyle = "#2a2e33";
         ctx.fillRect(26, 396, 204, 116);
         for (let sy = 402; sy < 512; sy += 7) {
-          ctx.fillStyle = sy % 14 === 0 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.24)";
+          ctx.fillStyle = sy % 14 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.34)";
           ctx.fillRect(28, sy, 200, 2);
         }
-        // Subtle weathered graffiti/rust at bottom of shutter
-        ctx.fillStyle = "rgba(95, 52, 34, 0.25)";
-        ctx.fillRect(26, 488, 204, 24);
+        // Heavy rust patches & street-splash grime along bottom of shutter
+        for (let i = 0; i < 18; i++) {
+          ctx.fillStyle = `rgba(92, 44, 24, ${(0.22 + r() * 0.28).toFixed(2)})`;
+          ctx.fillRect(26 + r() * 170, 440 + r() * 68, 16 + r() * 42, 8 + r() * 20);
+        }
+        const splash = ctx.createLinearGradient(0, 472, 0, 512);
+        splash.addColorStop(0, "rgba(16, 14, 12, 0)");
+        splash.addColorStop(1, "rgba(16, 14, 12, 0.65)");
+        ctx.fillStyle = splash;
+        ctx.fillRect(26, 472, 204, 40);
 
         const tex = new THREE.CanvasTexture(c);
         return tex;
@@ -2806,22 +2875,22 @@
         road.position.set(-13.2, 0.01, 0);
         extGroup.add(road);
 
-        // 2) 6 Distinct 3D Thai Shophouses (ตึกแถว 3–4 ชั้น) across the soi
+        // 2) 6 Distinct Weathered & Dilapidated 3D Thai Shophouses (ตึกแถวเก่าโทรม 3–4 ชั้น)
         const shophouseConfigs = [
-          { z: -15.0, w: 5.8, h: 11.4, base: "#8b8579", trim: "#68635a", awning: 0x2c5268, sign: 0x2563eb, tank: true },
-          { z:  -9.0, w: 5.8, h: 10.2, base: "#7e8580", trim: "#5d635e", awning: 0x7c3528, sign: 0xd97706, tank: false },
-          { z:  -3.0, w: 5.8, h: 12.6, base: "#9a8975", trim: "#736657", awning: 0x2f5e48, sign: 0x16a34a, tank: true },
-          { z:   3.0, w: 5.8, h: 10.8, base: "#828894", trim: "#5c626d", awning: 0x5c3648, sign: 0xdc2626, tank: false },
-          { z:   9.0, w: 5.8, h: 11.8, base: "#8f8376", trim: "#696055", awning: 0x2c4b66, sign: 0x0ea5e9, tank: true },
-          { z:  15.0, w: 5.8, h:  9.8, base: "#7c807c", trim: "#595d59", awning: 0x6b4b2a, sign: 0xeab308, tank: false },
+          { z: -15.0, w: 5.8, h: 11.4, base: "#5b564e", trim: "#3e3b35", awning: 0x26343c, sign: 0x26466d, tank: true },
+          { z:  -9.0, w: 5.8, h: 10.2, base: "#515652", trim: "#393d3a", awning: 0x4b2a24, sign: 0x7c4e24, tank: false },
+          { z:  -3.0, w: 5.8, h: 12.6, base: "#62574a", trim: "#433b32", awning: 0x273b32, sign: 0x24533a, tank: true },
+          { z:   3.0, w: 5.8, h: 10.8, base: "#50545b", trim: "#383b41", awning: 0x3d2a33, sign: 0x6e2b2b, tank: false },
+          { z:   9.0, w: 5.8, h: 11.8, base: "#5a5249", trim: "#3f3932", awning: 0x243340, sign: 0x275368, tank: true },
+          { z:  15.0, w: 5.8, h:  9.8, base: "#4d514e", trim: "#353836", awning: 0x463626, sign: 0x6b5825, tank: false },
         ];
 
-        const concreteMat = makeExtMat({ color: 0x6c7076 });
-        const darkMetalMat = makeExtMat({ color: 0x2d333b });
-        const acBodyMat = makeExtMat({ color: 0xb5bcc2 });
-        const tankMat = makeExtMat({ color: 0x3b6ea5 });
+        const concreteMat = makeExtMat({ color: 0x4e5257 });
+        const darkMetalMat = makeExtMat({ color: 0x23272d });
+        const acBodyMat = makeExtMat({ color: 0x767c82 });
+        const tankMat = makeExtMat({ color: 0x354d63 });
 
-        const litWinMat = new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.72 });
+        const litWinMat = new THREE.MeshBasicMaterial({ color: 0xd9a862, transparent: true, opacity: 0.62 });
         const neonSignMats = [];
         const bldgRand = seededRand(818);
 
@@ -2832,7 +2901,7 @@
           bGroup.position.set(frontX - depth / 2, 0, cfg.z);
 
           const facadeTex = makeShophouseFacadeTex(300 + idx * 17, cfg.base, cfg.trim);
-          const facadeMat = makeExtMat({ map: facadeTex, color: 0xdedede });
+          const facadeMat = makeExtMat({ map: facadeTex, color: 0xbcbab5 });
           const sideMat = makeExtMat({ color: cfg.trim });
 
           // Main shophouse block (facade faces +X toward the store)
@@ -2998,87 +3067,257 @@
           extGroup.add(new THREE.Line(wireGeo, wireMat));
         });
 
-        // 4) Parked 3D Scooter / Motorbike near the storefront curb
+        // 4) Realistic Parked 3D Thai Scooter / Motorbike near the storefront curb
         const bike = new THREE.Group();
-        const bikeRedMat = makeExtMat({ color: 0xb8292f });
-        const tireMat = makeExtMat({ color: 0x1a1d22 });
-        const bikeBody = new THREE.Mesh(extBoxGeo, bikeRedMat);
-        bikeBody.scale.set(0.46, 0.42, 1.25);
-        bikeBody.position.set(0, 0.56, 0);
-        bike.add(bikeBody);
-        const bikeFront = new THREE.Mesh(extBoxGeo, bikeRedMat);
-        bikeFront.scale.set(0.42, 0.68, 0.28);
-        bikeFront.position.set(0, 0.78, -0.52);
-        bikeFront.rotation.x = 0.22;
-        bike.add(bikeFront);
-        const seat = new THREE.Mesh(extBoxGeo, tireMat);
-        seat.scale.set(0.36, 0.12, 0.72);
-        seat.position.set(0, 0.80, 0.14);
-        bike.add(seat);
-        const handlebar = new THREE.Mesh(extBoxGeo, darkMetalMat);
-        handlebar.scale.set(0.68, 0.05, 0.05);
-        handlebar.position.set(0, 1.08, -0.45);
-        bike.add(handlebar);
-        [-0.56, 0.56].forEach((wz) => {
-          const wheel = new THREE.Mesh(extCylGeo, tireMat);
-          wheel.rotation.z = Math.PI / 2;
-          wheel.scale.set(0.28, 0.12, 0.28);
-          wheel.position.set(0, 0.28, wz);
-          bike.add(wheel);
+        const bikePaintMat = makeExtMat({ color: 0x742327 }); // Dusty weathered dark red
+        const bikeTrimMat = makeExtMat({ color: 0x22262c });
+        const bikeChromeMat = makeExtMat({ color: 0x8f98a2 });
+        const bikeSeatMat = makeExtMat({ color: 0x1c1a19 });
+        const tireMat = makeExtMat({ color: 0x17191d });
+        const bikeLightMat = makeExtMat({ color: 0xb8c4cc });
+        const bikeTailMat = makeExtMat({ color: 0x8a1c1c });
+
+        // Front & Rear wheels with rubber tires + alloy rims + hubs
+        const wheelGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.095, 12);
+        const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.102, 10);
+        const hubGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.115, 8);
+        [-0.58, 0.56].forEach((wz) => {
+          const tire = new THREE.Mesh(wheelGeo, tireMat);
+          tire.rotation.z = Math.PI / 2;
+          tire.position.set(0, 0.27, wz);
+          bike.add(tire);
+          const rim = new THREE.Mesh(rimGeo, bikeChromeMat);
+          rim.rotation.z = Math.PI / 2;
+          rim.position.set(0, 0.27, wz);
+          bike.add(rim);
+          const hub = new THREE.Mesh(hubGeo, darkMetalMat);
+          hub.rotation.z = Math.PI / 2;
+          hub.position.set(0, 0.27, wz);
+          bike.add(hub);
         });
+
+        // Front fork tubes & front fender mudguard
+        [-0.075, 0.075].forEach((fx) => {
+          const fork = new THREE.Mesh(extCylGeo, bikeChromeMat);
+          fork.scale.set(0.022, 0.66, 0.022);
+          fork.position.set(fx, 0.56, -0.50);
+          fork.rotation.x = 0.28;
+          bike.add(fork);
+        });
+        const frontFender = new THREE.Mesh(extBoxGeo, bikePaintMat);
+        frontFender.scale.set(0.16, 0.07, 0.36);
+        frontFender.position.set(0, 0.50, -0.58);
+        frontFender.rotation.x = -0.25;
+        bike.add(frontFender);
+
+        // Step-through underbone frame, engine block & footboard
+        const floorboard = new THREE.Mesh(extBoxGeo, bikeTrimMat);
+        floorboard.scale.set(0.36, 0.06, 0.52);
+        floorboard.position.set(0, 0.33, -0.14);
+        bike.add(floorboard);
+        const engineBlock = new THREE.Mesh(extBoxGeo, darkMetalMat);
+        engineBlock.scale.set(0.26, 0.24, 0.36);
+        engineBlock.position.set(0, 0.36, 0.14);
+        bike.add(engineBlock);
+
+        // Front legshield fairing (บังลมหน้า) + steering cowl + circular headlight
+        const legShield = new THREE.Mesh(extBoxGeo, bikePaintMat);
+        legShield.scale.set(0.42, 0.58, 0.14);
+        legShield.position.set(0, 0.66, -0.42);
+        legShield.rotation.x = 0.22;
+        bike.add(legShield);
+        const frontCowl = new THREE.Mesh(extBoxGeo, bikePaintMat);
+        frontCowl.scale.set(0.28, 0.20, 0.22);
+        frontCowl.position.set(0, 0.98, -0.44);
+        bike.add(frontCowl);
+        const headlight = new THREE.Mesh(extCylGeo, bikeLightMat);
+        headlight.rotation.x = Math.PI / 2;
+        headlight.scale.set(0.085, 0.06, 0.085);
+        headlight.position.set(0, 0.97, -0.54);
+        bike.add(headlight);
+
+        // Handlebars, rubber grips & twin side mirrors
+        const handlebar = new THREE.Mesh(extCylGeo, darkMetalMat);
+        handlebar.rotation.z = Math.PI / 2;
+        handlebar.scale.set(0.018, 0.68, 0.018);
+        handlebar.position.set(0, 1.03, -0.39);
+        bike.add(handlebar);
+        [-0.28, 0.28].forEach((mx) => {
+          const stem = new THREE.Mesh(extCylGeo, darkMetalMat);
+          stem.scale.set(0.008, 0.18, 0.008);
+          stem.position.set(mx, 1.12, -0.39);
+          stem.rotation.z = mx > 0 ? -0.25 : 0.25;
+          bike.add(stem);
+          const mirror = new THREE.Mesh(extBoxGeo, bikeTrimMat);
+          mirror.scale.set(0.11, 0.065, 0.025);
+          mirror.position.set(mx * 1.15, 1.21, -0.39);
+          bike.add(mirror);
+        });
+
+        // Sculpted rear body side panels, stepped dual-seat saddle & rear grab rail
+        const rearBody = new THREE.Mesh(extBoxGeo, bikePaintMat);
+        rearBody.scale.set(0.36, 0.28, 0.82);
+        rearBody.position.set(0, 0.62, 0.28);
+        rearBody.rotation.x = -0.10;
+        bike.add(rearBody);
+        const seat = new THREE.Mesh(extBoxGeo, bikeSeatMat);
+        seat.scale.set(0.31, 0.13, 0.72);
+        seat.position.set(0, 0.79, 0.22);
+        seat.rotation.x = -0.06;
+        bike.add(seat);
+        const grabRail = new THREE.Mesh(extBoxGeo, bikeChromeMat);
+        grabRail.scale.set(0.30, 0.035, 0.14);
+        grabRail.position.set(0, 0.83, 0.64);
+        bike.add(grabRail);
+
+        // Exhaust muffler pipe, rear shocks, taillight, license plate & kickstand
+        const exhaust = new THREE.Mesh(extCylGeo, bikeChromeMat);
+        exhaust.rotation.x = Math.PI / 2 - 0.14;
+        exhaust.scale.set(0.048, 0.66, 0.048);
+        exhaust.position.set(0.19, 0.34, 0.42);
+        bike.add(exhaust);
+        const taillight = new THREE.Mesh(extBoxGeo, bikeTailMat);
+        taillight.scale.set(0.16, 0.09, 0.05);
+        taillight.position.set(0, 0.70, 0.70);
+        bike.add(taillight);
+        const plate = new THREE.Mesh(extBoxGeo, bikeLightMat);
+        plate.scale.set(0.14, 0.11, 0.015);
+        plate.position.set(0, 0.56, 0.72);
+        plate.rotation.x = -0.25;
+        bike.add(plate);
+        const kickstand = new THREE.Mesh(extCylGeo, darkMetalMat);
+        kickstand.scale.set(0.012, 0.34, 0.012);
+        kickstand.position.set(-0.16, 0.16, 0.05);
+        kickstand.rotation.z = 0.36;
+        bike.add(kickstand);
+
         bike.position.set(-8.85, 0.16, 1.65);
-        bike.rotation.y = 0.28;
+        bike.rotation.set(0, 0.28, 0.09); // Slight lean onto kickstand!
         extGroup.add(bike);
 
-        // 5) Abandoned 3D Sedan parked across the street
+        // 5) Realistic Abandoned 3D Sedan parked across the street
         const car = new THREE.Group();
-        const carPaintMat = makeExtMat({ color: 0x525c68 });
-        const carGlassMat = makeExtMat({ color: 0x1a2634 });
-        const carLower = new THREE.Mesh(extBoxGeo, carPaintMat);
-        carLower.scale.set(1.78, 0.66, 4.1);
-        carLower.position.y = 0.58;
-        car.add(carLower);
-        const carCabin = new THREE.Mesh(extBoxGeo, carPaintMat);
-        carCabin.scale.set(1.56, 0.56, 2.05);
-        carCabin.position.set(0, 1.16, -0.15);
-        car.add(carCabin);
-        const carWindshield = new THREE.Mesh(extBoxGeo, carGlassMat);
-        carWindshield.scale.set(1.60, 0.44, 1.85);
-        carWindshield.position.set(0, 1.14, -0.15);
-        car.add(carWindshield);
-        [[-0.86, 1.25], [0.86, 1.25], [-0.86, -1.25], [0.86, -1.25]].forEach(([wx, wz]) => {
-          const w = new THREE.Mesh(extCylGeo, tireMat);
-          w.rotation.z = Math.PI / 2;
-          w.scale.set(0.32, 0.22, 0.32);
-          w.position.set(wx, 0.32, wz);
-          car.add(w);
+        const carPaintMat = makeExtMat({ color: 0x434a52 }); // Dusty slate-silver paint
+        const carBumperMat = makeExtMat({ color: 0x202429 });
+        const carGlassMat = makeExtMat({ color: 0x16202a });
+        const carRimMat = makeExtMat({ color: 0x879099 });
+        const carHeadMat = makeExtMat({ color: 0xaab4be });
+        const carTailMat = makeExtMat({ color: 0x7c1d1d });
+
+        // Main lower body chassis (mid-section)
+        const carMid = new THREE.Mesh(extBoxGeo, carPaintMat);
+        carMid.scale.set(1.74, 0.58, 2.25);
+        carMid.position.set(0, 0.62, -0.05);
+        car.add(carMid);
+
+        // Slightly sloped front hood & rear trunk deck
+        const carHood = new THREE.Mesh(extBoxGeo, carPaintMat);
+        carHood.scale.set(1.68, 0.48, 1.18);
+        carHood.position.set(0, 0.56, 1.48);
+        carHood.rotation.x = 0.07;
+        car.add(carHood);
+        const carTrunk = new THREE.Mesh(extBoxGeo, carPaintMat);
+        carTrunk.scale.set(1.66, 0.50, 0.92);
+        carTrunk.position.set(0, 0.60, -1.52);
+        carTrunk.rotation.x = -0.05;
+        car.add(carTrunk);
+
+        // Front & Rear bumpers + front radiator grille + headlights + taillights + license plates
+        const frontBumper = new THREE.Mesh(extBoxGeo, carBumperMat);
+        frontBumper.scale.set(1.76, 0.26, 0.22);
+        frontBumper.position.set(0, 0.36, 2.04);
+        car.add(frontBumper);
+        const rearBumper = new THREE.Mesh(extBoxGeo, carBumperMat);
+        rearBumper.scale.set(1.74, 0.26, 0.20);
+        rearBumper.position.set(0, 0.38, -1.96);
+        car.add(rearBumper);
+        const grille = new THREE.Mesh(extBoxGeo, carBumperMat);
+        grille.scale.set(0.76, 0.17, 0.06);
+        grille.position.set(0, 0.58, 2.06);
+        car.add(grille);
+        [-0.60, 0.60].forEach((lx) => {
+          const hl = new THREE.Mesh(extBoxGeo, carHeadMat);
+          hl.scale.set(0.32, 0.14, 0.08);
+          hl.position.set(lx, 0.59, 2.04);
+          car.add(hl);
+          const tl = new THREE.Mesh(extBoxGeo, carTailMat);
+          tl.scale.set(0.34, 0.14, 0.06);
+          tl.position.set(lx, 0.66, -1.97);
+          car.add(tl);
         });
-        car.position.set(-15.1, 0.02, -4.4);
-        car.rotation.y = 0.06;
+
+        // Sculpted roof & tapered cabin greenhouse (with angled windshield & rear window)
+        const carRoof = new THREE.Mesh(extBoxGeo, carPaintMat);
+        carRoof.scale.set(1.42, 0.08, 1.54);
+        carRoof.position.set(0, 1.36, -0.22);
+        car.add(carRoof);
+        const carCabinCore = new THREE.Mesh(extBoxGeo, carGlassMat);
+        carCabinCore.scale.set(1.48, 0.44, 1.56);
+        carCabinCore.position.set(0, 1.12, -0.22);
+        car.add(carCabinCore);
+        // Angled front windshield & rear window glass
+        const frontGlass = new THREE.Mesh(extBoxGeo, carGlassMat);
+        frontGlass.scale.set(1.42, 0.56, 0.06);
+        frontGlass.position.set(0, 1.10, 0.72);
+        frontGlass.rotation.x = -0.66;
+        car.add(frontGlass);
+        const rearGlass = new THREE.Mesh(extBoxGeo, carGlassMat);
+        rearGlass.scale.set(1.40, 0.56, 0.06);
+        rearGlass.position.set(0, 1.11, -1.16);
+        rearGlass.rotation.x = 0.64;
+        car.add(rearGlass);
+        // B-pillars & side mirrors
+        [-0.75, 0.75].forEach((px) => {
+          const bPillar = new THREE.Mesh(extBoxGeo, carBumperMat);
+          bPillar.scale.set(0.05, 0.46, 0.12);
+          bPillar.position.set(px, 1.12, -0.18);
+          car.add(bPillar);
+          const mirror = new THREE.Mesh(extBoxGeo, carPaintMat);
+          mirror.scale.set(0.16, 0.09, 0.11);
+          mirror.position.set(px > 0 ? 0.92 : -0.92, 0.94, 0.58);
+          car.add(mirror);
+        });
+
+        // 4 Wheels with rubber tires + alloy rims
+        const carTireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.21, 12);
+        const carRimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.225, 10);
+        [[-0.84, 1.32], [0.84, 1.32], [-0.84, -1.26], [0.84, -1.26]].forEach(([wx, wz]) => {
+          const tire = new THREE.Mesh(carTireGeo, tireMat);
+          tire.rotation.z = Math.PI / 2;
+          tire.position.set(wx, 0.32, wz);
+          car.add(tire);
+          const rim = new THREE.Mesh(carRimGeo, carRimMat);
+          rim.rotation.z = Math.PI / 2;
+          rim.position.set(wx, 0.32, wz);
+          car.add(rim);
+        });
+
+        car.position.set(-15.0, 0.02, -4.4);
+        car.rotation.y = 0.08;
         extGroup.add(car);
 
         scene.add(extGroup);
 
-        // Update exterior lighting & emissives dynamically with Time of Day
+        // Update exterior lighting & emissives dynamically with Time of Day (muted gloomy overcast tone)
         const tmpSkyTint = new THREE.Color();
-        const extNightTint = new THREE.Color(0x182234);
-        const extDuskTint = new THREE.Color(0x52362d);
-        const extDayTint = new THREE.Color(0x98aab8);
+        const extNightTint = new THREE.Color(0x141c2a);
+        const extDuskTint = new THREE.Color(0x46302a);
+        const extDayTint = new THREE.Color(0x68727b);
 
         function update(dayAmt, twilight, nightAmt) {
           tmpSkyTint.copy(extNightTint).lerp(extDuskTint, twilight).lerp(extDayTint, dayAmt);
-          const ambStrength = 0.24 + twilight * 0.24 + dayAmt * 0.72;
+          const ambStrength = 0.22 + twilight * 0.22 + dayAmt * 0.56;
           for (let i = 0; i < extAmbientMats.length; i++) {
             const m = extAmbientMats[i];
             m.emissive.copy(m.userData.baseColor).multiply(tmpSkyTint);
             m.emissiveIntensity = ambStrength;
           }
           const nightFactor = Math.max(0, Math.min(1, nightAmt * 0.95 + twilight * 0.8));
-          litWinMat.opacity = Math.max(0.06, nightFactor * 0.82);
-          lampGlowMat.opacity = nightFactor * 0.88;
-          lampBulbMat.color.setHex(nightFactor > 0.15 ? 0xffd280 : 0x6b7280);
+          litWinMat.opacity = Math.max(0.05, nightFactor * 0.72);
+          lampGlowMat.opacity = nightFactor * 0.85;
+          lampBulbMat.color.setHex(nightFactor > 0.15 ? 0xffd280 : 0x5c646e);
           neonSignMats.forEach((sm) => {
-            sm.emissiveIntensity = 0.12 + nightFactor * 0.72;
+            sm.emissiveIntensity = 0.08 + nightFactor * 0.58;
           });
         }
 
@@ -3124,10 +3363,192 @@
       scene.add(pillar);
 
       // =========================================================================
-      // 6. CHECKOUT COUNTER
+      // 6. CHECKOUT COUNTER (Detailed Laminated Panel, Formica Top & POS Textures)
       // =========================================================================
-      const counterMat = new THREE.MeshLambertMaterial({ color: 0x6c7278 });
-      const counterTopMat = new THREE.MeshPhongMaterial({ color: 0x9aa0a6, shininess: 28 });
+      function makeCounterBodyTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        const r = seededRand(611);
+        // Dark brushed charcoal-slate laminated paneling
+        ctx.fillStyle = "#3c434d";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 480; i++) {
+          const v = 46 + Math.floor(r() * 28);
+          ctx.fillStyle = `rgba(${v},${v + 4},${v + 9},0.28)`;
+          ctx.fillRect(r() * 256, r() * 256, 12 + r() * 34, 1.5);
+        }
+        // Subtle Thai convenience-store accent stripes near top edge
+        ctx.fillStyle = "#166534"; ctx.fillRect(0, 14, 256, 7);
+        ctx.fillStyle = "#c2410c"; ctx.fillRect(0, 22, 256, 5);
+        ctx.fillStyle = "#991b1b"; ctx.fillRect(0, 28, 256, 4);
+        // Vertical laminate cabinet panel seams & stainless divider strips
+        [64, 128, 192].forEach((sx) => {
+          ctx.fillStyle = "rgba(10, 14, 20, 0.55)";
+          ctx.fillRect(sx - 1, 34, 3, 186);
+          ctx.fillStyle = "rgba(210, 222, 235, 0.14)";
+          ctx.fillRect(sx + 2, 34, 1.5, 186);
+        });
+        // Subtle grime & dust gradient near base
+        const grime = ctx.createLinearGradient(0, 150, 0, 256);
+        grime.addColorStop(0, "rgba(15, 18, 22, 0)");
+        grime.addColorStop(1, "rgba(10, 12, 16, 0.52)");
+        ctx.fillStyle = grime;
+        ctx.fillRect(0, 150, 256, 106);
+        // Brushed stainless kickplate with shoe scuffs
+        ctx.fillStyle = "#525b66";
+        ctx.fillRect(0, 222, 256, 34);
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(0, 222, 256, 2);
+        for (let i = 0; i < 24; i++) {
+          ctx.fillStyle = "rgba(18, 20, 24, 0.42)";
+          ctx.fillRect(r() * 240, 228 + r() * 22, 8 + r() * 18, 2 + r() * 3);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.repeat.set(1.5, 1);
+        return tex;
+      }
+
+      function makeCounterTopTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        const r = seededRand(612);
+        // Speckled Formica / stone-laminate countertop
+        ctx.fillStyle = "#7e8690";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 1600; i++) {
+          const v = 90 + Math.floor(r() * 78);
+          ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},0.34)`;
+          ctx.fillRect(r() * 256, r() * 256, 2, 2);
+        }
+        // Subtle counter edge bevel & surface wear scratches
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, 248, 248);
+        ctx.strokeStyle = "rgba(30, 36, 44, 0.22)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 22; i++) {
+          const sx = r() * 256, sy = r() * 256;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + (r() - 0.5) * 44, sy + (r() - 0.5) * 24);
+          ctx.stroke();
+        }
+        // Faint coffee ring stain & dark barcode scanner pad
+        ctx.strokeStyle = "rgba(76, 46, 26, 0.24)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(178, 128, 18, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#262d36";
+        ctx.fillRect(88, 102, 42, 42);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(88, 102, 42, 42);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1.4, 1);
+        return tex;
+      }
+
+      function makePosScreenTexture() {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 96;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#0b221c";
+        ctx.fillRect(0, 0, 128, 96);
+        ctx.fillStyle = "#14532d";
+        ctx.fillRect(6, 6, 116, 16);
+        ctx.fillStyle = "#4ade80";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText("POS-01 OFFLINE", 12, 17);
+        ctx.fillStyle = "rgba(74, 222, 128, 0.35)";
+        for (let y = 30; y < 80; y += 11) {
+          ctx.fillRect(10, y, 64, 5);
+          ctx.fillRect(86, y, 28, 5);
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeShelfMetalTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        const r = seededRand(613);
+        // Powder-coated brushed grey steel with dust & edge wear
+        ctx.fillStyle = "#7a848e";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 420; i++) {
+          const v = 96 + Math.floor(r() * 48);
+          ctx.fillStyle = `rgba(${v},${v + 3},${v + 6},0.25)`;
+          ctx.fillRect(r() * 256, r() * 256, 16 + r() * 40, 1.5);
+        }
+        // Panel seam lines & subtle rust/dust patches along edges
+        ctx.strokeStyle = "rgba(28, 34, 42, 0.38)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(3, 3, 250, 250);
+        for (let i = 0; i < 16; i++) {
+          ctx.fillStyle = "rgba(88, 64, 46, 0.22)";
+          ctx.fillRect(r() * 240, r() * 240, 10 + r() * 22, 6 + r() * 14);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 1);
+        return tex;
+      }
+
+      function makeCoolerCabinetTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext("2d");
+        const r = seededRand(614);
+        // Brushed dark gunmetal refrigeration steel
+        ctx.fillStyle = "#222933";
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 360; i++) {
+          const v = 24 + Math.floor(r() * 28);
+          ctx.fillStyle = `rgba(${v},${v + 4},${v + 8},0.35)`;
+          ctx.fillRect(r() * 256, r() * 256, 20 + r() * 40, 1.5);
+        }
+        // Horizontal compressor louver ventilation grille at bottom
+        ctx.fillStyle = "#11161d";
+        ctx.fillRect(16, 188, 224, 54);
+        for (let gy = 194; gy < 238; gy += 6) {
+          ctx.fillStyle = "#36404d";
+          ctx.fillRect(22, gy, 212, 2);
+        }
+        // Subtle safety/voltage sticker on side panel
+        ctx.fillStyle = "#eab308";
+        ctx.fillRect(200, 152, 26, 18);
+        ctx.fillStyle = "#111827";
+        ctx.fillRect(204, 156, 18, 3);
+        ctx.fillRect(204, 162, 12, 3);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeBasketMeshTexture() {
+        const c = document.createElement("canvas");
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#9b2424";
+        ctx.fillRect(0, 0, 128, 128);
+        // Molded ventilated plastic basket grid slots
+        ctx.fillStyle = "#4a0e0e";
+        for (let y = 10; y < 118; y += 14) {
+          for (let x = 8; x < 120; x += 14) {
+            ctx.fillRect(x, y, 8, 9);
+          }
+        }
+        ctx.strokeStyle = "rgba(255, 210, 210, 0.16)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(2, 2, 124, 124);
+        return new THREE.CanvasTexture(c);
+      }
+
+      const counterMat = new THREE.MeshPhongMaterial({ map: makeCounterBodyTexture(), shininess: 18 });
+      const counterTopMat = new THREE.MeshPhongMaterial({ map: makeCounterTopTexture(), shininess: 34 });
 
       function buildCounterBlock(x, z, w, d) {
         const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.92, d), counterMat);
@@ -3142,7 +3563,7 @@
       buildCounterBlock(-5.1, 6.2, 2.2, 1.15);
       buildCounterBlock(-4.2, 7.6, 0.95, 1.9);
 
-      const posMat = new THREE.MeshLambertMaterial({ color: 0x1b2128 });
+      const posMat = new THREE.MeshPhongMaterial({ color: 0x1e252e, shininess: 30 });
       const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), posMat);
       posBase.position.set(-5.3, 1.06, 6.1);
       scene.add(posBase);
@@ -3152,7 +3573,7 @@
       scene.add(posScreen);
       const posGlow = new THREE.Mesh(
         new THREE.PlaneGeometry(0.30, 0.22),
-        new THREE.MeshBasicMaterial({ color: 0x12382c })
+        new THREE.MeshBasicMaterial({ map: makePosScreenTexture() })
       );
       posGlow.position.set(-5.3, 1.28, 6.05);
       posGlow.rotation.x = -0.18;
@@ -3166,7 +3587,7 @@
         makeShelfProductsTexture(1),
         makeShelfProductsTexture(2),
       ];
-      const shelfFrameMat = new THREE.MeshPhongMaterial({ color: 0x869099, shininess: 24 });
+      const shelfFrameMat = new THREE.MeshPhongMaterial({ map: makeShelfMetalTexture(), shininess: 26 });
 
       function buildGondola(x, z, lengthZ, height = 1.85, variant = 0) {
         const widthX = 1.12;
@@ -3199,9 +3620,9 @@
       buildGondola( 4.3,  2.2, 4.4, 1.78, 2);
 
       // =========================================================================
-      // 8. BEVERAGE COOLERS (Dimmer atmospheric emissive glow)
+      // 8. BEVERAGE COOLERS (Dimmer atmospheric emissive glow + Louvered Cabinet Texture)
       // =========================================================================
-      const coolerBodyMat = new THREE.MeshLambertMaterial({ color: 0x202730 });
+      const coolerBodyMat = new THREE.MeshPhongMaterial({ map: makeCoolerCabinetTexture(), shininess: 24 });
       const coolerHeaderMat = new THREE.MeshBasicMaterial({ color: 0x5ab2db });
       const coolerDoorTextures = [0, 1, 2, 3].map((i) => makeCoolerDoorTexture(i));
 
@@ -3268,9 +3689,9 @@
         scene.add(m);
       });
 
-      // Overturned convenience store shopping basket (properly shaded, no glowing wireframe!)
+      // Overturned convenience store shopping basket (with ventilated molded plastic texture!)
       const basketGroup = new THREE.Group();
-      const basketPlasticMat = new THREE.MeshLambertMaterial({ color: 0x992626 });
+      const basketPlasticMat = new THREE.MeshLambertMaterial({ map: makeBasketMeshTexture() });
       const basketHandleMat = new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 45 });
       const bw = 0.52, bh = 0.30, bd = 0.38, bt = 0.025;
       const bBottom = new THREE.Mesh(new THREE.BoxGeometry(bw, bt, bd), basketPlasticMat);
@@ -4279,13 +4700,11 @@
 
       const gyroToggleEl = document.getElementById("gyro-toggle");
       const gyroTitleEl = document.getElementById("gyro-title");
-      const gyroSubEl = document.getElementById("gyro-sub");
 
       function updateGyroUI() {
         gyroToggleEl.classList.toggle("gyro-on", gyro.enabled);
         gyroToggleEl.setAttribute("aria-checked", String(gyro.enabled));
-        gyroTitleEl.textContent = gyro.enabled ? "GYRO MODE" : "TOUCH PAN";
-        gyroSubEl.textContent = gyro.enabled ? t("gyroSubOn") : t("gyroSubOff");
+        gyroTitleEl.textContent = gyro.enabled ? "GYRO ON" : "GYRO OFF";
       }
 
       async function setGyroEnabled(wantEnable) {
@@ -4475,10 +4894,31 @@
         showToast(currentLang === "en" ? `Bound key: ${formatBindCode(code)}` : `ตั้งค่าปุ่มสำเร็จ: ${formatBindCode(code)}`);
       }
 
+      const crouchLabelEl = document.getElementById("crouch-label");
+      const meleeLabelEl = document.getElementById("melee-label");
+      const bagLabelEl = document.getElementById("bag-label");
+      const flashLabelEl = document.getElementById("flash-label");
+
+      function formatHudKey(code) {
+        if (!code) return "-";
+        if (code === "Mouse0") return "LMB";
+        if (code === "Mouse1") return "MMB";
+        if (code === "Mouse2") return "RMB";
+        return formatBindCode(code);
+      }
+
       function updateKeybindHints() {
+        if (crouchLabelEl) crouchLabelEl.textContent = `${t("hudCrouch")} (${formatHudKey(keybinds.crouch)})`;
+        if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudMelee")} (${formatHudKey(keybinds.melee)})`;
+        if (bagLabelEl) bagLabelEl.textContent = `${t("hudBag")} (${formatHudKey(keybinds.bag)})`;
+        if (flashLabelEl) flashLabelEl.textContent = `${t("hudFlash")} (${formatHudKey(keybinds.flashlight)})`;
+        if (throwLabelEl) {
+          const throwText = player.equippedThrow ? t("hudThrowReady") : t("hudThrow");
+          throwLabelEl.textContent = `${throwText} (${formatHudKey(keybinds.throw)})`;
+        }
         if (!focusedLoot) {
           pickupItemNameEl.textContent = t("pickupEmpty");
-          pickupSubEl.textContent = t("pickupIdle", { key: formatBindCode(keybinds.pickup) });
+          pickupSubEl.textContent = t("pickupIdle", { key: formatHudKey(keybinds.pickup) });
         }
       }
 
@@ -4596,15 +5036,16 @@
       }
 
       function updateEquippedUI() {
+        const throwKey = formatHudKey(keybinds.throw);
         if (player.equippedThrow) {
           equippedNameEl.textContent = player.equippedThrow.name;
           equippedPillEl.classList.add("visible");
           btnThrow.classList.add("equipped");
-          throwLabelEl.textContent = t("hudThrowReady");
+          throwLabelEl.textContent = `${t("hudThrowReady")} (${throwKey})`;
         } else {
           equippedPillEl.classList.remove("visible");
           btnThrow.classList.remove("equipped");
-          throwLabelEl.textContent = t("hudThrow");
+          throwLabelEl.textContent = `${t("hudThrow")} (${throwKey})`;
         }
       }
 
@@ -5095,7 +5536,7 @@
         });
 
         gameoverOverlay.classList.add("hidden");
-        statusBannerEl.textContent = "SCAVENGE SUPPLIES — MOVE QUIETLY";
+        statusBannerEl.textContent = "";
         statusBannerEl.className = "";
         showToast("เริ่มสำรวจใหม่ — ระวังผู้ติดเชื้อ!");
       }
@@ -5917,7 +6358,7 @@
             statusBannerEl.className = "warn";
             vignetteEl.classList.remove("danger");
           } else {
-            statusBannerEl.textContent = "SCAVENGE SUPPLIES — MOVE QUIETLY";
+            statusBannerEl.textContent = "";
             statusBannerEl.className = "";
             vignetteEl.classList.remove("danger");
           }
