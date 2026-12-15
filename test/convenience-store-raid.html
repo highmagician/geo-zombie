@@ -4550,6 +4550,8 @@
           lureTimer: 0,
           loudTarget: new THREE.Vector3(x, 0, z),
           loudTimer: 0,
+          lastSeenPos: new THREE.Vector3(x, 0, z),
+          lastSeenTimer: 0,
           soundCooldown: Math.random() * 0.6,
           loseSightTimer: 0,
           knockVelX: 0,
@@ -6355,6 +6357,7 @@
           z.state = "idle";
           z.lureTimer = 0;
           z.loudTimer = 0;
+          z.lastSeenTimer = 0;
           z.soundCooldown = Math.random() * 0.6;
           z.loseSightTimer = 0;
           z.knockTimer = 0;
@@ -7154,6 +7157,7 @@
           const zDot = (Math.sin(z.group.rotation.y) * dx + Math.cos(z.group.rotation.y) * dz) / Math.max(0.001, dist);
           const hasLOS = clearSight && zDot >= 0.57;
           if (z.loudTimer > 0) z.loudTimer = Math.max(0, z.loudTimer - dt);
+          if (z.lastSeenTimer > 0) z.lastSeenTimer = Math.max(0, z.lastSeenTimer - dt);
           if (z.soundCooldown > 0) z.soundCooldown -= dt;
 
           // Flashlight beam indicator (for HUD warning only)
@@ -7172,11 +7176,16 @@
           // Strict 4-Tier Zombie Movement Priority:
           // 1) Sprint/chase player when in LOS within ~4m
           // 2) Walk straight toward loud sound origin (no obstacle avoidance, mindless)
-          // 3) Walk toward player when in LOS within ~8m
+          // 3) Walk toward player when in LOS within ~8m (or continue to last-seen spot until reached)
           // 4) Stand still alternating with random wander intermittently
           const p1SprintLOS = gameActive && hasLOS && dist <= 4.2;
           const p2LoudSound = gameActive && z.loudTimer > 0;
           const p3WalkLOS = gameActive && hasLOS && dist <= 8.2;
+          if (p1SprintLOS || p3WalkLOS) {
+            z.lastSeenPos.set(player.pos.x, 0, player.pos.z);
+            z.lastSeenTimer = 6.5;
+          }
+          const p3LastSeen = gameActive && z.lastSeenTimer > 0;
 
           z.luredByNoise = !p1SprintLOS && p2LoudSound;
 
@@ -7259,11 +7268,11 @@
 
             if (z.soundCooldown <= 0) {
               emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
-                strength: 0.26,
-                radius: 6.0,
-                maxAge: 0.65,
+                strength: 0.44,
+                radius: 7.5,
+                maxAge: 0.72,
               });
-              z.soundCooldown = 0.65;
+              z.soundCooldown = 0.62;
             }
           }
           // --- PRIORITY 3: WALK TOWARD PLAYER IN LOS (~8m) ---
@@ -7278,11 +7287,46 @@
 
             if (z.soundCooldown <= 0) {
               emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
-                strength: 0.26,
-                radius: 6.0,
-                maxAge: 0.65,
+                strength: 0.44,
+                radius: 7.5,
+                maxAge: 0.72,
               });
-              z.soundCooldown = 0.65;
+              z.soundCooldown = 0.62;
+            }
+          }
+          // --- PRIORITY 3b: CONTINUE WALKING TO LAST-SEEN POSITION UNTIL REACHED ---
+          else if (p3LastSeen) {
+            z.state = "investigate";
+            const ldx = z.lastSeenPos.x - z.group.position.x;
+            const ldz = z.lastSeenPos.z - z.group.position.z;
+            const ldist = Math.hypot(ldx, ldz);
+            if (ldist > 0.55) {
+              const prevX = z.group.position.x;
+              const prevZ = z.group.position.z;
+              const spd = 1.02 * dt;
+              z.group.position.x += (ldx / ldist) * spd;
+              z.group.position.z += (ldz / ldist) * spd;
+              resolveEntityCollisions(z.group.position, 0.34);
+              const moved = Math.hypot(z.group.position.x - prevX, z.group.position.z - prevZ);
+              if (moved < spd * 0.2) {
+                z.lastSeenTimer = Math.max(0, z.lastSeenTimer - dt * 2.5);
+              }
+              z.group.rotation.y = Math.atan2(ldx, ldz);
+              z.phase += dt * Math.PI * 1.02 / (2 * 0.8 * Math.sin(0.36));
+            } else {
+              z.lastSeenTimer = 0;
+              z.state = "idle";
+              z.wandering = false;
+              z.wanderTimer = 2.5 + Math.random() * 4.0;
+            }
+
+            if (z.soundCooldown <= 0) {
+              emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
+                strength: 0.44,
+                radius: 7.5,
+                maxAge: 0.72,
+              });
+              z.soundCooldown = 0.62;
             }
           }
           // --- PRIORITY 4: IDLE / INTERMITTENT RANDOM WANDER ---
@@ -7339,11 +7383,11 @@
               }
               if (z.soundCooldown <= 0) {
                 emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
-                  strength: z.wandering ? 0.24 : 0.14,
-                  radius: 5.5,
-                  maxAge: 0.70,
+                  strength: z.wandering ? 0.44 : 0.36,
+                  radius: z.wandering ? 7.5 : 6.8,
+                  maxAge: 0.78,
                 });
-                z.soundCooldown = 0.75;
+                z.soundCooldown = 0.68;
               }
             } else {
               z.wandering = false;
