@@ -2626,7 +2626,9 @@
         hp: 100,
         stamina: 100,
         exhausted: false,
-        noise: 0.12,
+        noise: 0.08,
+        runNoiseCooldown: 0,
+        softNoiseCooldown: 0,
         bobPhase: 0,
         lastStepPhase: 0,
         flashlightOn: false,
@@ -4546,6 +4548,9 @@
           state: "idle",         // "idle" | "investigate" | "chase" | "lunge" | "knockback" | "recover"
           lureTarget: new THREE.Vector3(x, 0, z),
           lureTimer: 0,
+          loudTarget: new THREE.Vector3(x, 0, z),
+          loudTimer: 0,
+          soundCooldown: Math.random() * 0.6,
           loseSightTimer: 0,
           knockVelX: 0,
           knockVelZ: 0,
@@ -5837,31 +5842,49 @@
         showToast(`หยิบ "${itemObj.name}" เตรียมปาแล้ว — กด 🎯 ปาเลย! (${formatBindCode(keybinds.throw)})`);
       }
 
-      function emitNoiseEvent(nx, nz, radius, kind) {
+      // 2-Tier Sound System: "soft" (small meter bump only) vs "loud" (big meter bump + attracts zombies)
+      const activeSounds = []; // { x, z, loud, strength, radius, age, maxAge }
+
+      function emitSoundSource(nx, nz, type, opts = {}) {
+        const isLoud = type === "loud";
+        const strength = opts.strength !== undefined ? opts.strength : (isLoud ? 0.92 : 0.22);
+        const radius = opts.radius !== undefined ? opts.radius : (isLoud ? 10.5 : 5.5);
+        const maxAge = opts.maxAge !== undefined ? opts.maxAge : (isLoud ? 0.95 : 0.50);
+
+        if (activeSounds.length >= 28) activeSounds.shift();
+        activeSounds.push({ x: nx, z: nz, loud: isLoud, strength, radius, age: 0, maxAge });
+
+        if (!isLoud) return 0;
+
+        const lureDuration = opts.lureDuration !== undefined ? opts.lureDuration : 5.5;
+        const ignoreZombie = opts.ignoreZombie || null;
         let luredCount = 0;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
+          if (z === ignoreZombie) continue;
           if (z.state === "knockback" || z.state === "recover") continue;
           const d = Math.hypot(nx - z.group.position.x, nz - z.group.position.z);
           if (d <= radius) {
             if (z.state === "crawl") {
               z.lureTarget.set(nx, 0, nz);
               z.lureTimer = 4.0;
-            } else if (kind === "distraction") {
-              z.state = "investigate";
-              z.lureTarget.set(nx, 0, nz);
-              z.lureTimer = 5.5;
-              z.loseSightTimer = 0;
-              luredCount++;
-            } else if (kind === "melee" && d > 2.3) {
-              z.state = "investigate";
-              z.lureTarget.set(nx, 0, nz);
-              z.lureTimer = 4.2;
+            } else {
+              z.loudTarget.set(nx, 0, nz);
+              z.loudTimer = lureDuration;
               luredCount++;
             }
           }
         }
         return luredCount;
+      }
+
+      function emitNoiseEvent(nx, nz, radius, kind) {
+        return emitSoundSource(nx, nz, "loud", {
+          strength: 1.0,
+          radius: radius || 10.5,
+          maxAge: 1.15,
+          lureDuration: kind === "distraction" ? 6.0 : 5.0,
+        });
       }
 
       function handleThrowAction() {
@@ -6312,6 +6335,10 @@
           const r = soundRipples.pop();
           scene.remove(r.ring);
         }
+        activeSounds.length = 0;
+        player.runNoiseCooldown = 0;
+        player.softNoiseCooldown = 0;
+        player.noise = 0.06;
 
         lootItems.forEach((it) => {
           it.collected = false;
@@ -6327,6 +6354,8 @@
           z.hips.rotation.set(0, 0, 0);
           z.state = "idle";
           z.lureTimer = 0;
+          z.loudTimer = 0;
+          z.soundCooldown = Math.random() * 0.6;
           z.loseSightTimer = 0;
           z.knockTimer = 0;
           z.recoverTimer = 0;
@@ -6562,6 +6591,32 @@
           else player.stamina = Math.max(0, player.stamina - (player.crouching ? 1.5 : 4.2) * dt);
         } else {
           player.stamina = Math.min(100, player.stamina + 9 * dt);
+        }
+
+        // Player Sound Emission (Throttled for performance!)
+        // Soft sound when standing/walking/crouching; Loud sound periodically while running
+        if (player.runNoiseCooldown > 0) player.runNoiseCooldown -= dt;
+        if (player.softNoiseCooldown > 0) player.softNoiseCooldown -= dt;
+        const playerRunning = isMoving && !player.crouching && !player.exhausted && !player.dead && introOverlay.classList.contains("hidden");
+        if (playerRunning) {
+          if (player.runNoiseCooldown <= 0) {
+            emitSoundSource(player.pos.x, player.pos.z, "loud", {
+              strength: 0.85,
+              radius: 9.2,
+              maxAge: 0.65,
+              lureDuration: 4.5,
+            });
+            player.runNoiseCooldown = 0.45;
+          }
+        } else if (!player.dead && introOverlay.classList.contains("hidden")) {
+          if (player.softNoiseCooldown <= 0) {
+            emitSoundSource(player.pos.x, player.pos.z, "soft", {
+              strength: isMoving ? 0.22 : 0.08,
+              radius: 4.5,
+              maxAge: 0.55,
+            });
+            player.softNoiseCooldown = 0.48;
+          }
         }
 
         const targetEyeY = player.crouching ? 1.12 : 1.62;
@@ -7094,11 +7149,13 @@
             continue;
           }
 
-          const hasLOS = dist < 13.0 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z);
+          const hasLOS = dist <= 10.5 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z);
+          if (z.loudTimer > 0) z.loudTimer = Math.max(0, z.loudTimer - dt);
+          if (z.soundCooldown > 0) z.soundCooldown -= dt;
 
-          // --- POI 1: FLASHLIGHT BEAM LURE ---
+          // Flashlight beam indicator (for HUD warning only)
           let litByBeam = false;
-          if (gameActive && player.flashlightOn && dist < 12.5 && dist > 0.45 && hasLOS) {
+          if (gameActive && player.flashlightOn && dist < 10.5 && dist > 0.45 && hasLOS) {
             toVec.set(
               z.group.position.x - camera.position.x,
               1.1 - camera.position.y,
@@ -7106,39 +7163,23 @@
             ).normalize();
             if (toVec.dot(camForward) > 0.80) litByBeam = true;
           }
-
-          // --- POI 2: LOUD FOOTSTEPS ---
-          const heardNoise = makingLoudNoise && dist < 6.4;
-
           z.luredByLight = litByBeam;
-          z.luredByNoise = heardNoise;
+          if (litByBeam) anyLuredByLight = true;
 
-          if (litByBeam) {
-            anyLuredByLight = true;
-            z.lureTarget.set(player.pos.x, 0, player.pos.z);
-            z.lureTimer = 2.6;
-            z.loseSightTimer = 1.4;
-            z.state = dist < 4.5 ? "chase" : "investigate";
-          } else if (heardNoise) {
-            anyLuredByNoise = true;
-            z.lureTarget.set(player.pos.x, 0, player.pos.z);
-            z.lureTimer = 2.4;
-            if (dist < 3.2 && hasLOS) {
-              z.state = "chase";
-              z.loseSightTimer = 1.3;
-            } else if (z.state === "idle" || z.state === "investigate") {
-              z.state = "investigate";
-            }
-          } else if (gameActive && dist < 2.2 && hasLOS) {
-            z.state = "chase";
-            z.lureTarget.set(player.pos.x, 0, player.pos.z);
-            z.loseSightTimer = 1.4;
-          }
+          // Strict 4-Tier Zombie Movement Priority:
+          // 1) Sprint/chase player when in LOS within ~4m
+          // 2) Walk straight toward loud sound origin (no obstacle avoidance, mindless)
+          // 3) Walk toward player when in LOS within ~8m
+          // 4) Stand still alternating with random wander intermittently
+          const p1SprintLOS = gameActive && hasLOS && dist <= 4.2;
+          const p2LoudSound = gameActive && z.loudTimer > 0;
+          const p3WalkLOS = gameActive && hasLOS && dist <= 8.2;
 
-          // --- STATE 3 & 5: SPRINT / CHARGING -> GRAPPLING / LUNGING ---
-          if ((z.state === "chase" || z.state === "lunge") && gameActive) {
+          z.luredByNoise = !p1SprintLOS && p2LoudSound;
+
+          // --- PRIORITY 1: SPRINT / CHASE -> LUNGE (Player in LOS within ~4m) ---
+          if (p1SprintLOS) {
             anyChasing = true;
-            // Switch to GRAPPLING / LUNGING pose when within close combat range (< 2.25m)!
             z.state = dist < 2.25 ? "lunge" : "chase";
 
             if (dist < 1.18 && z.grabCooldown <= 0) {
@@ -7170,40 +7211,36 @@
               continue;
             }
 
-            const stillDetected =
-              litByBeam ||
-              (dist < 2.5 && hasLOS) ||
-              (makingLoudNoise && dist < 4.8 && hasLOS) ||
-              (player.flashlightOn && dist < 4.2 && hasLOS);
-
-            if (stillDetected) {
-              z.loseSightTimer = 1.35;
-              z.lureTarget.set(player.pos.x, 0, player.pos.z);
-            } else {
-              z.loseSightTimer -= dt;
-              if (z.loseSightTimer <= 0) {
-                z.state = "investigate";
-                z.lureTimer = 1.25;
-              }
-            }
-
             if (dist > 0.95) {
-              const chaseSpeed = z.state === "lunge" ? 1.42 : (litByBeam ? 1.38 : 1.12);
+              const chaseSpeed = z.state === "lunge" ? 1.42 : 1.32;
               z.group.position.x += (dx / dist) * chaseSpeed * dt;
               z.group.position.z += (dz / dist) * chaseSpeed * dt;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(dx, dz);
               z.phase += dt * Math.PI * chaseSpeed / (2 * 0.8 * Math.sin(0.62));
             }
-          }
-          // --- STATE 2: ALERTED / EAVESDROPPING (Investigating Noise/Light POI) ---
-          else if (z.state === "investigate" && gameActive) {
-            const ldx = z.lureTarget.x - z.group.position.x;
-            const ldz = z.lureTarget.z - z.group.position.z;
-            const ldist = Math.hypot(ldx, ldz);
-            z.lureTimer -= dt;
 
-            if (ldist > 0.6 && z.lureTimer > 0) {
+            // Running zombie emits throttled LOUD sound (registers on player meter by distance & alerts others)
+            if (z.soundCooldown <= 0) {
+              emitSoundSource(z.group.position.x, z.group.position.z, "loud", {
+                strength: 0.88,
+                radius: 9.5,
+                maxAge: 0.65,
+                lureDuration: 3.5,
+                ignoreZombie: z,
+              });
+              z.soundCooldown = 0.50;
+            }
+          }
+          // --- PRIORITY 2: WALK STRAIGHT TOWARD LOUD SOUND ORIGIN (No obstacle avoidance!) ---
+          else if (p2LoudSound) {
+            anyLuredByNoise = true;
+            z.state = "investigate";
+            const ldx = z.loudTarget.x - z.group.position.x;
+            const ldz = z.loudTarget.z - z.group.position.z;
+            const ldist = Math.hypot(ldx, ldz);
+
+            if (ldist > 0.55) {
               const spd = 1.02 * dt;
               z.group.position.x += (ldx / ldist) * spd;
               z.group.position.z += (ldz / ldist) * spd;
@@ -7211,13 +7248,41 @@
               z.group.rotation.y = Math.atan2(ldx, ldz);
               z.phase += dt * Math.PI * 1.02 / (2 * 0.8 * Math.sin(0.36));
             } else {
+              z.loudTimer = 0;
               z.state = "idle";
-              z.lureTimer = 0;
               z.wandering = false;
               z.wanderTimer = 2.5 + Math.random() * 4.0;
             }
+
+            if (z.soundCooldown <= 0) {
+              emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
+                strength: 0.26,
+                radius: 6.0,
+                maxAge: 0.65,
+              });
+              z.soundCooldown = 0.65;
+            }
           }
-          // --- STATE 1: IDLE / INTERMITTENT WANDER (Walks briefly, then stops & sways) ---
+          // --- PRIORITY 3: WALK TOWARD PLAYER IN LOS (~8m) ---
+          else if (p3WalkLOS) {
+            z.state = "investigate";
+            const spd = 1.02 * dt;
+            z.group.position.x += (dx / dist) * spd;
+            z.group.position.z += (dz / dist) * spd;
+            resolveEntityCollisions(z.group.position, 0.34);
+            z.group.rotation.y = Math.atan2(dx, dz);
+            z.phase += dt * Math.PI * 1.02 / (2 * 0.8 * Math.sin(0.36));
+
+            if (z.soundCooldown <= 0) {
+              emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
+                strength: 0.26,
+                radius: 6.0,
+                maxAge: 0.65,
+              });
+              z.soundCooldown = 0.65;
+            }
+          }
+          // --- PRIORITY 4: IDLE / INTERMITTENT RANDOM WANDER ---
           else {
             z.state = "idle";
             if (gameActive) {
@@ -7268,6 +7333,14 @@
                 if (!found) {
                   z.wanderTimer = 2.0 + Math.random() * 2.5;
                 }
+              }
+              if (z.soundCooldown <= 0) {
+                emitSoundSource(z.group.position.x, z.group.position.z, "soft", {
+                  strength: z.wandering ? 0.24 : 0.14,
+                  radius: 5.5,
+                  maxAge: 0.70,
+                });
+                z.soundCooldown = 0.75;
               }
             } else {
               z.wandering = false;
@@ -7390,9 +7463,24 @@
 
         for (let zi = 0; zi < zombies.length; zi++) syncZombieRig(zombies[zi]);
 
-        // 7) Update Vitals, Noise & Alert Banner
-        const targetNoise = isMoving ? (player.crouching ? 0.22 : 0.80) : 0.08;
-        player.noise += (targetNoise - player.noise) * Math.min(1, dt * 6);
+        // 7) Update Vitals, Heard Noise Meter (distance-attenuated from ALL sound sources) & Alert Banner
+        let heardNoise = 0.04;
+        for (let si = activeSounds.length - 1; si >= 0; si--) {
+          const s = activeSounds[si];
+          s.age += dt;
+          if (s.age >= s.maxAge) {
+            activeSounds.splice(si, 1);
+            continue;
+          }
+          const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
+          if (d < s.radius) {
+            const distAtten = Math.pow(1 - d / s.radius, 1.3);
+            const timeFade = 1 - (s.age / s.maxAge) * 0.65;
+            const contrib = s.strength * distAtten * timeFade;
+            heardNoise = Math.min(1.0, Math.max(heardNoise, contrib) + Math.min(heardNoise, contrib) * 0.22);
+          }
+        }
+        player.noise += (heardNoise - player.noise) * Math.min(1, dt * 8);
 
         const hpPct = Math.max(0, Math.min(100, Math.round(player.hp)));
         const staPct = Math.max(0, Math.min(100, Math.round(player.stamina)));
