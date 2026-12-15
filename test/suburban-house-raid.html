@@ -2843,6 +2843,15 @@
       function playPickupSound() { playTone("triangle", 520, 920, 0.16, 0.14); }
       function playFootstep(crouch) { playTone("sine", crouch ? 72 : 102, 36, 0.065, crouch ? 0.028 : 0.06); }
       function playFlashlightClick() { playTone("square", 1450, 900, 0.025, 0.055); }
+      function playDoorToggleSound(opening) {
+        if (opening) {
+          playTone("triangle", 190, 290, 0.14, 0.10);
+          setTimeout(() => playTone("sine", 320, 180, 0.12, 0.07), 70);
+        } else {
+          playTone("triangle", 260, 120, 0.12, 0.11);
+          setTimeout(() => playTone("square", 130, 58, 0.09, 0.12), 95);
+        }
+      }
       function playShoveHitSound() {
         playTone("sawtooth", 140, 42, 0.22, 0.18);
         playTone("square", 95, 32, 0.16, 0.14);
@@ -3461,23 +3470,102 @@
         return m;
       }
 
-      // Helper for ajar interior wooden door in a doorway
-      function addAjarDoor(hingeX, floorY, hingeZ, width = 0.88, openAngle = 1.25, axis = "z") {
+      // Interactive interior room doors (open/close with Pickup key, block player/zombies & zombie LOS when closed!)
+      const roomDoors = [];
+      function addInteractiveRoomDoor({
+        id, nameTh, nameEn, hingeX, floorY, hingeZ, width = 1.20,
+        closedAngle = 0, openAngle = 1.62, floor = 1, axis = "x", startOpen = false,
+      }) {
         const pivot = new THREE.Group();
         pivot.position.set(hingeX, floorY, hingeZ);
-        pivot.rotation.y = openAngle;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(width, 2.12, 0.048), doorWoodMat);
-        leaf.position.set(width / 2, 1.06, 0);
+        pivot.rotation.y = startOpen ? openAngle : closedAngle;
+
+        const visualGroup = new THREE.Group();
+        const outlineGroup = new THREE.Group();
+        outlineGroup.visible = false;
+        pivot.add(visualGroup, outlineGroup);
+
+        const leafMat = new THREE.MeshPhongMaterial({
+          color: 0x765032, shininess: 22,
+          emissive: new THREE.Color(0x3ddc84), emissiveIntensity: 0,
+        });
+        const trimPanelMat = new THREE.MeshLambertMaterial({ color: 0x5c3c24 });
+        const knobMat = new THREE.MeshPhongMaterial({
+          color: 0xd9e1ea, specular: 0xffffff, shininess: 90,
+          emissive: new THREE.Color(0xfef08a), emissiveIntensity: 0,
+        });
+        const outlineMat = new THREE.MeshBasicMaterial({
+          color: 0x5ef2a8, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false,
+        });
+
+        const leafH = 2.20;
+        const leafGeo = new THREE.BoxGeometry(width, leafH, 0.06);
+        const leaf = new THREE.Mesh(leafGeo, leafMat);
+        leaf.position.set(width / 2, leafH / 2, 0);
         leaf.castShadow = true;
         leaf.receiveShadow = true;
-        pivot.add(leaf);
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), chromeMat);
-        knob.position.set(width - 0.11, 1.0, 0.04);
-        pivot.add(knob);
-        const knob2 = knob.clone();
-        knob2.position.z = -0.04;
-        pivot.add(knob2);
+        visualGroup.add(leaf);
+
+        // Decorative recessed door panels (both sides)
+        const panelGeo = new THREE.BoxGeometry(width * 0.68, 0.72, 0.072);
+        const pTop = new THREE.Mesh(panelGeo, trimPanelMat);
+        pTop.position.set(width / 2, 1.56, 0);
+        visualGroup.add(pTop);
+        const pBot = new THREE.Mesh(panelGeo, trimPanelMat);
+        pBot.position.set(width / 2, 0.62, 0);
+        visualGroup.add(pBot);
+
+        // Door handles / knobs on both sides
+        const knobGeo = new THREE.SphereGeometry(0.042, 8, 8);
+        const knob1 = new THREE.Mesh(knobGeo, knobMat);
+        knob1.position.set(width - 0.13, 1.02, 0.055);
+        visualGroup.add(knob1);
+        const knob2 = new THREE.Mesh(knobGeo, knobMat);
+        knob2.position.set(width - 0.13, 1.02, -0.055);
+        visualGroup.add(knob2);
+
+        // Crisp outline mesh matching door leaf
+        const outLeaf = new THREE.Mesh(leafGeo, outlineMat);
+        outLeaf.position.set(width / 2, leafH / 2, 0);
+        outLeaf.scale.set(1.025, 1.015, 1.65);
+        outlineGroup.add(outLeaf);
+
         scene.add(pivot);
+
+        // Compute closed doorway center & axis-aligned collider (blocks movement AND zombie LOS when closed!)
+        const closedEndX = hingeX + Math.cos(closedAngle) * width;
+        const closedEndZ = hingeZ - Math.sin(closedAngle) * width;
+        const cx = (hingeX + closedEndX) * 0.5;
+        const cz = (hingeZ + closedEndZ) * 0.5;
+        const colW = axis === "x" ? width + 0.06 : 0.18;
+        const colD = axis === "z" ? width + 0.06 : 0.18;
+
+        const collider = {
+          minX: cx - colW / 2, maxX: cx + colW / 2,
+          minZ: cz - colD / 2, maxZ: cz + colD / 2,
+          minY: floor === 2 ? FLOOR2_Y : 0.0,
+          maxY: floor === 2 ? CEIL2_Y : FLOOR1_H,
+          floor, label: "room_door", low: false,
+          disabled: !!startOpen,
+          cx, cz, w: colW, d: colD,
+        };
+        colliders.push(collider);
+
+        const doorObj = {
+          id, nameTh, nameEn,
+          pivot, outlineGroup, outlineMat,
+          glowMats: [leafMat, knobMat],
+          hingeX, floorY, hingeZ, width, axis, floor,
+          closedAngle, openAngle,
+          isOpen: !!startOpen,
+          startOpen: !!startOpen,
+          openProgress: startOpen ? 1 : 0,
+          collider,
+          closedCenter: new THREE.Vector3(cx, floorY + 1.10, cz),
+          worldCenter: new THREE.Vector3(cx, floorY + 1.10, cz),
+        };
+        roomDoors.push(doorObj);
+        return doorObj;
       }
 
       // --- 1F MAIN FLOOR & BATHROOM TILE OVERLAY ---
@@ -3585,11 +3673,16 @@
       addWallBox( 6.0, 4.7, 0.0, 0.22, 3.0, 11.0, houseWallMat, 2, false);
       addWindowPane( 5.87, 3.6, -1.8, 1.6, 2.8, -Math.PI / 2, windowGlassMat);
 
-      // --- 1F INTERIOR PARTITION WALLS ---
-      // 1F Kitchen south wall (z = -1.2, x: -6.0..-0.6) with 1.65m doorway at x: -2.45..-0.80
-      addWallBox(-4.22, 1.5, -1.2, 3.55, 3.0, 0.16, houseWallMat, 1, true, "wall");
-      addWallBox(-0.70, 1.5, -1.2, 0.20, 3.0, 0.16, houseWallMat, 1, true, "wall");
-      addWallBox(-1.62, 2.60, -1.2, 1.65, 0.80, 0.16, houseWallMat, 1, false); // Door lintel
+      // --- 1F INTERIOR PARTITION WALLS & INTERACTIVE ROOM DOORS ---
+      // 1F Kitchen south wall (z = -1.2, x: -6.0..-0.6) with 1.15m doorway at x: -2.05..-0.90
+      addWallBox(-4.025, 1.5, -1.2, 3.95, 3.0, 0.16, houseWallMat, 1, true, "wall");
+      addWallBox(-0.75,  1.5, -1.2, 0.30, 3.0, 0.16, houseWallMat, 1, true, "wall");
+      addWallBox(-1.475, 2.60, -1.2, 1.15, 0.80, 0.16, houseWallMat, 1, false); // Door lintel
+      addInteractiveRoomDoor({
+        id: "kitchen", nameTh: "🚪 ประตูห้องครัว", nameEn: "🚪 Kitchen Door",
+        hingeX: -2.05, floorY: 0.0, hingeZ: -1.2, width: 1.15,
+        closedAngle: 0, openAngle: 1.62, floor: 1, axis: "x", startOpen: false,
+      });
       // 1F Kitchen east wall (x = -0.6, z: -5.5..-1.2)
       addWallBox(-0.6, 1.5, -3.35, 0.16, 3.0, 4.30, houseWallMat, 1, true, "wall");
 
@@ -3598,32 +3691,48 @@
       addWallBox( 1.55, 1.5, -2.2, 0.30, 3.0, 0.16, houseWallMat, 1, true, "wall"); // South-left jamb
       addWallBox( 3.55, 1.5, -2.2, 1.10, 3.0, 0.16, houseWallMat, 1, true, "wall"); // South-right wall
       addWallBox( 2.35, 2.60, -2.2, 1.30, 0.80, 0.16, houseWallMat, 1, false); // Lintel
-      addAjarDoor(3.0, 0.0, -2.2, 0.86, 2.35);
+      addInteractiveRoomDoor({
+        id: "restroom1f", nameTh: "🚪 ประตูห้องส้วม (1F)", nameEn: "🚪 1F Restroom Door",
+        hingeX: 3.00, floorY: 0.0, hingeZ: -2.2, width: 1.30,
+        closedAngle: Math.PI, openAngle: Math.PI - 1.62, floor: 1, axis: "x", startOpen: false,
+      });
 
       // 1F Stair side wall & enclosed under-stair storage (x = +4.1, z: -5.5..+0.4)
       addWallBox( 4.1, 1.5, -2.55, 0.16, 3.0, 5.90, houseWallMat, 1, true, "wall");
       // Under-stair closed storage wall at z = -3.8 on 1F (blocks walking under top landing)
       addWallBox( 5.05, 1.1, -4.65, 1.85, 2.2, 1.65, houseWallMat, 1, true, "wall");
 
-      // --- 2F INTERIOR PARTITION WALLS ---
-      // Master Bedroom north wall (z = +0.8, x: -6.0..+6.0) with 1.6m doorway at x: +0.2..+1.8
-      addWallBox(-2.90, FLOOR2_Y + 1.5, 0.8, 6.20, 3.0, 0.16, houseWallMat, 2, true, "wall");
-      addWallBox( 3.90, FLOOR2_Y + 1.5, 0.8, 4.20, 3.0, 0.16, houseWallMat, 2, true, "wall");
-      addWallBox( 1.00, FLOOR2_Y + 2.6, 0.8, 1.60, 0.80, 0.16, houseWallMat, 2, false);
-      addAjarDoor(0.22, FLOOR2_Y, 0.8, 0.92, -1.15);
+      // --- 2F INTERIOR PARTITION WALLS & INTERACTIVE ROOM DOORS ---
+      // Master Bedroom north wall (z = +0.8, x: -6.0..+6.0) with 1.22m doorway at x: +0.38..+1.60
+      addWallBox(-2.81, FLOOR2_Y + 1.5, 0.8, 6.38, 3.0, 0.16, houseWallMat, 2, true, "wall");
+      addWallBox( 3.80, FLOOR2_Y + 1.5, 0.8, 4.40, 3.0, 0.16, houseWallMat, 2, true, "wall");
+      addWallBox( 0.99, FLOOR2_Y + 2.6, 0.8, 1.22, 0.80, 0.16, houseWallMat, 2, false);
+      addInteractiveRoomDoor({
+        id: "master2f", nameTh: "🚪 ประตูห้องนอนใหญ่ (2F)", nameEn: "🚪 Master Bedroom Door",
+        hingeX: 0.38, floorY: FLOOR2_Y, hingeZ: 0.8, width: 1.22,
+        closedAngle: 0, openAngle: -1.62, floor: 2, axis: "x", startOpen: false,
+      });
 
-      // Small Bedroom east wall (x = -1.2, z: -5.5..+0.8) with 1.4m doorway at z: -1.4..+0.0
-      addWallBox(-1.2, FLOOR2_Y + 1.5, -3.45, 0.16, 3.0, 4.10, houseWallMat, 2, true, "wall");
-      addWallBox(-1.2, FLOOR2_Y + 1.5,  0.40, 0.16, 3.0, 0.80, houseWallMat, 2, true, "wall");
-      addWallBox(-1.2, FLOOR2_Y + 2.6, -0.70, 0.16, 0.80, 1.40, houseWallMat, 2, false);
-      addAjarDoor(-1.2, FLOOR2_Y, 0.0, 0.88, -2.55);
+      // Small Bedroom east wall (x = -1.2, z: -5.5..+0.8) with 1.20m doorway at z: -1.30..-0.10
+      addWallBox(-1.2, FLOOR2_Y + 1.5, -3.40, 0.16, 3.0, 4.20, houseWallMat, 2, true, "wall");
+      addWallBox(-1.2, FLOOR2_Y + 1.5,  0.35, 0.16, 3.0, 0.90, houseWallMat, 2, true, "wall");
+      addWallBox(-1.2, FLOOR2_Y + 2.6, -0.70, 0.16, 0.80, 1.20, houseWallMat, 2, false);
+      addInteractiveRoomDoor({
+        id: "small2f", nameTh: "🚪 ประตูห้องนอนเล็ก (2F)", nameEn: "🚪 Small Bedroom Door",
+        hingeX: -1.2, floorY: FLOOR2_Y, hingeZ: -0.10, width: 1.20,
+        closedAngle: Math.PI / 2, openAngle: Math.PI / 2 + 1.62, floor: 2, axis: "z", startOpen: false,
+      });
 
       // 2F Bathroom walls (x: -1.2..+1.4, z: -5.5..-1.8) with 1.3m doorway on south at x: -0.5..+0.8
       addWallBox( 1.4, FLOOR2_Y + 1.5, -3.65, 0.16, 3.0, 3.70, houseWallMat, 2, true, "wall"); // East wall
       addWallBox(-0.85, FLOOR2_Y + 1.5, -1.8, 0.70, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-left
       addWallBox( 1.10, FLOOR2_Y + 1.5, -1.8, 0.60, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-right
       addWallBox( 0.15, FLOOR2_Y + 2.6, -1.8, 1.30, 0.80, 0.16, houseWallMat, 2, false);
-      addAjarDoor(0.80, FLOOR2_Y, -1.8, 0.86, 2.35);
+      addInteractiveRoomDoor({
+        id: "bath2f", nameTh: "🚪 ประตูห้องน้ำฝักบัว (2F)", nameEn: "🚪 2F Bathroom Door",
+        hingeX: -0.50, floorY: FLOOR2_Y, hingeZ: -1.8, width: 1.30,
+        closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
+      });
 
       // --- STAIRCASE (16 Wooden Steps + Stringer + Handrail + 2F Stairwell Railing) ---
       (function buildStaircase() {
@@ -4746,7 +4855,7 @@
 
         for (let i = 0; i < colliders.length; i++) {
           const b = colliders[i];
-          if (b.low) continue; // Can see over low tables, beds, sofas, railings
+          if (b.disabled || b.low) continue; // Open doors & low furniture do not block LOS
           let tmin = 0, tmax = 1;
 
           if (Math.abs(dx) < 1e-6) {
@@ -4789,6 +4898,7 @@
         if (isInStairWell(x, z)) return false;
         for (let i = 0; i < colliders.length; i++) {
           const b = colliders[i];
+          if (b.disabled) continue;
           if (b.maxY <= floorY + 0.1 || b.minY >= floorY + 1.7) continue;
           if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) {
             return false;
@@ -5129,6 +5239,7 @@
         for (let pass = 0; pass < 2; pass++) {
           for (let i = 0; i < colliders.length; i++) {
             const b = colliders[i];
+            if (b.disabled) continue;
             if (b.maxY <= entityGroundY + 0.12 || b.minY >= entityGroundY + 1.65) continue;
             const closestX = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
             const closestZ = THREE.MathUtils.clamp(pos.z, b.minZ, b.maxZ);
@@ -6380,6 +6491,7 @@
           if (sx <= -halfW || sx >= halfW || sz <= -halfD || sz >= halfD) return { x: sx, y: sy, z: sz };
           for (let i = 0; i < colliders.length; i++) {
             const b = colliders[i];
+            if (b.disabled) continue;
             if (sx >= b.minX && sx <= b.maxX && sz >= b.minZ && sz <= b.maxZ && sy >= b.minY && sy <= b.maxY) {
               return { x: sx, y: sy, z: sz };
             }
@@ -6621,13 +6733,46 @@
 
       let focusedLoot = null;
       let focusedDoor = false;
+      let focusedRoomDoor = null;
+
+      function toggleRoomDoor(door) {
+        if (!door) return;
+        door.isOpen = !door.isOpen;
+        door.collider.disabled = door.isOpen;
+
+        // If closing the door while player is standing right in the doorway, gently nudge out of the door plane
+        if (!door.isOpen) {
+          const c = door.collider;
+          const pad = player.radius + 0.06;
+          if (player.pos.x > c.minX - pad && player.pos.x < c.maxX + pad &&
+              player.pos.z > c.minZ - pad && player.pos.z < c.maxZ + pad) {
+            if (door.axis === "x") {
+              player.pos.z = player.pos.z >= c.cz ? (c.maxZ + pad) : (c.minZ - pad);
+            } else {
+              player.pos.x = player.pos.x >= c.cx ? (c.maxX + pad) : (c.minX - pad);
+            }
+            player.groundY = resolveEntityCollisions(player.pos, player.radius, player.groundY);
+          }
+        }
+
+        playDoorToggleSound(door.isOpen);
+        emitSoundSource(door.closedCenter.x, door.closedCenter.z, "soft", {
+          y: door.floorY, strength: 0.35, radius: 5.2, maxAge: 0.55,
+        });
+        const label = currentLang === "en" ? door.nameEn : door.nameTh;
+        showToast(
+          door.isOpen
+            ? (currentLang === "en" ? `Opened ${label}` : `เปิด ${label}`)
+            : (currentLang === "en" ? `Closed ${label} (blocks sight)` : `ปิด ${label} (บังสายตาซอมบี้)`)
+        );
+      }
 
       function openExitConfirmModal() {
         if (!isGameplayActive() || gameWon) return;
         const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
         if (exitConfirmDescEl) {
           exitConfirmDescEl.textContent = currentLang === "en"
-            ? `Supplies collected: ${collectedCount} items · Time: ${formatMissionTime(missionElapsed)}. Escape from the store now?`
+            ? `Supplies collected: ${collectedCount} items · Time: ${formatMissionTime(missionElapsed)}. Escape from the house now?`
             : `เก็บเสบียงได้แล้ว ${collectedCount} ชิ้น · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — ต้องการหลบหนีออกจากบ้านตอนนี้หรือไม่?`;
         }
         gamePaused = true;
@@ -6663,7 +6808,7 @@
         }
         if (h1) {
           h1.textContent = currentLang === "en"
-            ? "You escaped from the store!"
+            ? "You escaped from the house!"
             : "คุณหลบหนีออกจากบ้านได้สำเร็จ!";
         }
         gameoverSummaryEl.textContent = currentLang === "en"
@@ -6713,6 +6858,11 @@
           btnPickup.classList.remove("ready");
           pickupItemNameEl.textContent = t("pickupEmpty");
           pickupSubEl.textContent = t("pickupIdle", { key: formatBindCode(keybinds.pickup) });
+          return;
+        }
+        if (focusedRoomDoor) {
+          ensureAudio();
+          toggleRoomDoor(focusedRoomDoor);
           return;
         }
         if (focusedDoor) {
@@ -6875,6 +7025,15 @@
         gameWon = false;
         missionElapsed = 0;
         focusedDoor = false;
+        focusedRoomDoor = null;
+        for (let i = 0; i < roomDoors.length; i++) {
+          const d = roomDoors[i];
+          d.isOpen = d.startOpen;
+          d.openProgress = d.startOpen ? 1 : 0;
+          d.pivot.rotation.y = d.startOpen ? d.openAngle : d.closedAngle;
+          d.collider.disabled = d.startOpen;
+          d.outlineGroup.visible = false;
+        }
         if (exitConfirmModal) exitConfirmModal.classList.remove("open");
         {
           const b = gameoverOverlay.querySelector(".intro-badge");
@@ -7037,11 +7196,13 @@
           rCtx.stroke();
         }
 
-        // Current floor walls & furniture
+        // Current floor walls, closed room doors & furniture
         for (let i = 0; i < colliders.length; i++) {
           const b = colliders[i];
+          if (b.disabled) continue;
           if (b.floor !== 0 && b.floor !== curFloor) continue;
-          rCtx.fillStyle = b.low ? "rgba(190, 210, 230, 0.24)" : "rgba(220, 232, 245, 0.58)";
+          if (b.label === "room_door") rCtx.fillStyle = "rgba(245, 158, 11, 0.85)";
+          else rCtx.fillStyle = b.low ? "rgba(190, 210, 230, 0.24)" : "rgba(220, 232, 245, 0.58)";
           rCtx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
         }
 
@@ -7271,6 +7432,7 @@
             let hitC = false;
             for (let ci = 0; ci < colliders.length; ci++) {
               const c = colliders[ci];
+              if (c.disabled) continue;
               if (sx >= c.minX && sx <= c.maxX && sz >= c.minZ && sz <= c.maxZ && sy >= c.minY && sy <= c.maxY) {
                 clearDist = d; hitC = true; break;
               }
@@ -7421,6 +7583,78 @@
 
         if (isGameplayActive()) missionElapsed += dt;
 
+        // Interactive Interior Room Doors: smooth swing animation, proximity glow & aim focus
+        let bestRoomDoor = null;
+        let bestRoomDoorScore = Infinity;
+        for (let i = 0; i < roomDoors.length; i++) {
+          const d = roomDoors[i];
+          const targetProg = d.isOpen ? 1 : 0;
+          d.openProgress += (targetProg - d.openProgress) * Math.min(1, dt * 8.5);
+          if (Math.abs(targetProg - d.openProgress) < 0.002) d.openProgress = targetProg;
+          const curAng = THREE.MathUtils.lerp(d.closedAngle, d.openAngle, d.openProgress);
+          d.pivot.rotation.y = curAng;
+          d.worldCenter.set(
+            d.hingeX + Math.cos(curAng) * (d.width * 0.5),
+            d.floorY + 1.10,
+            d.hingeZ - Math.sin(curAng) * (d.width * 0.5)
+          );
+
+          const sameFl = Math.abs(player.groundY - d.floorY) < 1.3;
+          toVec.set(
+            d.worldCenter.x - camera.position.x,
+            d.worldCenter.y - camera.position.y,
+            d.worldCenter.z - camera.position.z
+          );
+          const leafDist = toVec.length();
+          const leafDot = toVec.multiplyScalar(1 / Math.max(0.001, leafDist)).dot(camForward);
+
+          // Also allow aiming at the doorway center to close an open door easily
+          let checkDist = leafDist;
+          let checkDot = leafDot;
+          if (d.isOpen) {
+            toVec.set(
+              d.closedCenter.x - camera.position.x,
+              d.closedCenter.y - camera.position.y,
+              d.closedCenter.z - camera.position.z
+            );
+            const thrDist = toVec.length();
+            const thrDot = toVec.multiplyScalar(1 / Math.max(0.001, thrDist)).dot(camForward);
+            if (thrDist < 2.25 && thrDot > leafDot) {
+              checkDist = thrDist;
+              checkDot = thrDot;
+            }
+          }
+          d._dist = Math.min(leafDist, checkDist);
+
+          if (!player.dead && !focusedLoot && sameFl && checkDist < 2.35 && checkDot > 0.78) {
+            const sc = checkDist - checkDot * 1.4;
+            if (sc < bestRoomDoorScore) {
+              bestRoomDoorScore = sc;
+              bestRoomDoor = d;
+            }
+          }
+        }
+        focusedRoomDoor = bestRoomDoor;
+
+        for (let i = 0; i < roomDoors.length; i++) {
+          const d = roomDoors[i];
+          const isAimed = d === focusedRoomDoor;
+          const sameFl = Math.abs(player.groundY - d.floorY) < 1.3;
+          if ((sameFl && d._dist < 3.4) || isAimed) {
+            const prox = THREE.MathUtils.clamp((3.4 - d._dist) / 2.2, 0, 1);
+            const pulse = isAimed ? (0.08 * Math.sin(elapsed * 6.5)) : 0;
+            const glowInt = Math.min(0.85, prox * 0.35 + (isAimed ? 0.35 + pulse : 0));
+            for (let m = 0; m < d.glowMats.length; m++) d.glowMats[m].emissiveIntensity = glowInt;
+            d.outlineGroup.visible = isAimed || d._dist < 2.6;
+            d.outlineMat.color.setHex(isAimed ? 0xfef08a : 0x5ef2a8);
+            d.outlineMat.opacity = Math.min(0.85, prox * 0.42 + (isAimed ? 0.34 + pulse : 0));
+          } else if (d.outlineGroup.visible || d.glowMats[0].emissiveIntensity > 0) {
+            for (let m = 0; m < d.glowMats.length; m++) d.glowMats[m].emissiveIntensity = 0;
+            d.outlineGroup.visible = false;
+            d.outlineMat.opacity = 0;
+          }
+        }
+
         // Front Exit Door proximity glow + BackSide outline
         toVec.set(
           exitDoorObj.centerPos.x - camera.position.x,
@@ -7429,7 +7663,7 @@
         );
         const doorDist = toVec.length();
         const doorDot = toVec.multiplyScalar(1 / Math.max(0.001, doorDist)).dot(camForward);
-        focusedDoor = !player.dead && !focusedLoot && player.groundY < 1.0 && doorDist < 2.25 && doorDot > 0.78;
+        focusedDoor = !player.dead && !focusedLoot && !focusedRoomDoor && player.groundY < 1.0 && doorDist < 2.25 && doorDot > 0.78;
 
         if ((doorDist < 4.6 && player.groundY < 1.2) || focusedDoor) {
           const prox = THREE.MathUtils.clamp((4.6 - doorDist) / 2.6, 0, 1);
@@ -7448,6 +7682,14 @@
         if (focusedLoot) {
           pickupItemNameEl.textContent = getLootName(focusedLoot);
           pickupSubEl.textContent = t("pickupReady", { key: formatBindCode(keybinds.pickup) });
+          crosshairEl.classList.add("loot-target");
+          btnPickup.classList.add("ready");
+        } else if (focusedRoomDoor) {
+          const kLabel = formatBindCode(keybinds.pickup);
+          pickupItemNameEl.textContent = currentLang === "en" ? focusedRoomDoor.nameEn : focusedRoomDoor.nameTh;
+          pickupSubEl.textContent = focusedRoomDoor.isOpen
+            ? (currentLang === "en" ? `Tap / Press ${kLabel} to close` : `แตะ / กด ${kLabel} เพื่อปิดประตู`)
+            : (currentLang === "en" ? `Tap / Press ${kLabel} to open` : `แตะ / กด ${kLabel} เพื่อเปิดประตู`);
           crosshairEl.classList.add("loot-target");
           btnPickup.classList.add("ready");
         } else if (focusedDoor) {
@@ -7544,6 +7786,7 @@
           } else {
             for (let c = 0; c < colliders.length; c++) {
               const b = colliders[c];
+              if (b.disabled) continue;
               if (nextX > b.minX && nextX < b.maxX && nextZ > b.minZ && nextZ < b.maxZ && nextY >= b.minY && nextY <= b.maxY) {
                 hitSurface = true; break;
               }
