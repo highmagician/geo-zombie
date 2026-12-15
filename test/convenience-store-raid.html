@@ -1720,6 +1720,7 @@
         <div class="pause-footer">
           <button class="btn-primary" id="btn-resume-game" type="button" data-i18n="resumeBtn">▶ เล่นต่อ (Resume)</button>
           <button class="btn-secondary" id="btn-pause-restart" type="button" data-i18n="restartBtn">↻ เริ่มใหม่</button>
+          <button class="preset-btn" id="btn-reset-all-settings" type="button" data-i18n="resetAllSettingsBtn" style="padding:10px 12px;border-color:rgba(245,158,11,0.45);color:#fde68a;">⚙️ รีเซ็ตตั้งค่า</button>
         </div>
       </div>
     </div>
@@ -1846,6 +1847,7 @@
           btnDebugLights: "สุ่มไฟเพดานที่ยังติดอยู่ใหม่ 🎲",
           resumeBtn: "▶ เล่นต่อ (Resume)",
           restartBtn: "↻ เริ่มใหม่",
+          resetAllSettingsBtn: "⚙️ รีเซ็ตตั้งค่า",
           guideLook: "🖱️ <strong>หันหน้า (PC):</strong> เลื่อนเมาส์ได้เลย (ไม่ต้องคลิกค้าง) — กด <strong>ESC</strong> หยุดเกม / ตั้งค่าปุ่ม &amp; Debug",
           guideMove: "🕹️ <strong>เดิน &amp; ย่อง:</strong> WASD (หรือ Joystick) + กด <strong>Shift ค้าง</strong> เพื่อย่องเบา",
           guideMelee: "🏏 <strong>ตีซอมบี้ (คลิกซ้าย) / ปาของ (Q) / กระเป๋า (B) / ไฟฉาย (F) / เก็บของ (E)</strong>",
@@ -1937,6 +1939,7 @@
           btnDebugLights: "Randomize Working Ceiling Lights 🎲",
           resumeBtn: "▶ Resume",
           restartBtn: "↻ Restart",
+          resetAllSettingsBtn: "⚙️ Reset Settings",
           guideLook: "🖱️ <strong>Look (PC):</strong> Move mouse freely (no click-hold) — press <strong>ESC</strong> for Pause / Settings &amp; Debug",
           guideMove: "🕹️ <strong>Move &amp; Sneak:</strong> WASD (or Joystick) + hold <strong>Shift</strong> to crouch quietly",
           guideMelee: "🏏 <strong>Melee (Left Click) / Throw (Q) / Bag (B) / Light (F) / Pick Up (E)</strong>",
@@ -5296,6 +5299,112 @@
         rig.wrapper.position.y = RIG_FEET_Y + (z.hips.position.y - 0.78);
       }
 
+      function attachExtractedPlayerHand(templateScene, srcMat) {
+        try {
+          const clone = THREE.SkeletonUtils.clone(templateScene);
+          clone.updateMatrixWorld(true);
+          let skinned = null;
+          const bones = {};
+          clone.traverse((o) => {
+            if (o.isSkinnedMesh && !skinned) skinned = o;
+            if (o.isBone) bones[o.name] = o;
+          });
+          if (!skinned || !skinned.skeleton || !bones.bone_26 || !bones.bone_27 || !bones.bone_28) return;
+
+          // Include FULL right arm + shirt sleeve + forearm + hand + 5 fingers (bone_25..bone_43)
+          const handJointSet = new Set();
+          skinned.skeleton.bones.forEach((b, idx) => {
+            const m = /^bone_(\d+)$/.exec(b.name);
+            if (m) {
+              const num = Number(m[1]);
+              if (num >= 25 && num <= 43) handJointSet.add(idx);
+            }
+          });
+
+          // Filter geometry index buffer to keep ONLY triangles belonging to the right arm & sleeve
+          const origGeo = skinned.geometry;
+          const si = origGeo.attributes.skinIndex;
+          const sw = origGeo.attributes.skinWeight;
+          const origIdx = origGeo.index;
+          if (!si || !sw || !origIdx) return;
+
+          const vKeep = new Uint8Array(si.count);
+          for (let v = 0; v < si.count; v++) {
+            let wsum = 0;
+            if (handJointSet.has(si.getX(v))) wsum += sw.getX(v);
+            if (handJointSet.has(si.getY(v))) wsum += sw.getY(v);
+            if (handJointSet.has(si.getZ(v))) wsum += sw.getZ(v);
+            if (handJointSet.has(si.getW(v))) wsum += sw.getW(v);
+            if (wsum > 0.30) vKeep[v] = 1;
+          }
+          const kept = [];
+          const arr = origIdx.array;
+          for (let i = 0; i < arr.length; i += 3) {
+            if (vKeep[arr[i]] && vKeep[arr[i + 1]] && vKeep[arr[i + 2]]) {
+              kept.push(arr[i], arr[i + 1], arr[i + 2]);
+            }
+          }
+          if (kept.length < 12) return;
+
+          const handGeo = origGeo.clone();
+          handGeo.setIndex(kept);
+          skinned.geometry = handGeo;
+          const armMat = new THREE.MeshPhongMaterial({
+            color: 0xe6d4c4,
+            specular: 0x161412,
+            shininess: 10,
+            skinning: true,
+          });
+          if (srcMat && srcMat.map) {
+            armMat.map = srcMat.map;
+            armMat.map.encoding = THREE.LinearEncoding;
+            armMat.map.needsUpdate = true;
+          }
+          if (srcMat && srcMat.normalMap) armMat.normalMap = srcMat.normalMap;
+          skinned.material = armMat;
+          skinned.frustumCulled = false;
+          skinned.castShadow = false;
+          skinned.receiveShadow = false;
+
+          // Curl all 5 real finger bones tightly inward into a compact punching fist!
+          const fingerBase = ["bone_32", "bone_35", "bone_38", "bone_41"];
+          const fingerMid  = ["bone_33", "bone_36", "bone_39", "bone_42"];
+          const fingerTip  = ["bone_34", "bone_37", "bone_40", "bone_43"];
+          fingerBase.forEach((n) => { if (bones[n]) bones[n].rotation.z -= 1.48; });
+          fingerMid.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.55; });
+          fingerTip.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.15; });
+          if (bones.bone_29) { bones.bone_29.rotation.z -= 0.95; bones.bone_29.rotation.x += 0.65; }
+          if (bones.bone_30) bones.bone_30.rotation.z -= 1.10;
+          if (bones.bone_31) bones.bone_31.rotation.z -= 0.85;
+
+          // Align forearm vector (bone_27 -> bone_28) into first-person boxing/punching guard
+          clone.updateMatrixWorld(true);
+          const pElbow = new THREE.Vector3().setFromMatrixPosition(bones.bone_27.matrixWorld);
+          const pWrist = new THREE.Vector3().setFromMatrixPosition(bones.bone_28.matrixWorld);
+          const forearmDir = pWrist.clone().sub(pElbow).normalize();
+          const targetDir = new THREE.Vector3(-0.22, 0.34, -0.91).normalize();
+          const alignQ = new THREE.Quaternion().setFromUnitVectors(forearmDir, targetDir);
+          const rollQ = new THREE.Quaternion().setFromAxisAngle(targetDir, -0.55);
+          alignQ.premultiply(rollQ);
+
+          const handWrapper = new THREE.Group();
+          const pivotShift = new THREE.Group();
+          pivotShift.add(clone);
+          // Shift so wrist sits at local origin before rotating
+          clone.position.copy(pWrist).negate();
+          handWrapper.add(pivotShift);
+          handWrapper.quaternion.copy(alignQ);
+          handWrapper.scale.setScalar(0.92);
+          handWrapper.position.set(0.02, 0.05, -0.02);
+
+          // Hide procedural fallback boxes & attach the real extracted GLB arm + sleeve + fist!
+          bareHandGroup.children.forEach((ch) => { ch.visible = false; });
+          bareHandGroup.add(handWrapper);
+        } catch (err) {
+          console.warn("Could not extract player arm from zombie GLB, using fallback fist", err);
+        }
+      }
+
       if (THREE.GLTFLoader && THREE.SkeletonUtils) {
         new THREE.GLTFLoader().load(
           "models/zombie-rigged.glb",
@@ -5316,6 +5425,7 @@
             if (srcMat && srcMat.normalMap) mat.normalMap = srcMat.normalMap;
             zombieRigTemplate = { scene: gltf.scene, mat };
             zombies.forEach(attachZombieRig);
+            attachExtractedPlayerHand(gltf.scene, srcMat);
             applyGraphicsSettings && applyGraphicsSettings(true);
           },
           undefined,
@@ -6192,6 +6302,52 @@
         showToast("รีเซ็ตปุ่มควบคุมเป็นค่าเริ่มต้นแล้ว");
       });
 
+      const btnResetAllSettingsEl = document.getElementById("btn-reset-all-settings");
+      if (btnResetAllSettingsEl) {
+        btnResetAllSettingsEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          try {
+            localStorage.removeItem("geo_zombie_keybinds_v1");
+            localStorage.removeItem("geo_zombie_graphics_v1");
+            localStorage.removeItem("geo_zombie_audio_v1");
+            localStorage.removeItem("geo_zombie_debug_log_v1");
+            localStorage.removeItem("geo_zombie_lang_v1");
+          } catch (_) {}
+
+          // 1) Keybinds
+          keybinds = { ...DEFAULT_BINDS };
+          listeningAction = null;
+          renderKeybindList();
+          updateKeybindHints();
+
+          // 2) Graphics preset (Mobile -> Lite, PC -> Max)
+          gfxSettings = { preset: defaultGfxPreset, ...GFX_PRESETS[defaultGfxPreset] };
+          applyGraphicsSettings(true);
+
+          // 3) Audio mixer
+          audioSettings = {
+            music:   { ...DEFAULT_AUDIO_SETTINGS.music },
+            effect:  { ...DEFAULT_AUDIO_SETTINGS.effect },
+            ambient: { ...DEFAULT_AUDIO_SETTINGS.ambient },
+          };
+          applyAudioSettingsUI();
+
+          // 4) Debug Log (default OFF)
+          debugLogEnabled = false;
+          applyDebugLogState(true);
+
+          // 5) Time of Day -> current local time
+          const now = new Date();
+          const nowMins = now.getHours() * 60 + now.getMinutes();
+          if (timeSliderEl) timeSliderEl.value = String(nowMins);
+          applyTimeOfDay(nowMins);
+
+          // 6) Language -> default TH
+          applyLanguage("th", true);
+          showToast("⚙️ รีเซ็ตการตั้งค่าทั้งหมดเป็นค่าเริ่มต้นแล้ว", "info");
+        });
+      }
+
       // Pause modal tabs (Controls / Debug)
       pauseModal.querySelectorAll(".menu-tab").forEach((tab) => {
         tab.addEventListener("click", () => {
@@ -6368,8 +6524,7 @@
         const swapKey = formatHudKey(keybinds.throw);
         const actKey = formatHudKey(keybinds.melee);
 
-        equippedNameEl.textContent = `${eq.icon || ""} ${getItemDisplayName(eq)}`.trim();
-        equippedPillEl.classList.add("visible");
+        if (equippedPillEl) equippedPillEl.classList.remove("visible");
         throwLabelEl.textContent = `${t("hudThrow")} (${swapKey})`;
         btnThrow.classList.toggle("equipped", isItemAvailable(player.prevEquippedItem) && player.prevEquippedItem !== eq);
 
@@ -6377,11 +6532,11 @@
           if (meleeIconEl) meleeIconEl.textContent = "🏏";
           if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudMelee")} (${actKey})`;
         } else if (eq.kind === "hands") {
-          if (meleeIconEl) meleeIconEl.textContent = "✋";
+          if (meleeIconEl) meleeIconEl.textContent = "👊";
           if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudShove")} (${actKey})`;
         } else {
-          if (meleeIconEl) meleeIconEl.textContent = "🎯";
-          if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudThrowAction")} (${actKey})`;
+          if (meleeIconEl) meleeIconEl.textContent = eq.icon || "🎯";
+          if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudThrowAction")} ${getItemDisplayName(eq)} (${actKey})`;
         }
       }
 
@@ -6619,10 +6774,25 @@
               radius: 6.5,
               maxAge: 0.55,
             });
-            showToast(currentLang === "en" ? "✋ Shoved infected back!" : "✋ ผลักผู้ติดเชื้อถอยออกไปแล้ว!");
+            showToast(currentLang === "en" ? "👊 Shoved infected back!" : "👊 ผลักผู้ติดเชื้อถอยออกไปแล้ว!");
           } else {
-            player.hitShake = 0.08;
-            playMeleeSwingSound();
+            const wallHit = checkMeleeWallHit(fwd);
+            if (wallHit) {
+              player.batHitImpact = 0.6;
+              player.noise = 0.92;
+              player.hitShake = 0.28;
+              playMeleeHitSound();
+              spawnMeleeImpactEffect(wallHit.x, wallHit.y, wallHit.z, false);
+              const attracted = emitNoiseEvent(wallHit.x, wallHit.z, 8.8, "melee");
+              showToast(
+                attracted > 0
+                  ? (currentLang === "en" ? `👊 Punched wall — loud noise lured ${attracted} infected!` : `👊 ต่อยกำแพง/ชั้นวาง เกิดเสียงดัง! ล่อผู้ติดเชื้อ ${attracted} ตัว`)
+                  : (currentLang === "en" ? "👊 Punched wall — loud noise made!" : "👊 ต่อยกำแพง/ชั้นวาง เกิดเสียงดัง!")
+              );
+            } else {
+              player.hitShake = 0.08;
+              playMeleeSwingSound();
+            }
           }
           return;
         }
@@ -7305,7 +7475,8 @@
         } else if (player.exhausted && player.stamina > 25) {
           player.exhausted = false;
         }
-        const baseSpeed = (player.crouching || player.exhausted) ? 1.65 : 3.2;
+        const bareHandsSprint = !player.crouching && !player.exhausted && player.equippedItem === HANDS_ITEM;
+        const baseSpeed = (player.crouching || player.exhausted) ? 1.65 : (bareHandsSprint ? 3.95 : 3.2);
 
         camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
         camForward.y = 0;
@@ -7321,7 +7492,7 @@
           player.pos.add(moveVec);
           resolveEntityCollisions(player.pos, player.radius);
 
-          const bobRate = player.crouching ? 6.5 : 10.2;
+          const bobRate = player.crouching ? 6.5 : (bareHandsSprint ? 11.6 : 10.2);
           player.bobPhase += dt * bobRate * Math.min(1, mag);
           const stepIndex = Math.floor(player.bobPhase / Math.PI);
           if (stepIndex !== player.lastStepPhase) {
