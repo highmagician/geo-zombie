@@ -4256,19 +4256,18 @@
       // =========================================================================
       const cardboardMat = new THREE.MeshLambertMaterial({ map: makeCardboardTexture() });
       const debrisBoxSpots = [
-        [-4.5, 0.0,  3.8, 0.55, 0.42, 0.48,  0.18, 1],
-        [-0.8, 0.0, -0.4, 0.48, 0.36, 0.44, -0.32, 1],
-        [ 3.4, FLOOR2_Y, -4.6, 0.52, 0.40, 0.46, 0.24, 2],
-        [-5.2, FLOOR2_Y, -1.2, 0.46, 0.38, 0.44, -0.15, 2],
+        [-5.35, 0.0,  4.85, 0.55, 0.42, 0.48,  0.18, 1],
+        [-4.55, 0.0,  4.95, 0.46, 0.34, 0.42, -0.26, 1],
+        [ 1.85, FLOOR2_Y, -5.15, 0.50, 0.38, 0.44, 0.22, 2],
+        [-5.35, FLOOR2_Y, -1.20, 0.46, 0.38, 0.44, -0.15, 2],
       ];
-      debrisBoxSpots.forEach(([x, fy, z, w, h, d, ry, fl]) => {
+      debrisBoxSpots.forEach(([x, fy, z, w, h, d, ry]) => {
         const m = new THREE.Mesh(unitBoxGeo, cardboardMat);
         m.scale.set(w, h, d);
         m.position.set(x, fy + h / 2, z);
         m.rotation.y = ry;
         m.castShadow = true; m.receiveShadow = true;
         scene.add(m);
-        addCollider(x, z, w + 0.06, d + 0.06, "box", fl, true);
       });
 
       // =========================================================================
