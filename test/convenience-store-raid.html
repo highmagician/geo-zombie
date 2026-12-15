@@ -5028,6 +5028,12 @@
             const dy = e.clientY - hoverLastY;
             if (Math.abs(dx) < 160 && Math.abs(dy) < 160) {
               applyLookDelta(dx, dy, MOUSE_LOOK_SENS * 1.15);
+              if (canvas.requestPointerLock) {
+                try {
+                  const res = canvas.requestPointerLock();
+                  if (res && typeof res.catch === "function") res.catch(() => {});
+                } catch (_) {}
+              }
             }
           }
           hoverLastX = e.clientX;
@@ -5670,14 +5676,13 @@
         pauseModal.classList.add("open");
       }
 
-      function closePauseMenu(lockMouse = true) {
+      function closePauseMenu() {
         listeningAction = null;
         gamePaused = false;
+        hoverLastX = null;
+        hoverLastY = null;
         if (gyro.enabled) beginGyroCalibrate(160);
         pauseModal.classList.remove("open");
-        if (lockMouse && !isMobile && !player.dead && canvas.requestPointerLock) {
-          try { canvas.requestPointerLock(); } catch (_) {}
-        }
       }
 
       function toggleBagModal() {
@@ -5833,19 +5838,6 @@
       }
 
       function emitNoiseEvent(nx, nz, radius, kind) {
-        const colorHex = kind === "melee" ? 0xf97316 : 0x38bdf8;
-        const rMat = new THREE.MeshBasicMaterial({
-          color: colorHex,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.85,
-        });
-        const ring = new THREE.Mesh(rippleGeo, rMat);
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.set(nx, 0.05, nz);
-        scene.add(ring);
-        soundRipples.push({ ring, x: nx, z: nz, age: 0, maxAge: 1.5, maxRadius: radius, colorHex });
-
         let luredCount = 0;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
@@ -6430,19 +6422,6 @@
         for (let i = 0; i < colliders.length; i++) {
           const b = colliders[i];
           rCtx.fillRect(b.minX * scale, b.minZ * scale, (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
-        }
-
-        // Expanding sound ripples on radar (distraction / melee noise!)
-        for (let i = 0; i < soundRipples.length; i++) {
-          const r = soundRipples[i];
-          const prog = r.age / r.maxAge;
-          rCtx.strokeStyle = r.colorHex === 0xf97316
-            ? `rgba(249, 115, 22, ${(1 - prog) * 0.85})`
-            : `rgba(56, 189, 248, ${(1 - prog) * 0.9})`;
-          rCtx.lineWidth = 1.6;
-          rCtx.beginPath();
-          rCtx.arc(r.x * scale, r.z * scale, (0.4 + prog * 4.5) * scale, 0, Math.PI * 2);
-          rCtx.stroke();
         }
 
         // ONLY show zombies that are actively chasing / lunging! (No loot dots on radar!)
