@@ -939,15 +939,23 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       pointer-events: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
     }
     .modal-backdrop.open { display: flex; }
     .modal-card {
       width: 100%;
       max-width: 440px;
-      max-height: 82vh;
+      max-height: calc(100dvh - 24px);
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      margin: auto;
       background: rgba(14, 20, 28, 0.96);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 14px;
@@ -956,9 +964,10 @@
     }
     .modal-card.pause-split-card {
       max-width: 840px;
-      max-height: 88vh;
+      max-height: calc(100dvh - 24px);
       padding: 0;
-      overflow: hidden;
+      overflow-y: auto;
+      overflow-x: hidden;
       display: grid;
       grid-template-columns: 1fr 1.15fr;
     }
@@ -970,16 +979,20 @@
       flex-direction: column;
       gap: 11px;
       overflow-y: auto;
-      max-height: 88vh;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      max-height: calc(100dvh - 24px);
     }
     .settings-panel {
       padding: 18px;
       overflow-y: auto;
-      max-height: 88vh;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      max-height: calc(100dvh - 24px);
       display: flex;
       flex-direction: column;
     }
-    @media (max-width: 720px) {
+    @media (max-width: 720px), (max-height: 520px) {
       .modal-card.pause-split-card {
         grid-template-columns: 1fr;
         overflow-y: auto;
@@ -994,6 +1007,71 @@
         max-height: none;
         overflow: visible;
       }
+    }
+    /* Audio Settings Rows */
+    .audio-row {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+    }
+    .audio-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 7px;
+    }
+    .audio-pct {
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      color: var(--accent);
+      min-width: 38px;
+      text-align: right;
+    }
+    .audio-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .audio-slider-row input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .mute-btn {
+      flex-shrink: 0;
+      min-width: 74px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 34, 0.85);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mute-btn.muted {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+    }
+    .audio-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: #94a3b8;
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 6px;
     }
     .journal-stamp {
       display: inline-flex;
@@ -1158,17 +1236,27 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       pointer-events: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
     }
     #intro-overlay.hidden, #gameover-overlay.hidden { display: none; }
     .intro-box {
       max-width: 460px;
       width: 100%;
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      margin: auto;
       background: rgba(12, 18, 26, 0.94);
       border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 16px;
-      padding: 24px 22px;
+      padding: 22px 20px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
       text-align: center;
     }
@@ -1454,7 +1542,8 @@
         </div>
 
         <div class="menu-tabs">
-          <button class="menu-tab active" data-tab="controls" type="button" data-i18n="tabControls">⌨️ ตั้งค่าปุ่ม (Controls)</button>
+          <button class="menu-tab active" data-tab="controls" type="button" data-i18n="tabControls">⌨️ ปุ่มกด</button>
+          <button class="menu-tab" data-tab="audio" type="button" data-i18n="tabAudio">🔊 เสียง</button>
           <button class="menu-tab" data-tab="debug" type="button" data-i18n="tabDebug">⚙️ กราฟิก &amp; Debug</button>
         </div>
 
@@ -1469,6 +1558,42 @@
             <div data-i18n-html="fixedMouse">🖱️ <strong>เลื่อนเมาส์ (ไม่ต้องคลิกค้าง):</strong> หันหน้ากล้อง 360° (คลิกหน้าจอเกมเพื่อล็อกเมาส์)</div>
             <div data-i18n-html="fixedEsc">⎋ <strong>ปุ่ม ESC:</strong> หยุดเกม / เปิด-ปิดเมนูตั้งค่าและ Debug</div>
             <div data-i18n-html="fixedMobile">📱 <strong>หน้าจอสัมผัส / มือถือ:</strong> Joystick ซ้ายล่างเพื่อเดิน, ลากที่ว่างหรือเปิด Gyro (ยึดมุมปัจจุบันเป็นศูนย์และลากปรับศูนย์ได้) และปุ่มโค้ง 1/4 วงกลมมุมขวาล่าง</div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Audio Mixer (Music / Effect / Ambient) -->
+        <div class="tab-pane" id="tab-audio">
+          <div class="audio-row">
+            <div class="audio-row-head">
+              <span data-i18n="audioMusicLabel">🎵 เพลงประกอบ (Music / BGM)</span>
+              <span class="audio-pct" id="audio-music-pct">55%</span>
+            </div>
+            <div class="audio-slider-row">
+              <input type="range" id="audio-music-slider" min="0" max="100" step="1" value="55" aria-label="Music Volume" />
+              <button class="mute-btn" id="btn-mute-music" type="button">🔊 ON</button>
+            </div>
+          </div>
+
+          <div class="audio-row">
+            <div class="audio-row-head">
+              <span data-i18n="audioEffectLabel">💥 เสียงเอฟเฟกต์ (Effect / SFX)</span>
+              <span class="audio-pct" id="audio-effect-pct">85%</span>
+            </div>
+            <div class="audio-slider-row">
+              <input type="range" id="audio-effect-slider" min="0" max="100" step="1" value="85" aria-label="Effect Volume" />
+              <button class="mute-btn" id="btn-mute-effect" type="button">🔊 ON</button>
+            </div>
+          </div>
+
+          <div class="audio-row">
+            <div class="audio-row-head">
+              <span><span data-i18n="audioAmbientLabel">🌧️ เสียงสภาพแวดล้อม (Ambient)</span><span class="audio-tag" data-i18n="audioSoonTag">พร้อมรองรับ</span></span>
+              <span class="audio-pct" id="audio-ambient-pct">70%</span>
+            </div>
+            <div class="audio-slider-row">
+              <input type="range" id="audio-ambient-slider" min="0" max="100" step="1" value="70" aria-label="Ambient Volume" />
+              <button class="mute-btn" id="btn-mute-ambient" type="button">🔊 ON</button>
+            </div>
           </div>
         </div>
 
@@ -1670,6 +1795,11 @@
           toastLangChanged: "เปลี่ยนภาษาเป็นภาษาไทยแล้ว",
           toastDebugOn: "เปิดแสดง Debug Log แล้ว",
           toastDebugOff: "ปิดแสดง Debug Log แล้ว",
+          tabAudio: "🔊 เสียง",
+          audioMusicLabel: "🎵 เพลงประกอบ (Music / BGM)",
+          audioEffectLabel: "💥 เสียงเอฟเฟกต์ (Effect / SFX)",
+          audioAmbientLabel: "🌧️ เสียงสภาพแวดล้อม (Ambient)",
+          audioSoonTag: "พร้อมรองรับ",
         },
         en: {
           hudObjTitle: "🎯 OBJECTIVE",
@@ -1706,7 +1836,12 @@
           resumeTop: "Resume ✕",
           langLabel: "🌐 Language / ภาษา",
           tabControls: "⌨️ Controls",
+          tabAudio: "🔊 Audio",
           tabDebug: "⚙️ Graphics & Debug",
+          audioMusicLabel: "🎵 Music / BGM",
+          audioEffectLabel: "💥 Sound Effects (SFX)",
+          audioAmbientLabel: "🌧️ Ambient Environment",
+          audioSoonTag: "Ready",
           resetBinds: "Reset Defaults ↺",
           fixedTitle: "🔒 Standard Controls (Non-Rebindable)",
           fixedMouse: "🖱️ <strong>Move Mouse (no hold needed):</strong> Free 360° camera look (click canvas for Pointer Lock)",
@@ -2484,9 +2619,82 @@
       }
 
       // =========================================================================
-      // 2. AUDIO SYNTHESIZER (Footsteps, Pickup, Flashlight Click, Grab & Shove)
+      // 2. AUDIO ENGINE: BGM + SFX + FUTURE AMBIENT (3-Channel Volume & Mute)
       // =========================================================================
+      const DEFAULT_AUDIO_SETTINGS = {
+        music:   { volume: 0.55, muted: false },
+        effect:  { volume: 0.85, muted: false },
+        ambient: { volume: 0.70, muted: false },
+      };
+      let audioSettings = {
+        music:   { ...DEFAULT_AUDIO_SETTINGS.music },
+        effect:  { ...DEFAULT_AUDIO_SETTINGS.effect },
+        ambient: { ...DEFAULT_AUDIO_SETTINGS.ambient },
+      };
+      try {
+        const savedAudio = JSON.parse(localStorage.getItem("geo_zombie_audio_v1") || "null");
+        if (savedAudio && typeof savedAudio === "object") {
+          ["music", "effect", "ambient"].forEach((ch) => {
+            if (savedAudio[ch] && typeof savedAudio[ch] === "object") {
+              if (typeof savedAudio[ch].volume === "number") {
+                audioSettings[ch].volume = Math.max(0, Math.min(1, savedAudio[ch].volume));
+              }
+              if (typeof savedAudio[ch].muted === "boolean") {
+                audioSettings[ch].muted = savedAudio[ch].muted;
+              }
+            }
+          });
+        }
+      } catch (_) {}
+
+      function saveAudioSettings() {
+        try { localStorage.setItem("geo_zombie_audio_v1", JSON.stringify(audioSettings)); } catch (_) {}
+      }
+
+      function getAudioChannelGain(ch) {
+        const cfg = audioSettings[ch];
+        if (!cfg || cfg.muted) return 0;
+        return Math.max(0, Math.min(1, cfg.volume));
+      }
+
       let audioCtx = null;
+      let bgmAudio = null;
+      let bgmStarted = false;
+
+      function initBgmAudio() {
+        if (!bgmAudio) {
+          bgmAudio = new Audio("audio/behind_the_shelf.mp3");
+          bgmAudio.loop = true;
+          bgmAudio.preload = "auto";
+          bgmAudio.volume = getAudioChannelGain("music");
+          bgmAudio.muted = audioSettings.music.muted;
+        }
+      }
+
+      function applyAudioSettingsUI() {
+        initBgmAudio();
+        const musicGain = getAudioChannelGain("music");
+        bgmAudio.volume = musicGain;
+        bgmAudio.muted = audioSettings.music.muted || musicGain <= 0.001;
+        if (bgmStarted && !bgmAudio.muted && bgmAudio.paused) {
+          bgmAudio.play().catch(() => {});
+        }
+
+        ["music", "effect", "ambient"].forEach((ch) => {
+          const slider = document.getElementById(`audio-${ch}-slider`);
+          const pctEl = document.getElementById(`audio-${ch}-pct`);
+          const muteBtn = document.getElementById(`btn-mute-${ch}`);
+          const pct = Math.round(audioSettings[ch].volume * 100);
+          if (slider) slider.value = String(pct);
+          if (pctEl) pctEl.textContent = audioSettings[ch].muted ? "MUTE" : `${pct}%`;
+          if (muteBtn) {
+            muteBtn.classList.toggle("muted", audioSettings[ch].muted);
+            muteBtn.textContent = audioSettings[ch].muted ? "🔇 MUTE" : "🔊 ON";
+          }
+        });
+        saveAudioSettings();
+      }
+
       function ensureAudio() {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -2495,17 +2703,54 @@
         if (audioCtx && audioCtx.state === "suspended") {
           audioCtx.resume().catch(() => {});
         }
+        initBgmAudio();
+        bgmStarted = true;
+        bgmAudio.volume = getAudioChannelGain("music");
+        bgmAudio.muted = audioSettings.music.muted || bgmAudio.volume <= 0.001;
+        if (!bgmAudio.muted && bgmAudio.paused) {
+          bgmAudio.play().catch(() => {});
+        }
       }
 
-      function playTone(type, f0, f1, dur, vol) {
+      // Wire Audio Settings sliders & mute buttons
+      ["music", "effect", "ambient"].forEach((ch) => {
+        const slider = document.getElementById(`audio-${ch}-slider`);
+        const muteBtn = document.getElementById(`btn-mute-${ch}`);
+        if (slider) {
+          ["pointerdown", "pointermove", "touchstart", "touchmove"].forEach((ev) => {
+            slider.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+          });
+          slider.addEventListener("input", () => {
+            const v = Math.max(0, Math.min(1, Number(slider.value) / 100));
+            audioSettings[ch].volume = v;
+            if (v > 0 && audioSettings[ch].muted) audioSettings[ch].muted = false;
+            ensureAudio();
+            applyAudioSettingsUI();
+          });
+        }
+        if (muteBtn) {
+          muteBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            audioSettings[ch].muted = !audioSettings[ch].muted;
+            ensureAudio();
+            applyAudioSettingsUI();
+          });
+        }
+      });
+      applyAudioSettingsUI();
+
+      function playTone(type, f0, f1, dur, vol, channel = "effect") {
         if (!audioCtx) return;
+        const chGain = getAudioChannelGain(channel);
+        const scaledVol = vol * chGain;
+        if (scaledVol <= 0.0005) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = type;
         osc.frequency.setValueAtTime(f0, now);
         osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
-        gain.gain.setValueAtTime(vol, now);
+        gain.gain.setValueAtTime(scaledVol, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
         osc.connect(gain).connect(audioCtx.destination);
         osc.start(now);
