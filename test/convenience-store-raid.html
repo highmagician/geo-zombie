@@ -7149,13 +7149,16 @@
             continue;
           }
 
-          const hasLOS = dist <= 10.5 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z);
+          // Zombie Line of Sight: front vision cone (~110° FOV) AND unblocked by shelves/coolers
+          const clearSight = dist <= 10.5 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z);
+          const zDot = (Math.sin(z.group.rotation.y) * dx + Math.cos(z.group.rotation.y) * dz) / Math.max(0.001, dist);
+          const hasLOS = clearSight && zDot >= 0.57;
           if (z.loudTimer > 0) z.loudTimer = Math.max(0, z.loudTimer - dt);
           if (z.soundCooldown > 0) z.soundCooldown -= dt;
 
           // Flashlight beam indicator (for HUD warning only)
           let litByBeam = false;
-          if (gameActive && player.flashlightOn && dist < 10.5 && dist > 0.45 && hasLOS) {
+          if (gameActive && player.flashlightOn && dist < 10.5 && dist > 0.45 && clearSight) {
             toVec.set(
               z.group.position.x - camera.position.x,
               1.1 - camera.position.y,
