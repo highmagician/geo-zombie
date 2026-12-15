@@ -3120,67 +3120,168 @@
       windowLight2F.position.set(0.0, 5.1, 4.2);
       scene.add(windowLight2F);
 
-      // Warm residential recessed downlights / pendant fixtures on both 1F & 2F
+      // Warm residential recessed downlights & wall-switched ceiling circuits (25% chance ON at game start!)
       const fixtureHousingMat = new THREE.MeshLambertMaterial({ color: 0x3b424c });
       const fixtureDeadMat = new THREE.MeshLambertMaterial({ color: 0x232930 });
       const fixtureSteadyTubeMat = new THREE.MeshBasicMaterial({ color: 0xfff0d4 });
-      const flickerTubeMat = new THREE.MeshBasicMaterial({ color: 0xcbe8f8 });
-
-      const fixtureCoords = [
-        // 1F fixtures
-        [ 2.2, FLOOR1_H - 0.04,  2.8, 1], // 1F Living Room
-        [-3.2, FLOOR1_H - 0.04,  1.2, 1], // 1F Dining Table
-        [-3.4, FLOOR1_H - 0.04, -3.4, 1], // 1F Kitchen
-        [ 2.7, FLOOR1_H - 0.04, -3.8, 1], // 1F Restroom
-        // 2F fixtures
-        [ 0.0, CEIL2_Y - 0.04,   3.2, 2], // 2F Master Bedroom
-        [-3.6, CEIL2_Y - 0.04,  -2.4, 2], // 2F Small Bedroom
-        [ 0.1, CEIL2_Y - 0.04,  -3.6, 2], // 2F Bathroom
-        [ 2.8, CEIL2_Y - 0.04,  -2.0, 2], // 2F Hallway / Stairwell
-      ];
 
       const housingGeo = new THREE.CylinderGeometry(0.18, 0.20, 0.06, 12);
       const bulbGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 12);
 
-      const ceilingFixtures = fixtureCoords.map(([x, y, z, fl]) => {
-        const g = new THREE.Group();
-        g.position.set(x, y, z);
-        g.add(new THREE.Mesh(housingGeo, fixtureHousingMat));
-        const tube = new THREE.Mesh(bulbGeo, fixtureDeadMat);
-        tube.position.y = -0.04;
-        g.add(tube);
-        scene.add(g);
-        return { x, y, z, floor: fl, tube };
+      // 8 Independent Light Circuits across 1F, Stairwell, and 2F
+      const lightCircuitDefs = [
+        { id: "hall1f",     nameTh: "💡 ไฟโถงรับแขก/อาหาร (1F)", nameEn: "💡 1F Living/Dining Light",
+          lightPos: [ 0.0, 2.65,  2.1], color: 0xffe8c2, onIntensity: 0.72, dist: 12.5,
+          bulbs: [[ 2.2, FLOOR1_H - 0.04, 2.8], [-3.2, FLOOR1_H - 0.04, 1.2]] },
+        { id: "kitchen",    nameTh: "💡 ไฟห้องครัว (1F)",         nameEn: "💡 1F Kitchen Light",
+          lightPos: [-3.4, 2.65, -3.4], color: 0xfff2dc, onIntensity: 0.68, dist: 8.5,
+          bulbs: [[-3.4, FLOOR1_H - 0.04, -3.4]] },
+        { id: "restroom1f", nameTh: "💡 ไฟห้องส้วม (1F)",         nameEn: "💡 1F Restroom Light",
+          lightPos: [ 2.75, 2.65, -3.8], color: 0xe6f4ff, onIntensity: 0.62, dist: 7.0,
+          bulbs: [[ 2.7, FLOOR1_H - 0.04, -3.8]] },
+        { id: "stairwell",  nameTh: "💡 ไฟโถงบันได (2 ทาง)",      nameEn: "💡 Stairwell Light (2-Way)",
+          lightPos: [ 4.8, 3.85, -1.6], color: 0xffdfb0, onIntensity: 0.66, dist: 10.5,
+          bulbs: [[ 5.0, CEIL2_Y - 0.04, -1.6]] },
+        { id: "hall2f",     nameTh: "💡 ไฟโถงชั้น 2 (2F)",        nameEn: "💡 2F Hallway Light",
+          lightPos: [ 2.4, 5.85, -1.8], color: 0xffe8c2, onIntensity: 0.66, dist: 9.5,
+          bulbs: [[ 2.6, CEIL2_Y - 0.04, -2.0]] },
+        { id: "master2f",   nameTh: "💡 ไฟห้องนอนใหญ่ (2F)",      nameEn: "💡 Master Bedroom Light",
+          lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.72, dist: 11.5,
+          bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
+        { id: "small2f",    nameTh: "💡 ไฟห้องนอนเล็ก (2F)",      nameEn: "💡 Small Bedroom Light",
+          lightPos: [-3.6, 5.85, -2.4], color: 0xffe8c4, onIntensity: 0.66, dist: 8.5,
+          bulbs: [[-3.6, CEIL2_Y - 0.04, -2.4]] },
+        { id: "bath2f",     nameTh: "💡 ไฟห้องน้ำฝักบัว (2F)",    nameEn: "💡 2F Bathroom Light",
+          lightPos: [ 0.1, 5.85, -3.6], color: 0xe6f4ff, onIntensity: 0.62, dist: 7.0,
+          bulbs: [[ 0.1, CEIL2_Y - 0.04, -3.6]] },
+      ];
+
+      const lightCircuits = {};
+      const houseLightList = [];
+      lightCircuitDefs.forEach((def) => {
+        const tubes = def.bulbs.map(([bx, by, bz]) => {
+          const g = new THREE.Group();
+          g.position.set(bx, by, bz);
+          g.add(new THREE.Mesh(housingGeo, fixtureHousingMat));
+          const tube = new THREE.Mesh(bulbGeo, fixtureDeadMat);
+          tube.position.y = -0.04;
+          g.add(tube);
+          scene.add(g);
+          return tube;
+        });
+        const pt = new THREE.PointLight(def.color, 0, def.dist, 1.55);
+        pt.position.set(def.lightPos[0], def.lightPos[1], def.lightPos[2]);
+        scene.add(pt);
+        houseLightList.push(pt);
+        lightCircuits[def.id] = {
+          ...def,
+          light: pt,
+          tubes,
+          isOn: false,
+          switches: [],
+        };
       });
 
-      const steadyCeilingLight = new THREE.PointLight(0xffe6bd, 0.62, 10.5, 1.55);
-      scene.add(steadyCeilingLight);
-      const flickerLight = new THREE.PointLight(0xcbe8ff, 0.50, 10.0, 1.65);
-      scene.add(flickerLight);
-      // Warm hallway/stairwell emergency sconce light so stairs are always readable!
-      const stairLight = new THREE.PointLight(0xffd7a3, 0.52, 9.5, 1.5);
-      stairLight.position.set(4.8, 3.6, -1.6);
-      scene.add(stairLight);
+      // Physical Wall Light Switches (9 switches for 8 circuits, including 2-way stairwell!)
+      const lightSwitches = [];
+      const swPlateGeo = new THREE.BoxGeometry(0.11, 0.16, 0.022);
+      const swRockerGeo = new THREE.BoxGeometry(0.046, 0.068, 0.018);
+      const swLedGeo = new THREE.BoxGeometry(0.026, 0.012, 0.008);
+
+      function addWallLightSwitch({ circuitId, x, y, z, rotY = 0, floor = 1 }) {
+        const circuit = lightCircuits[circuitId];
+        if (!circuit) return;
+        const group = new THREE.Group();
+        group.position.set(x, y, z);
+        group.rotation.y = rotY;
+
+        const plateMat = new THREE.MeshPhongMaterial({
+          color: 0xe8e4dc, shininess: 30,
+          emissive: new THREE.Color(0x3ddc84), emissiveIntensity: 0,
+        });
+        const rockerMat = new THREE.MeshPhongMaterial({
+          color: 0xf8fafc, shininess: 40,
+          emissive: new THREE.Color(0xfef08a), emissiveIntensity: 0,
+        });
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+        const outlineMat = new THREE.MeshBasicMaterial({
+          color: 0x5ef2a8, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false,
+        });
+
+        const plate = new THREE.Mesh(swPlateGeo, plateMat);
+        group.add(plate);
+        const rocker = new THREE.Mesh(swRockerGeo, rockerMat);
+        rocker.position.set(0, 0.005, 0.014);
+        group.add(rocker);
+        const led = new THREE.Mesh(swLedGeo, ledMat);
+        led.position.set(0, -0.052, 0.013);
+        group.add(led);
+
+        const outlineGroup = new THREE.Group();
+        outlineGroup.visible = false;
+        const outPlate = new THREE.Mesh(swPlateGeo, outlineMat);
+        outPlate.scale.set(1.25, 1.18, 1.9);
+        outlineGroup.add(outPlate);
+        group.add(outlineGroup);
+
+        scene.add(group);
+        const swObj = {
+          circuitId,
+          circuit,
+          group,
+          rocker,
+          ledMat,
+          outlineGroup,
+          outlineMat,
+          glowMats: [plateMat, rockerMat],
+          floor,
+          floorY: floor === 2 ? FLOOR2_Y : 0.0,
+          worldPos: new THREE.Vector3(x, y, z),
+          _dist: 99,
+        };
+        circuit.switches.push(swObj);
+        lightSwitches.push(swObj);
+        return swObj;
+      }
+
+      // 1F: Living/Dining switch beside front door on living-room side (+X)
+      addWallLightSwitch({ circuitId: "hall1f",     x:  1.52, y: 1.32, z:  5.37, rotY: Math.PI,      floor: 1 });
+      // 1F: Inside Kitchen beside door (east inner wall)
+      addWallLightSwitch({ circuitId: "kitchen",    x: -0.69, y: 1.32, z: -1.55, rotY: -Math.PI / 2, floor: 1 });
+      // 1F: Inside Restroom beside door (west inner wall)
+      addWallLightSwitch({ circuitId: "restroom1f", x:  1.49, y: 1.32, z: -2.55, rotY: Math.PI / 2,  floor: 1 });
+      // Stairwell 2-way switch: bottom of stairs (1F) & top of stairs (2F)
+      addWallLightSwitch({ circuitId: "stairwell",  x:  5.87, y: 1.32, z:  0.62, rotY: -Math.PI / 2, floor: 1 });
+      addWallLightSwitch({ circuitId: "stairwell",  x:  5.87, y: FLOOR2_Y + 1.32, z: -4.15, rotY: -Math.PI / 2, floor: 2 });
+      // 2F: Hallway switch beside Small Bedroom door (hallway side)
+      addWallLightSwitch({ circuitId: "hall2f",     x: -1.11, y: FLOOR2_Y + 1.32, z:  0.28, rotY: Math.PI / 2,  floor: 2 });
+      // 2F: Inside Master Bedroom beside door (north inner wall)
+      addWallLightSwitch({ circuitId: "master2f",   x:  1.85, y: FLOOR2_Y + 1.32, z:  0.89, rotY: 0,            floor: 2 });
+      // 2F: Inside Small Bedroom beside door (east inner wall)
+      addWallLightSwitch({ circuitId: "small2f",    x: -1.29, y: FLOOR2_Y + 1.32, z: -1.58, rotY: -Math.PI / 2, floor: 2 });
+      // 2F: Inside 2F Shower Bathroom beside door (east inner wall)
+      addWallLightSwitch({ circuitId: "bath2f",     x:  1.31, y: FLOOR2_Y + 1.32, z: -2.15, rotY: -Math.PI / 2, floor: 2 });
+
+      function setLightCircuitState(circuitId, isOn) {
+        const c = lightCircuits[circuitId];
+        if (!c) return;
+        c.isOn = !!isOn;
+        c.light.intensity = c.isOn ? c.onIntensity : 0;
+        const bulbMat = c.isOn ? fixtureSteadyTubeMat : fixtureDeadMat;
+        for (let i = 0; i < c.tubes.length; i++) c.tubes[i].material = bulbMat;
+        for (let i = 0; i < c.switches.length; i++) {
+          const sw = c.switches[i];
+          sw.rocker.rotation.x = c.isOn ? -0.22 : 0.22;
+          sw.ledMat.color.setHex(c.isOn ? 0x4ade80 : 0xef4444);
+        }
+      }
 
       function randomizeCeilingLights() {
-        // Always pick 1 working light on 1F and 1 flickering light on 2F (or vice versa)
-        const f1Idx = Math.floor(Math.random() * 4);
-        const f2Idx = 4 + Math.floor(Math.random() * 4);
-        const swap = Math.random() < 0.5;
-        const steadyIdx = swap ? f2Idx : f1Idx;
-        const flickerIdx = swap ? f1Idx : f2Idx;
-
-        ceilingFixtures.forEach((f, idx) => {
-          if (idx === steadyIdx) {
-            f.tube.material = fixtureSteadyTubeMat;
-            steadyCeilingLight.position.set(f.x, f.y - 0.32, f.z);
-          } else if (idx === flickerIdx) {
-            f.tube.material = flickerTubeMat;
-            flickerLight.position.set(f.x, f.y - 0.32, f.z);
-          } else {
-            f.tube.material = fixtureDeadMat;
-          }
-        });
+        // Each ceiling light circuit starts ON with 25% probability
+        const keys = Object.keys(lightCircuits);
+        for (let i = 0; i < keys.length; i++) {
+          setLightCircuitState(keys[i], Math.random() < 0.25);
+        }
       }
       randomizeCeilingLights();
 
@@ -4823,8 +4924,8 @@
       // Fixed Zombie Spawn Points (N = 8 constant spots; average n = 3 -> each spot spawns with p = n / N)
       const ZOMBIE_AVG_COUNT = 3;
       const ZOMBIE_SPAWN_POINTS = [
-        // 1F (4 spots): Living hall behind coffee table (1), Kitchen (2), Restroom (1)
-        { x:  3.55, y: 0.0,      z:  1.35, axis: "x", range: 1.2, variant: 0, label: "1F Living Hall (behind coffee table)" },
+        // 1F (4 spots): Behind dining table (1), Kitchen (2), Restroom (1)
+        { x: -3.40, y: 0.0,      z: -0.15, axis: "x", range: 1.2, variant: 0, label: "1F Behind Dining Table" },
         { x: -4.20, y: 0.0,      z: -3.55, axis: "x", range: 1.0, variant: 1, label: "1F Kitchen (West)" },
         { x: -2.10, y: 0.0,      z: -2.90, axis: "z", range: 1.0, variant: 2, label: "1F Kitchen (East)" },
         { x:  2.75, y: 0.0,      z: -3.55, axis: "z", range: 0.8, variant: 0, label: "1F Restroom" },
@@ -6728,6 +6829,20 @@
       let focusedLoot = null;
       let focusedDoor = false;
       let focusedRoomDoor = null;
+      let focusedLightSwitch = null;
+
+      function toggleLightSwitch(sw) {
+        if (!sw || !sw.circuit) return;
+        const nextOn = !sw.circuit.isOn;
+        setLightCircuitState(sw.circuitId, nextOn);
+        playFlashlightClick();
+        const label = currentLang === "en" ? sw.circuit.nameEn : sw.circuit.nameTh;
+        showToast(
+          nextOn
+            ? (currentLang === "en" ? `Turned ON ${label}` : `เปิด ${label}`)
+            : (currentLang === "en" ? `Turned OFF ${label}` : `ปิด ${label}`)
+        );
+      }
 
       function toggleRoomDoor(door) {
         if (!door) return;
@@ -6852,6 +6967,11 @@
           btnPickup.classList.remove("ready");
           pickupItemNameEl.textContent = t("pickupEmpty");
           pickupSubEl.textContent = t("pickupIdle", { key: formatBindCode(keybinds.pickup) });
+          return;
+        }
+        if (focusedLightSwitch) {
+          ensureAudio();
+          toggleLightSwitch(focusedLightSwitch);
           return;
         }
         if (focusedRoomDoor) {
@@ -7466,7 +7586,7 @@
 
         // Method A: Dynamic Projected Ground Shadows for Zombies (Floor-Aware!)
         if (gfxSettings.groundShadows) {
-          const cLights = [windowLight, windowLight2F, steadyCeilingLight, flickerLight, stairLight];
+          const cLights = [windowLight, windowLight2F, ...houseLightList];
           for (let zi = 0; zi < zombies.length; zi++) {
             const z = zombies[zi];
             if (!z.shadowMesh) continue;
@@ -7480,6 +7600,7 @@
 
             for (let li = 0; li < cLights.length; li++) {
               const lt = cLights[li];
+              if (lt.intensity <= 0.01) continue;
               if (Math.abs(lt.position.y - (zy + 2.0)) > 2.6) continue;
               const d2 = (zx - lt.position.x) ** 2 + (zz - lt.position.z) ** 2 + 2.2;
               const sc = lt.intensity / d2;
@@ -7520,14 +7641,6 @@
             const baseOp = THREE.MathUtils.clamp(0.28 + bestScore * 2.2, 0.28, 0.72);
             z.shadowMat.opacity = (litByFlash && wantFlashShadow) ? baseOp * 0.45 : baseOp;
           }
-        }
-
-        // 4) Flickering House Light
-        if (flickerLight) {
-          const n = Math.sin(elapsed * 21.3) * Math.sin(elapsed * 6.7);
-          const dip = n > 0.68 ? 0.12 : 0.50;
-          flickerLight.intensity = dip;
-          flickerTubeMat.color.setHex(dip < 0.2 ? 0x384954 : 0xcbe8f8);
         }
 
         // 5) Grounded Loot Proximity Dark-Glow & Nearest Aimed Item
@@ -7577,6 +7690,51 @@
 
         if (isGameplayActive()) missionElapsed += dt;
 
+        // Interactive Wall Light Switches: proximity glow & aim focus (priority over room doors when aimed directly!)
+        let bestSwitch = null;
+        let bestSwitchScore = Infinity;
+        for (let i = 0; i < lightSwitches.length; i++) {
+          const sw = lightSwitches[i];
+          const sameFl = Math.abs(player.groundY - sw.floorY) < 1.3;
+          toVec.set(
+            sw.worldPos.x - camera.position.x,
+            sw.worldPos.y - camera.position.y,
+            sw.worldPos.z - camera.position.z
+          );
+          const dist = toVec.length();
+          sw._dist = dist;
+          if (!player.dead && !focusedLoot && sameFl && dist < 2.25) {
+            const dot = toVec.multiplyScalar(1 / Math.max(0.001, dist)).dot(camForward);
+            if (dot > 0.94) {
+              const sc = dist - dot * 1.4;
+              if (sc < bestSwitchScore) {
+                bestSwitchScore = sc;
+                bestSwitch = sw;
+              }
+            }
+          }
+        }
+        focusedLightSwitch = bestSwitch;
+
+        for (let i = 0; i < lightSwitches.length; i++) {
+          const sw = lightSwitches[i];
+          const isAimed = sw === focusedLightSwitch;
+          const sameFl = Math.abs(player.groundY - sw.floorY) < 1.3;
+          if ((sameFl && sw._dist < 3.2) || isAimed) {
+            const prox = THREE.MathUtils.clamp((3.2 - sw._dist) / 2.0, 0, 1);
+            const pulse = isAimed ? (0.08 * Math.sin(elapsed * 6.5)) : 0;
+            const glowInt = Math.min(0.95, prox * 0.40 + (isAimed ? 0.42 + pulse : 0));
+            for (let m = 0; m < sw.glowMats.length; m++) sw.glowMats[m].emissiveIntensity = glowInt;
+            sw.outlineGroup.visible = true;
+            sw.outlineMat.color.setHex(isAimed ? 0xfef08a : 0x5ef2a8);
+            sw.outlineMat.opacity = Math.min(0.92, prox * 0.50 + (isAimed ? 0.36 + pulse : 0));
+          } else if (sw.outlineGroup.visible || sw.glowMats[0].emissiveIntensity > 0) {
+            for (let m = 0; m < sw.glowMats.length; m++) sw.glowMats[m].emissiveIntensity = 0;
+            sw.outlineGroup.visible = false;
+            sw.outlineMat.opacity = 0;
+          }
+        }
+
         // Interactive Interior Room Doors: smooth swing animation, proximity glow & aim focus
         let bestRoomDoor = null;
         let bestRoomDoorScore = Infinity;
@@ -7620,7 +7778,7 @@
           }
           d._dist = Math.min(leafDist, checkDist);
 
-          if (!player.dead && !focusedLoot && sameFl && checkDist < 2.35 && checkDot > 0.78) {
+          if (!player.dead && !focusedLoot && !focusedLightSwitch && sameFl && checkDist < 2.35 && checkDot > 0.78) {
             const sc = checkDist - checkDot * 1.4;
             if (sc < bestRoomDoorScore) {
               bestRoomDoorScore = sc;
@@ -7657,7 +7815,7 @@
         );
         const doorDist = toVec.length();
         const doorDot = toVec.multiplyScalar(1 / Math.max(0.001, doorDist)).dot(camForward);
-        focusedDoor = !player.dead && !focusedLoot && !focusedRoomDoor && player.groundY < 1.0 && doorDist < 2.25 && doorDot > 0.78;
+        focusedDoor = !player.dead && !focusedLoot && !focusedLightSwitch && !focusedRoomDoor && player.groundY < 1.0 && doorDist < 2.25 && doorDot > 0.78;
 
         if ((doorDist < 4.6 && player.groundY < 1.2) || focusedDoor) {
           const prox = THREE.MathUtils.clamp((4.6 - doorDist) / 2.6, 0, 1);
@@ -7676,6 +7834,15 @@
         if (focusedLoot) {
           pickupItemNameEl.textContent = getLootName(focusedLoot);
           pickupSubEl.textContent = t("pickupReady", { key: formatBindCode(keybinds.pickup) });
+          crosshairEl.classList.add("loot-target");
+          btnPickup.classList.add("ready");
+        } else if (focusedLightSwitch) {
+          const kLabel = formatBindCode(keybinds.pickup);
+          const c = focusedLightSwitch.circuit;
+          pickupItemNameEl.textContent = currentLang === "en" ? c.nameEn : c.nameTh;
+          pickupSubEl.textContent = c.isOn
+            ? (currentLang === "en" ? `Tap / Press ${kLabel} to turn OFF` : `แตะ / กด ${kLabel} เพื่อปิดไฟ`)
+            : (currentLang === "en" ? `Tap / Press ${kLabel} to turn ON` : `แตะ / กด ${kLabel} เพื่อเปิดไฟ`);
           crosshairEl.classList.add("loot-target");
           btnPickup.classList.add("ready");
         } else if (focusedRoomDoor) {
