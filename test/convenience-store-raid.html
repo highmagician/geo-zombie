@@ -2937,13 +2937,16 @@
       // 1) Baton + Gripping Hand
       const batVisualGroup = new THREE.Group();
       {
-        batVisualGroup.add(buildForearmBase());
+        const fbArm = buildForearmBase();
+        fbArm.userData.isFallbackHand = true;
         const fist = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.078, 0.068), fpSkinMat);
         fist.position.set(0.0, 0.025, 0.0);
+        fist.userData.isFallbackHand = true;
         const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.048, 0.026), fpSkinMat);
         thumb.position.set(-0.032, 0.045, -0.018);
         thumb.rotation.z = -0.35;
-        batVisualGroup.add(fist, thumb);
+        thumb.userData.isFallbackHand = true;
+        batVisualGroup.add(fbArm, fist, thumb);
 
         const gripMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, shininess: 18 });
         const collarMat = new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 65 });
@@ -3005,10 +3008,12 @@
       const heldThrowMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), heldThrowMat);
       heldThrowMesh.position.set(-0.01, 0.095, -0.025);
       {
-        heldThrowGroup.add(buildForearmBase());
+        const fbArm2 = buildForearmBase();
+        fbArm2.userData.isFallbackHand = true;
         const gripPalm = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.068, 0.068), fpSkinMat);
         gripPalm.position.set(0, 0.035, 0);
-        heldThrowGroup.add(gripPalm, heldThrowMesh);
+        gripPalm.userData.isFallbackHand = true;
+        heldThrowGroup.add(fbArm2, gripPalm, heldThrowMesh);
       }
       heldThrowGroup.visible = false;
 
@@ -5301,19 +5306,13 @@
 
       function attachExtractedPlayerHand(templateScene, srcMat) {
         try {
-          const clone = THREE.SkeletonUtils.clone(templateScene);
-          clone.updateMatrixWorld(true);
-          let skinned = null;
-          const bones = {};
-          clone.traverse((o) => {
-            if (o.isSkinnedMesh && !skinned) skinned = o;
-            if (o.isBone) bones[o.name] = o;
-          });
-          if (!skinned || !skinned.skeleton || !bones.bone_26 || !bones.bone_27 || !bones.bone_28) return;
+          // Prepare shared filtered arm+sleeve geometry & material once
+          let baseSkinned = null;
+          templateScene.traverse((o) => { if (o.isSkinnedMesh && !baseSkinned) baseSkinned = o; });
+          if (!baseSkinned || !baseSkinned.skeleton) return;
 
-          // Include FULL right arm + shirt sleeve + forearm + hand + 5 fingers (bone_25..bone_43)
           const handJointSet = new Set();
-          skinned.skeleton.bones.forEach((b, idx) => {
+          baseSkinned.skeleton.bones.forEach((b, idx) => {
             const m = /^bone_(\d+)$/.exec(b.name);
             if (m) {
               const num = Number(m[1]);
@@ -5321,8 +5320,7 @@
             }
           });
 
-          // Filter geometry index buffer to keep ONLY triangles belonging to the right arm & sleeve
-          const origGeo = skinned.geometry;
+          const origGeo = baseSkinned.geometry;
           const si = origGeo.attributes.skinIndex;
           const sw = origGeo.attributes.skinWeight;
           const origIdx = origGeo.index;
@@ -5348,7 +5346,6 @@
 
           const handGeo = origGeo.clone();
           handGeo.setIndex(kept);
-          skinned.geometry = handGeo;
           const armMat = new THREE.MeshPhongMaterial({
             color: 0xe6d4c4,
             specular: 0x161412,
@@ -5361,47 +5358,111 @@
             armMat.map.needsUpdate = true;
           }
           if (srcMat && srcMat.normalMap) armMat.normalMap = srcMat.normalMap;
-          skinned.material = armMat;
-          skinned.frustumCulled = false;
-          skinned.castShadow = false;
-          skinned.receiveShadow = false;
 
-          // Curl all 5 real finger bones tightly inward into a compact punching fist!
-          const fingerBase = ["bone_32", "bone_35", "bone_38", "bone_41"];
-          const fingerMid  = ["bone_33", "bone_36", "bone_39", "bone_42"];
-          const fingerTip  = ["bone_34", "bone_37", "bone_40", "bone_43"];
-          fingerBase.forEach((n) => { if (bones[n]) bones[n].rotation.z -= 1.48; });
-          fingerMid.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.55; });
-          fingerTip.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.15; });
-          if (bones.bone_29) { bones.bone_29.rotation.z -= 0.95; bones.bone_29.rotation.x += 0.65; }
-          if (bones.bone_30) bones.bone_30.rotation.z -= 1.10;
-          if (bones.bone_31) bones.bone_31.rotation.z -= 0.85;
+          function buildArmPose(mode) {
+            const clone = THREE.SkeletonUtils.clone(templateScene);
+            clone.updateMatrixWorld(true);
+            let skinned = null;
+            const bones = {};
+            clone.traverse((o) => {
+              if (o.isSkinnedMesh && !skinned) skinned = o;
+              if (o.isBone) bones[o.name] = o;
+            });
+            if (!skinned || !bones.bone_27 || !bones.bone_28) return null;
 
-          // Align forearm vector (bone_27 -> bone_28) into first-person boxing/punching guard
-          clone.updateMatrixWorld(true);
-          const pElbow = new THREE.Vector3().setFromMatrixPosition(bones.bone_27.matrixWorld);
-          const pWrist = new THREE.Vector3().setFromMatrixPosition(bones.bone_28.matrixWorld);
-          const forearmDir = pWrist.clone().sub(pElbow).normalize();
-          const targetDir = new THREE.Vector3(-0.22, 0.34, -0.91).normalize();
-          const alignQ = new THREE.Quaternion().setFromUnitVectors(forearmDir, targetDir);
-          const rollQ = new THREE.Quaternion().setFromAxisAngle(targetDir, -0.55);
-          alignQ.premultiply(rollQ);
+            skinned.geometry = handGeo;
+            skinned.material = armMat;
+            skinned.frustumCulled = false;
+            skinned.castShadow = false;
+            skinned.receiveShadow = false;
 
-          const handWrapper = new THREE.Group();
-          const pivotShift = new THREE.Group();
-          pivotShift.add(clone);
-          // Shift so wrist sits at local origin before rotating
-          clone.position.copy(pWrist).negate();
-          handWrapper.add(pivotShift);
-          handWrapper.quaternion.copy(alignQ);
-          handWrapper.scale.setScalar(0.92);
-          handWrapper.position.set(0.02, 0.05, -0.02);
+            const fingerBase = ["bone_32", "bone_35", "bone_38", "bone_41"];
+            const fingerMid  = ["bone_33", "bone_36", "bone_39", "bone_42"];
+            const fingerTip  = ["bone_34", "bone_37", "bone_40", "bone_43"];
 
-          // Hide procedural fallback boxes & attach the real extracted GLB arm + sleeve + fist!
-          bareHandGroup.children.forEach((ch) => { ch.visible = false; });
-          bareHandGroup.add(handWrapper);
+            if (mode === "fist") {
+              // Tight clenched punching fist with thumb clearly folded on top/side
+              fingerBase.forEach((n) => { if (bones[n]) bones[n].rotation.z -= 1.48; });
+              fingerMid.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.55; });
+              fingerTip.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.15; });
+              if (bones.bone_29) { bones.bone_29.rotation.z -= 0.72; bones.bone_29.rotation.x += 0.50; }
+              if (bones.bone_30) bones.bone_30.rotation.z -= 0.85;
+              if (bones.bone_31) bones.bone_31.rotation.z -= 0.65;
+            } else if (mode === "baton") {
+              // Firm grip wrapped around tactical baton handle
+              fingerBase.forEach((n) => { if (bones[n]) bones[n].rotation.z -= 1.22; });
+              fingerMid.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 1.32; });
+              fingerTip.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 0.95; });
+              if (bones.bone_29) { bones.bone_29.rotation.z -= 0.62; bones.bone_29.rotation.x += 0.35; }
+              if (bones.bone_30) bones.bone_30.rotation.z -= 0.70;
+            } else {
+              // Looser cradling grip holding a throwable can/bottle/box
+              fingerBase.forEach((n) => { if (bones[n]) bones[n].rotation.z -= 0.82; });
+              fingerMid.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 0.92; });
+              fingerTip.forEach((n)  => { if (bones[n]) bones[n].rotation.z -= 0.65; });
+              if (bones.bone_29) { bones.bone_29.rotation.z -= 0.45; bones.bone_29.rotation.x += 0.28; }
+              if (bones.bone_30) bones.bone_30.rotation.z -= 0.50;
+            }
+
+            clone.updateMatrixWorld(true);
+            const pElbow = new THREE.Vector3().setFromMatrixPosition(bones.bone_27.matrixWorld);
+            const pWrist = new THREE.Vector3().setFromMatrixPosition(bones.bone_28.matrixWorld);
+            const forearmDir = pWrist.clone().sub(pElbow).normalize();
+
+            let targetDir, rollAngle, scale, pos;
+            if (mode === "fist") {
+              // Rolled clockwise so the thumb and side of the fist are clearly visible!
+              targetDir = new THREE.Vector3(-0.20, 0.34, -0.92).normalize();
+              rollAngle = 0.22;
+              scale = 0.92;
+              pos = new THREE.Vector3(0.02, 0.04, -0.02);
+            } else if (mode === "baton") {
+              targetDir = new THREE.Vector3(-0.16, 0.28, -0.95).normalize();
+              rollAngle = 0.14;
+              scale = 0.90;
+              pos = new THREE.Vector3(0.015, 0.01, 0.015);
+            } else {
+              targetDir = new THREE.Vector3(-0.18, 0.32, -0.93).normalize();
+              rollAngle = 0.18;
+              scale = 0.90;
+              pos = new THREE.Vector3(0.015, 0.02, 0.01);
+            }
+
+            const alignQ = new THREE.Quaternion().setFromUnitVectors(forearmDir, targetDir);
+            const rollQ = new THREE.Quaternion().setFromAxisAngle(targetDir, rollAngle);
+            alignQ.premultiply(rollQ);
+
+            const handWrapper = new THREE.Group();
+            const pivotShift = new THREE.Group();
+            pivotShift.add(clone);
+            clone.position.copy(pWrist).negate();
+            handWrapper.add(pivotShift);
+            handWrapper.quaternion.copy(alignQ);
+            handWrapper.scale.setScalar(scale);
+            handWrapper.position.copy(pos);
+            return handWrapper;
+          }
+
+          // 1) Bare Hands (fist rotated clockwise to show thumb)
+          const fistArm = buildArmPose("fist");
+          if (fistArm) {
+            bareHandGroup.children.forEach((ch) => { ch.visible = false; });
+            bareHandGroup.add(fistArm);
+          }
+          // 2) Baton-in-Hand
+          const batonArm = buildArmPose("baton");
+          if (batonArm) {
+            batVisualGroup.children.forEach((ch) => { if (ch.userData && ch.userData.isFallbackHand) ch.visible = false; });
+            batVisualGroup.add(batonArm);
+          }
+          // 3) Throwable-in-Hand
+          const throwArm = buildArmPose("throw");
+          if (throwArm) {
+            heldThrowGroup.children.forEach((ch) => { if (ch.userData && ch.userData.isFallbackHand) ch.visible = false; });
+            heldThrowGroup.add(throwArm);
+          }
         } catch (err) {
-          console.warn("Could not extract player arm from zombie GLB, using fallback fist", err);
+          console.warn("Could not extract player arm from zombie GLB, using fallback hand", err);
         }
       }
 
