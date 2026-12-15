@@ -2580,6 +2580,35 @@
       scene.fog = new THREE.FogExp2(0x090d14, 0.058);
 
       const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 92);
+      scene.add(camera);
+
+      // First-person Tactical Baton Viewmodel (attached to camera, lower-right hand)
+      const batPivot = new THREE.Group();
+      batPivot.position.set(0.34, -0.27, -0.44);
+      batPivot.rotation.set(0.28, -0.22, 0.18);
+      {
+        const batGroup = new THREE.Group();
+        const gripMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, shininess: 18 });
+        const collarMat = new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 65 });
+        const woodMat = new THREE.MeshPhongMaterial({ color: 0x7c4a24, shininess: 32 });
+        const bandMat = new THREE.MeshPhongMaterial({ color: 0xd97706, shininess: 40 });
+
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.14, 8), gripMat);
+        grip.position.y = 0.02;
+        const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.021, 0.022, 8), collarMat);
+        pommel.position.y = -0.055;
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.021, 0.025, 8), collarMat);
+        collar.position.y = 0.095;
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.021, 0.34, 8), woodMat);
+        shaft.position.y = 0.275;
+        const tipBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0258, 0.0258, 0.036, 8), bandMat);
+        tipBand.position.y = 0.405;
+        const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), woodMat);
+        tipCap.position.y = 0.445;
+        batGroup.add(pommel, grip, collar, shaft, tipBand, tipCap);
+        batPivot.add(batGroup);
+      }
+      camera.add(batPivot);
 
       const STORE_W = 14;   // X: -7 to +7
       const STORE_D = 18;   // Z: -9 (back coolers) to +9 (front wall)
@@ -2606,6 +2635,9 @@
         hitFlashTimer: 0,
         shoveBannerTimer: 0,
         meleeCooldown: 0,
+        batSwingTimer: 0,
+        batSwingDuration: 0.44,
+        batHitImpact: 0,
         meleeBannerTimer: 0,
         distractionBannerTimer: 0,
         decoyCans: 3,
@@ -5741,6 +5773,44 @@
         }
       }
 
+      function spawnMeleeImpactEffect(x, y, z, isZombie) {
+        const palette = isZombie
+          ? [0x991b1b, 0xdc2626, 0xef4444, 0xfca5a5]
+          : [0xfbbf24, 0xf59e0b, 0xe2e8f0, 0x94a3b8];
+        const count = isZombie ? 14 : 12;
+        for (let i = 0; i < count; i++) {
+          const col = palette[i % palette.length];
+          const m = new THREE.Mesh(shardGeo, new THREE.MeshBasicMaterial({ color: col }));
+          m.position.set(x, Math.max(0.08, y), z);
+          m.scale.setScalar(0.55 + Math.random() * 0.65);
+          scene.add(m);
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 1.6 + Math.random() * 2.8;
+          shatterShards.push({
+            mesh: m,
+            vx: Math.cos(ang) * spd,
+            vy: 1.0 + Math.random() * 2.4,
+            vz: Math.sin(ang) * spd,
+            age: 0,
+            maxAge: 0.36 + Math.random() * 0.22,
+          });
+        }
+        // Quick 3D impact flash ring at hit point facing the camera
+        const flashMat = new THREE.MeshBasicMaterial({
+          color: isZombie ? 0xf87171 : 0xfde047,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        });
+        const ring = new THREE.Mesh(rippleGeo, flashMat);
+        ring.position.set(x, Math.max(0.12, y), z);
+        ring.lookAt(camera.position);
+        ring.scale.set(0.35, 0.35, 0.35);
+        scene.add(ring);
+        soundRipples.push({ ring, x, z, age: 0, maxAge: 0.28, maxRadius: 1.5, colorHex: isZombie ? 0xf87171 : 0xfde047, isImpactFlash: true });
+      }
+
       function updateEquippedUI() {
         const throwKey = formatHudKey(keybinds.throw);
         if (player.equippedThrow) {
@@ -5864,13 +5934,13 @@
           const sx = camera.position.x + fwd.x * step;
           const sy = camera.position.y + fwd.y * step;
           const sz = camera.position.z + fwd.z * step;
-          if (sy < 0.05 || sy > STORE_H - 0.1) return { x: sx, z: sz };
-          if (sx <= -halfW || sx >= halfW || sz <= -halfD || sz >= halfD) return { x: sx, z: sz };
+          if (sy < 0.05 || sy > STORE_H - 0.1) return { x: sx, y: sy, z: sz };
+          if (sx <= -halfW || sx >= halfW || sz <= -halfD || sz >= halfD) return { x: sx, y: sy, z: sz };
           if (sy < 2.2) {
             for (let i = 0; i < colliders.length; i++) {
               const b = colliders[i];
               if (sx >= b.minX && sx <= b.maxX && sz >= b.minZ && sz <= b.maxZ) {
-                return { x: sx, z: sz };
+                return { x: sx, y: sy, z: sz };
               }
             }
           }
@@ -5884,6 +5954,8 @@
         ensureAudio();
 
         player.meleeCooldown = 0.78;
+        player.batSwingTimer = player.batSwingDuration;
+        player.batHitImpact = 0;
         player.stamina = Math.max(0, player.stamina - 14);
         btnMelee.classList.add("melee-cool");
 
@@ -5905,7 +5977,8 @@
         }
 
         if (hitZombie) {
-          // HIT ZOMBIE -> Loud noise + Knock down to slow crawling!
+          // HIT ZOMBIE -> Loud noise + shatter/blood impact burst + Knock down to slow crawling!
+          player.batHitImpact = 1.0;
           player.noise = 1.0;
           player.hitShake = 0.52;
           playMeleeHitSound();
@@ -5914,6 +5987,11 @@
           const awayX = hitZombie.group.position.x - player.pos.x;
           const awayZ = hitZombie.group.position.z - player.pos.z;
           const len = Math.hypot(awayX, awayZ) || 1;
+          const impactX = hitZombie.group.position.x - (awayX / len) * 0.22;
+          const impactY = hitZombie.state === "crawl" ? 0.34 : 1.15;
+          const impactZ = hitZombie.group.position.z - (awayZ / len) * 0.22;
+          spawnMeleeImpactEffect(impactX, impactY, impactZ, true);
+
           hitZombie.group.position.x += (awayX / len) * 0.55;
           hitZombie.group.position.z += (awayZ / len) * 0.55;
           resolveEntityCollisions(hitZombie.group.position, 0.34);
@@ -5934,9 +6012,11 @@
         // Check if melee hit a wall / shelf / counter!
         const wallHit = checkMeleeWallHit(fwd);
         if (wallHit) {
+          player.batHitImpact = 0.75;
           player.noise = 0.95;
           player.hitShake = 0.32;
           playMeleeHitSound();
+          spawnMeleeImpactEffect(wallHit.x, wallHit.y, wallHit.z, false);
           const attracted = emitNoiseEvent(wallHit.x, wallHit.z, 8.8, "melee");
           showToast(
             attracted > 0
@@ -6212,6 +6292,8 @@
         player.hitFlashTimer = 0;
         player.shoveBannerTimer = 0;
         player.meleeCooldown = 0;
+        player.batSwingTimer = 0;
+        player.batHitImpact = 0;
         player.meleeBannerTimer = 0;
         player.distractionBannerTimer = 0;
         player.decoyCans = 3;
@@ -6725,6 +6807,61 @@
           player.meleeCooldown -= dt;
           if (player.meleeCooldown <= 0) btnMelee.classList.remove("melee-cool");
         }
+        if (player.batSwingTimer > 0) {
+          player.batSwingTimer = Math.max(0, player.batSwingTimer - dt);
+        }
+        batPivot.visible = !player.dead && introOverlay.classList.contains("hidden");
+        if (batPivot.visible) {
+          const idleBreath = Math.sin(elapsed * 2.1) * 0.005;
+          const walkBobX = isMoving ? Math.cos(player.bobPhase * 0.5) * 0.014 : 0;
+          const walkBobY = isMoving ? Math.abs(Math.sin(player.bobPhase)) * -0.012 : 0;
+          let bx = 0.34 + walkBobX;
+          let by = -0.27 + walkBobY + idleBreath;
+          let bz = -0.44;
+          let rx = 0.28 + idleBreath * 1.5;
+          let ry = -0.22;
+          let rz = 0.18;
+
+          if (player.batSwingTimer > 0) {
+            const p = 1 - (player.batSwingTimer / player.batSwingDuration);
+            if (p < 0.18) {
+              // Quick wind-up back & up-right
+              const k = p / 0.18;
+              const s = k * k;
+              bx += 0.08 * s;
+              by += 0.09 * s;
+              bz += 0.06 * s;
+              rx += 0.42 * s;
+              ry -= 0.35 * s;
+              rz -= 0.48 * s;
+            } else if (p < 0.44) {
+              // Fast diagonal strike across center-left
+              const k = (p - 0.18) / 0.26;
+              const s = 1 - Math.pow(1 - k, 2.4);
+              const recoil = (player.batHitImpact > 0 && k > 0.55)
+                ? Math.sin(((k - 0.55) / 0.45) * Math.PI) * 0.18 * player.batHitImpact
+                : 0;
+              bx = THREE.MathUtils.lerp(0.42, -0.18, s) + recoil * 0.25;
+              by = THREE.MathUtils.lerp(-0.18, -0.16, s) + recoil * 0.18;
+              bz = THREE.MathUtils.lerp(-0.38, -0.56, s) + recoil * 0.20;
+              rx = THREE.MathUtils.lerp(0.70, -1.25, s) + recoil * 0.85;
+              ry = THREE.MathUtils.lerp(-0.57, 0.72, s);
+              rz = THREE.MathUtils.lerp(-0.30, 1.05, s);
+            } else {
+              // Smooth follow-through & recovery back to resting grip
+              const k = (p - 0.44) / 0.56;
+              const s = 1 - Math.pow(1 - k, 2.2);
+              bx = THREE.MathUtils.lerp(-0.18, 0.34 + walkBobX, s);
+              by = THREE.MathUtils.lerp(-0.16, -0.27 + walkBobY + idleBreath, s);
+              bz = THREE.MathUtils.lerp(-0.56, -0.44, s);
+              rx = THREE.MathUtils.lerp(-1.25, 0.28 + idleBreath * 1.5, s);
+              ry = THREE.MathUtils.lerp(0.72, -0.22, s);
+              rz = THREE.MathUtils.lerp(1.05, 0.18, s);
+            }
+          }
+          batPivot.position.set(bx, by, bz);
+          batPivot.rotation.set(rx, ry, rz);
+        }
         if (player.meleeBannerTimer > 0) player.meleeBannerTimer -= dt;
         if (player.distractionBannerTimer > 0) player.distractionBannerTimer -= dt;
 
@@ -6806,9 +6943,10 @@
             r.ring.material.dispose();
             soundRipples.splice(i, 1);
           } else {
-            const sc = 1 + prog * 14;
+            const sc = r.isImpactFlash ? (0.35 + prog * 3.2) : (1 + prog * 14);
             r.ring.scale.set(sc, sc, 1);
-            r.ring.material.opacity = (1 - prog) * 0.78;
+            if (r.isImpactFlash) r.ring.lookAt(camera.position);
+            r.ring.material.opacity = (1 - prog) * (r.isImpactFlash ? 0.92 : 0.78);
           }
         }
 
