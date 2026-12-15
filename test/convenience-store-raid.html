@@ -1403,7 +1403,7 @@
       <div class="obj-card">
         <div class="obj-head">
           <span class="obj-title" data-i18n="hudObjTitle">🎯 ภารกิจหลัก</span>
-          <span class="loot-progress" id="loot-counter">0 / 10</span>
+          <span class="loot-progress" id="loot-counter">0 ชิ้น</span>
         </div>
         <div class="obj-checklist">
           <div class="obj-check-item" id="chk-loot-hud">
@@ -1415,7 +1415,6 @@
             <span data-i18n="hudObjEscape">หลบหนี</span>
           </div>
         </div>
-        <div class="obj-bar-track"><div class="obj-bar-fill" id="obj-bar-fill"></div></div>
       </div>
 
       <div class="debug-hud" id="debug-hud">
@@ -1498,9 +1497,9 @@
     <div class="hud-bottom-right">
       <div class="equipped-pill" id="equipped-pill"><span data-i18n="hudHolding">🎯 ถืออยู่:</span> <span id="equipped-name">-</span></div>
 
-      <!-- Center of 1/4 circle: BIG Melee Button -->
+      <!-- Center of 1/4 circle: BIG Primary Action Button (Melee / Shove / Throw depending on held item) -->
       <button class="tac-btn big-melee radial-btn radial-center" id="btn-melee" type="button">
-        <div class="tac-circle">🏏</div>
+        <div class="tac-circle" id="melee-icon">🏏</div>
         <div class="tac-label" id="melee-label">ตี (LMB)</div>
       </button>
 
@@ -1513,10 +1512,10 @@
         </div>
       </button>
 
-      <!-- Clockwise Pos 2 (10 o'clock): Throw -->
+      <!-- Clockwise Pos 2 (10 o'clock): Quick Swap Equipment -->
       <button class="tac-btn radial-btn radial-pos-2" id="btn-throw" type="button">
-        <div class="tac-circle">🎯</div>
-        <div class="tac-label" id="throw-label">ปาของ (Q)</div>
+        <div class="tac-circle">🔄</div>
+        <div class="tac-label" id="throw-label">สลับของ (Q)</div>
       </button>
 
       <!-- Clockwise Pos 3 (11 o'clock): Bag -->
@@ -1537,7 +1536,7 @@
   <div id="bag-modal" class="modal-backdrop">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 data-i18n="bagTitle">กระเป๋า &amp; เสบียง (BAG &amp; THROWABLES)</h2>
+        <h2 data-i18n="bagTitle">กระเป๋า &amp; อุปกรณ์ (INVENTORY)</h2>
         <button class="close-btn" id="btn-close-bag" type="button" data-i18n="closeBtn">ปิด ✕</button>
       </div>
       <div class="loot-list" id="loot-list"></div>
@@ -1574,9 +1573,9 @@
         <div class="journal-obj-box">
           <div class="j-obj-head">
             <span data-i18n="journalObjHead">🎯 เป้าหมายภารกิจ</span>
-            <span id="pause-loot-progress">0 / 10</span>
+            <span id="pause-loot-progress">0 ชิ้น</span>
           </div>
-          <div class="obj-checklist" style="margin-bottom:6px;">
+          <div class="obj-checklist" style="margin-bottom:2px;">
             <div class="obj-check-item" id="chk-loot-pause">
               <span class="chk-box">☐</span>
               <span data-i18n="hudObjDesc">เก็บเสบียงฉุกเฉินในร้านสะดวกซื้อร้าง</span>
@@ -1586,7 +1585,6 @@
               <span data-i18n="hudObjEscape">หลบหนี</span>
             </div>
           </div>
-          <div class="obj-bar-track"><div class="obj-bar-fill" id="pause-obj-bar-fill"></div></div>
         </div>
       </div>
 
@@ -1800,10 +1798,12 @@
           hudObjDesc: "เก็บเสบียงฉุกเฉินในร้านสะดวกซื้อร้าง",
           hudMenuBtn: "⚙️ MENU (ESC)",
           hudCrouch: "ย่องเบา",
-          hudHolding: "🎯 ถืออยู่:",
+          hudHolding: "✋ ถืออยู่:",
           hudMelee: "ตี",
-          hudThrow: "ปาของ",
-          hudThrowReady: "ปาเลย!",
+          hudShove: "ผลัก",
+          hudThrowAction: "ปา",
+          hudThrow: "สลับของ",
+          hudThrowReady: "สลับของ",
           hudBag: "กระเป๋า",
           hudFlash: "ไฟฉาย",
           pickupEmpty: "ไม่พบของใกล้ๆ",
@@ -1817,14 +1817,14 @@
           missionDate: "14 ธ.ค. 2026",
           journalDiary: "“ไฟดับทั้งซอยมาเกือบสองอาทิตย์แล้ว น้ำสะอาดกับยาในที่หลบภัยแทบไม่เหลือ... คืนนี้ฉันต้องแอบเข้ามารื้อค้นร้านสะดวกซื้อร้างปากซอยสาทร 11 ข้างในเงียบผิดปกติ แต่ตามซอกชั้นวางมีเงาพวกติดเชื้อยืนนิ่งอยู่ พวกมันหูไวและไวต่อแสงไฟฉายมาก ถ้าจำเป็นต้องผ่านให้ปาของล่อเสียงไปทางอื่น หรือฟาดให้พวกมันล้มลงคลานแล้วรีบโกยเสบียงออกมาให้เร็วที่สุด”",
           journalObjHead: "🎯 เป้าหมายภารกิจ",
-          journalObjText: "เก็บเสบียงฉุกเฉินในร้านให้ครบทุกชิ้นและเอาชีวิตรอดออกจากพื้นที่",
+          journalObjText: "เก็บเสบียงฉุกเฉินในร้านให้ได้มากที่สุดแล้วหลบหนีออกจากพื้นที่",
           debugLogLabel: "🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)",
           gfxPresetLabel: "🎨 กราฟิก (Preset)",
           groundShadowsLabel: "🌑 เงาจำลองบนพื้นตามทิศแสง (A+B — ลื่น 60 FPS)",
           flashShadowsLabel: "🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)",
           volFogLabel: "🌫️ หมอกฟุ้ง & ลำแสงไฟฉายตามระยะ (Volumetric Fog)",
           reflectionsLabel: "✨ เงาสะท้อนพื้น/กระจก/เคาน์เตอร์ (Reflections)",
-          bagTitle: "กระเป๋า & เสบียง (BAG & THROWABLES)",
+          bagTitle: "กระเป๋า & อุปกรณ์ (INVENTORY)",
           closeBtn: "ปิด ✕",
           pauseTitle: "⏸️ หยุดเกม — ตั้งค่า & DEBUG",
           resumeTop: "เล่นต่อ ✕",
@@ -1884,10 +1884,12 @@
           btnCancelExit: "Stay & Scavenge",
           hudMenuBtn: "⚙️ MENU (ESC)",
           hudCrouch: "CROUCH",
-          hudHolding: "🎯 EQUIPPED:",
-          hudMelee: "MELEE",
-          hudThrow: "THROW",
-          hudThrowReady: "THROW!",
+          hudHolding: "✋ HELD:",
+          hudMelee: "HIT",
+          hudShove: "SHOVE",
+          hudThrowAction: "THROW",
+          hudThrow: "SWAP",
+          hudThrowReady: "SWAP",
           hudBag: "BAG",
           hudFlash: "LIGHT",
           pickupEmpty: "No item nearby",
@@ -1901,14 +1903,14 @@
           missionDate: "Dec 14, 2026",
           journalDiary: "“Power's been out across the block for nearly two weeks, and our shelter is almost out of clean water and meds... Tonight I have to slip into the abandoned convenience store on Soi Sathorn 11. It's eerily quiet inside, but infected silhouettes are standing motionless between the aisles. They react fast to sound and flashlight beams—I'll need to toss decoys to draw them away, or knock them into a crawl and get out alive.”",
           journalObjHead: "🎯 MISSION OBJECTIVE",
-          journalObjText: "Scavenge all remaining emergency supplies in the store and survive.",
+          journalObjText: "Scavenge as many emergency supplies as you can and escape alive.",
           debugLogLabel: "🛠️ Show Debug Log on HUD (FPS / Pos / AI)",
           gfxPresetLabel: "🎨 Graphics Preset",
           groundShadowsLabel: "🌑 Ground Shadows (Fast A+B — 60 FPS)",
           flashShadowsLabel: "🔦 Flashlight Real Shadows (ShadowMap)",
           volFogLabel: "🌫️ Volumetric Fog & Flashlight Beam",
           reflectionsLabel: "✨ Surface Reflections (Floor / Glass / Counter)",
-          bagTitle: "BACKPACK & THROWABLES",
+          bagTitle: "INVENTORY & EQUIPMENT",
           closeBtn: "Close ✕",
           pauseTitle: "⏸️ PAUSED — SETTINGS & DEBUG",
           resumeTop: "Resume ✕",
@@ -2905,12 +2907,41 @@
       const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 92);
       scene.add(camera);
 
-      // First-person Tactical Baton Viewmodel (attached to camera, lower-right hand)
+      // First-person Right-Hand Equipment Viewmodel (Baton / Bare Hand / Held Throwable Item)
       const batPivot = new THREE.Group();
       batPivot.position.set(0.34, -0.27, -0.44);
       batPivot.rotation.set(0.28, -0.22, 0.18);
+
+      const fpSkinMat = new THREE.MeshPhongMaterial({ color: 0xd6a582, shininess: 18 });
+      const fpSleeveMat = new THREE.MeshLambertMaterial({ color: 0x263140 });
+      const fpCuffMat = new THREE.MeshLambertMaterial({ color: 0x1a222d });
+
+      function buildForearmBase() {
+        const g = new THREE.Group();
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.28, 8), fpSleeveMat);
+        sleeve.position.set(0.02, -0.17, 0.09);
+        sleeve.rotation.x = 0.55;
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.032, 8), fpCuffMat);
+        cuff.position.set(0.012, -0.06, 0.03);
+        cuff.rotation.x = 0.55;
+        const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.038, 0.06, 8), fpSkinMat);
+        wrist.position.set(0.006, -0.025, 0.01);
+        wrist.rotation.x = 0.35;
+        g.add(sleeve, cuff, wrist);
+        return g;
+      }
+
+      // 1) Baton + Gripping Hand
+      const batVisualGroup = new THREE.Group();
       {
-        const batGroup = new THREE.Group();
+        batVisualGroup.add(buildForearmBase());
+        const fist = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.078, 0.068), fpSkinMat);
+        fist.position.set(0.0, 0.025, 0.0);
+        const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.048, 0.026), fpSkinMat);
+        thumb.position.set(-0.032, 0.045, -0.018);
+        thumb.rotation.z = -0.35;
+        batVisualGroup.add(fist, thumb);
+
         const gripMat = new THREE.MeshPhongMaterial({ color: 0x1e293b, shininess: 18 });
         const collarMat = new THREE.MeshPhongMaterial({ color: 0x94a3b8, shininess: 65 });
         const woodMat = new THREE.MeshPhongMaterial({ color: 0x7c4a24, shininess: 32 });
@@ -2928,9 +2959,57 @@
         tipBand.position.y = 0.405;
         const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), woodMat);
         tipCap.position.y = 0.445;
-        batGroup.add(pommel, grip, collar, shaft, tipBand, tipCap);
-        batPivot.add(batGroup);
+        batVisualGroup.add(pommel, grip, collar, shaft, tipBand, tipCap);
       }
+
+      // 2) Bare Hand (clenched punching fist — curled fingers, knuckle ridge, thumb tucked across!)
+      const bareHandGroup = new THREE.Group();
+      {
+        bareHandGroup.add(buildForearmBase());
+        // Main clenched fist / palm block angled slightly inward like a ready punch
+        const fistCore = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.082, 0.070), fpSkinMat);
+        fistCore.position.set(0.0, 0.044, -0.014);
+        fistCore.rotation.set(-0.22, 0.14, 0.08);
+        bareHandGroup.add(fistCore);
+
+        // 4 curled fingers tucked tightly into a clenched fist with prominent knuckles
+        const fingerXs = [-0.030, -0.010, 0.010, 0.030];
+        for (let fi = 0; fi < 4; fi++) {
+          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 7, 6), fpSkinMat);
+          knuckle.position.set(fingerXs[fi], 0.082, -0.042);
+          bareHandGroup.add(knuckle);
+
+          const curledFinger = new THREE.Mesh(new THREE.BoxGeometry(0.019, 0.056, 0.026), fpSkinMat);
+          curledFinger.position.set(fingerXs[fi], 0.056, -0.052);
+          curledFinger.rotation.x = 0.24;
+          bareHandGroup.add(curledFinger);
+        }
+
+        // Thumb folded tightly across the front of the curled fingers
+        const thumbBase = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.034, 0.030), fpSkinMat);
+        thumbBase.position.set(-0.046, 0.038, -0.032);
+        thumbBase.rotation.set(-0.18, 0.35, -0.45);
+        const thumbTip = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.024, 0.024), fpSkinMat);
+        thumbTip.position.set(-0.022, 0.046, -0.062);
+        thumbTip.rotation.set(0.12, 0.15, 0.18);
+        bareHandGroup.add(thumbBase, thumbTip);
+      }
+      bareHandGroup.visible = false;
+
+      // 3) Hand holding a Throwable Item (can / bottle / cup / box / pack)
+      const heldThrowGroup = new THREE.Group();
+      const heldThrowMat = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 35 });
+      const heldThrowMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), heldThrowMat);
+      heldThrowMesh.position.set(-0.01, 0.095, -0.025);
+      {
+        heldThrowGroup.add(buildForearmBase());
+        const gripPalm = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.068, 0.068), fpSkinMat);
+        gripPalm.position.set(0, 0.035, 0);
+        heldThrowGroup.add(gripPalm, heldThrowMesh);
+      }
+      heldThrowGroup.visible = false;
+
+      batPivot.add(batVisualGroup, bareHandGroup, heldThrowGroup);
       camera.add(batPivot);
 
       const STORE_W = 14;   // X: -7 to +7
@@ -2962,11 +3041,13 @@
         meleeCooldown: 0,
         batSwingTimer: 0,
         batSwingDuration: 0.44,
+        batAnimType: "melee", // "melee" | "shove" | "throw"
         batHitImpact: 0,
         meleeBannerTimer: 0,
         distractionBannerTimer: 0,
-        decoyCans: 3,
-        equippedThrow: null, // { type: "decoy" | "loot", id, name, color, shape, lootRef? }
+        inventory: [],
+        equippedItem: null,
+        prevEquippedItem: null,
       };
 
       // =========================================================================
@@ -5338,9 +5419,9 @@
         right:      "KeyD",
       };
       const BIND_LABELS = [
-        { key: "melee",      th: "🏏 ตีซอมบี้ (Melee)",                 en: "🏏 Melee Strike" },
-        { key: "throw",      th: "🎯 ปาของล่อ (Throw)",                 en: "🎯 Throw Decoy" },
-        { key: "pickup",     th: "✋ เก็บของ (Pickup)",                 en: "✋ Pick Up Item" },
+        { key: "melee",      th: "🏏 ตี / ผลัก / ปา (Primary Action)",  en: "🏏 Strike / Shove / Throw" },
+        { key: "throw",      th: "🔄 สลับของที่ถือ (Quick Swap)",        en: "🔄 Quick Swap Item" },
+        { key: "pickup",     th: "✋ เก็บของ / สำรวจ (Interact)",        en: "✋ Pick Up / Interact" },
         { key: "flashlight", th: "🔦 เปิด/ปิดไฟฉาย (Flashlight)",       en: "🔦 Toggle Flashlight" },
         { key: "crouch",     th: "🤫 ย่องเบา — กดค้าง (Hold Crouch)",   en: "🤫 Crouch (Hold)" },
         { key: "bag",        th: "🎒 เปิด/ปิดกระเป๋า (Bag)",            en: "🎒 Open / Close Bag" },
@@ -5762,6 +5843,8 @@
       const btnBag = document.getElementById("btn-bag");
       const btnThrow = document.getElementById("btn-throw");
       const btnMelee = document.getElementById("btn-melee");
+      const meleeIconEl = document.getElementById("melee-icon");
+      const meleeLabelEl = document.getElementById("melee-label");
       const btnPauseHud = document.getElementById("btn-pause-hud");
       const throwLabelEl = document.getElementById("throw-label");
       const equippedPillEl = document.getElementById("equipped-pill");
@@ -6036,7 +6119,6 @@
       }
 
       const crouchLabelEl = document.getElementById("crouch-label");
-      const meleeLabelEl = document.getElementById("melee-label");
       const bagLabelEl = document.getElementById("bag-label");
       const flashLabelEl = document.getElementById("flash-label");
 
@@ -6050,14 +6132,10 @@
 
       function updateKeybindHints() {
         if (crouchLabelEl) crouchLabelEl.textContent = `${t("hudCrouch")} (${formatHudKey(keybinds.crouch)})`;
-        if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudMelee")} (${formatHudKey(keybinds.melee)})`;
         if (bagLabelEl) bagLabelEl.textContent = `${t("hudBag")} (${formatHudKey(keybinds.bag)})`;
         if (flashLabelEl) flashLabelEl.textContent = `${t("hudFlash")} (${formatHudKey(keybinds.flashlight)})`;
-        if (throwLabelEl) {
-          const throwText = player.equippedThrow ? t("hudThrowReady") : t("hudThrow");
-          throwLabelEl.textContent = `${throwText} (${formatHudKey(keybinds.throw)})`;
-        }
-        if (!focusedLoot) {
+        if (typeof updateEquippedUI === "function") updateEquippedUI();
+        if (!focusedLoot && !focusedDoor) {
           pickupItemNameEl.textContent = t("pickupEmpty");
           pickupSubEl.textContent = t("pickupIdle", { key: formatHudKey(keybinds.pickup) });
         }
@@ -6164,25 +6242,69 @@
 
       function updateLootCounter() {
         const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
-        const targetTotal = lootItems.filter((i) => !i.broken).length;
-        const pct = targetTotal > 0 ? Math.round((collectedCount / targetTotal) * 100) : 100;
-        const allLootDone = targetTotal > 0 && collectedCount === targetTotal;
-        lootCounterEl.textContent = `${collectedCount} / ${targetTotal}`;
-        if (objBarFillEl) objBarFillEl.style.width = `${pct}%`;
-        if (pauseLootProgressEl) pauseLootProgressEl.textContent = `${collectedCount} / ${targetTotal}`;
-        if (pauseObjBarFillEl) pauseObjBarFillEl.style.width = `${pct}%`;
-        setChecklistState(allLootDone, gameWon);
-        if (allLootDone) {
-          statusBannerEl.textContent = currentLang === "en" ? "ALL SUPPLIES SECURED — ESCAPE THROUGH THE FRONT DOOR!" : "เก็บเสบียงครบแล้ว — รีบหนีออกทางประตูหน้าร้าน!";
-          statusBannerEl.className = "success";
-          showToast(
-            currentLang === "en"
-              ? `🎉 All ${targetTotal} supplies secured! Head to the front door to escape!`
-              : `🎉 เก็บเสบียงครบทั้ง ${targetTotal} ชิ้นแล้ว! รีบไปที่ประตูหน้าร้านเพื่อหลบหนี!`,
-            "loot"
-          );
+        const label = currentLang === "en" ? `${collectedCount} items` : `${collectedCount} ชิ้น`;
+        lootCounterEl.textContent = label;
+        if (pauseLootProgressEl) pauseLootProgressEl.textContent = label;
+        setChecklistState(collectedCount > 0, gameWon);
+        return { collectedCount };
+      }
+
+      // =========================================================================
+      // UNIFIED INVENTORY & EQUIPMENT SYSTEM
+      // =========================================================================
+      const HANDS_ITEM = {
+        uid: "hands",
+        id: "hands",
+        kind: "hands",
+        nameTh: "มือเปล่า",
+        nameEn: "Bare Hands",
+        icon: "✋",
+      };
+      const BATON_ITEM = {
+        uid: "baton",
+        id: "baton",
+        kind: "melee",
+        nameTh: "ไม้กระบอง",
+        nameEn: "Tactical Baton",
+        icon: "🏏",
+      };
+
+      function getItemDisplayName(item) {
+        if (!item) return currentLang === "en" ? HANDS_ITEM.nameEn : HANDS_ITEM.nameTh;
+        return currentLang === "en" ? (item.nameEn || item.name || item.id) : (item.nameTh || item.name || item.id);
+      }
+
+      function isItemAvailable(item) {
+        if (!item) return false;
+        if (item === HANDS_ITEM) return true;
+        return player.inventory.includes(item);
+      }
+
+      function initInventory() {
+        player.inventory = [
+          BATON_ITEM,
+          { uid: "can_1", id: "empty_can", kind: "throwable", nameTh: "กระป๋องเปล่า #1", nameEn: "Empty Can #1", icon: "🥫", color: 0xcbd5e1, shape: "can", isSupply: false },
+          { uid: "can_2", id: "empty_can", kind: "throwable", nameTh: "กระป๋องเปล่า #2", nameEn: "Empty Can #2", icon: "🥫", color: 0xcbd5e1, shape: "can", isSupply: false },
+          { uid: "can_3", id: "empty_can", kind: "throwable", nameTh: "กระป๋องเปล่า #3", nameEn: "Empty Can #3", icon: "🥫", color: 0xcbd5e1, shape: "can", isSupply: false },
+        ];
+        player.equippedItem = BATON_ITEM;
+        player.prevEquippedItem = HANDS_ITEM;
+        updateHeldViewmodel();
+        updateEquippedUI();
+      }
+
+      function updateHeldViewmodel() {
+        const eq = player.equippedItem || HANDS_ITEM;
+        batVisualGroup.visible = eq.kind === "melee";
+        bareHandGroup.visible = eq.kind === "hands";
+        heldThrowGroup.visible = eq.kind === "throwable";
+        if (eq.kind === "throwable") {
+          const shapeGeo = lootGeos[eq.shape] || decoyProjGeo;
+          heldThrowMesh.geometry = shapeGeo;
+          heldThrowMat.color.setHex(eq.color || 0xcbd5e1);
+          const sc = eq.shape === "box" ? 0.52 : (eq.shape === "pack" ? 0.62 : 0.72);
+          heldThrowMesh.scale.setScalar(sc);
         }
-        return { collectedCount, targetTotal };
       }
 
       function spawnShatterEffect(x, y, z, colorHex) {
@@ -6242,24 +6364,68 @@
       }
 
       function updateEquippedUI() {
-        const throwKey = formatHudKey(keybinds.throw);
-        if (player.equippedThrow) {
-          equippedNameEl.textContent = player.equippedThrow.name;
-          equippedPillEl.classList.add("visible");
-          btnThrow.classList.add("equipped");
-          throwLabelEl.textContent = `${t("hudThrowReady")} (${throwKey})`;
+        const eq = player.equippedItem || HANDS_ITEM;
+        const swapKey = formatHudKey(keybinds.throw);
+        const actKey = formatHudKey(keybinds.melee);
+
+        equippedNameEl.textContent = `${eq.icon || ""} ${getItemDisplayName(eq)}`.trim();
+        equippedPillEl.classList.add("visible");
+        throwLabelEl.textContent = `${t("hudThrow")} (${swapKey})`;
+        btnThrow.classList.toggle("equipped", isItemAvailable(player.prevEquippedItem) && player.prevEquippedItem !== eq);
+
+        if (eq.kind === "melee") {
+          if (meleeIconEl) meleeIconEl.textContent = "🏏";
+          if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudMelee")} (${actKey})`;
+        } else if (eq.kind === "hands") {
+          if (meleeIconEl) meleeIconEl.textContent = "✋";
+          if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudShove")} (${actKey})`;
         } else {
-          equippedPillEl.classList.remove("visible");
-          btnThrow.classList.remove("equipped");
-          throwLabelEl.textContent = `${t("hudThrow")} (${throwKey})`;
+          if (meleeIconEl) meleeIconEl.textContent = "🎯";
+          if (meleeLabelEl) meleeLabelEl.textContent = `${t("hudThrowAction")} (${actKey})`;
         }
       }
 
-      function equipForThrow(itemObj) {
-        player.equippedThrow = itemObj;
+      function equipItem(item, silent = false) {
+        const next = isItemAvailable(item) ? item : HANDS_ITEM;
+        if (player.equippedItem && player.equippedItem !== next && isItemAvailable(player.equippedItem)) {
+          player.prevEquippedItem = player.equippedItem;
+        }
+        player.equippedItem = next;
+        updateHeldViewmodel();
         updateEquippedUI();
         bagModal.classList.remove("open");
-        showToast(`หยิบ "${itemObj.name}" เตรียมปาแล้ว — กด 🎯 ปาเลย! (${formatBindCode(keybinds.throw)})`);
+        if (!silent) {
+          const actionHint = next.kind === "throwable"
+            ? (currentLang === "en" ? `Press ${formatBindCode(keybinds.melee)} to throw` : `กด ${formatBindCode(keybinds.melee)} เพื่อปา`)
+            : (next.kind === "melee"
+                ? (currentLang === "en" ? `Press ${formatBindCode(keybinds.melee)} to strike` : `กด ${formatBindCode(keybinds.melee)} เพื่อตี`)
+                : (currentLang === "en" ? `Press ${formatBindCode(keybinds.melee)} to shove` : `กด ${formatBindCode(keybinds.melee)} เพื่อผลัก`));
+          showToast(`${next.icon || "✋"} ${getItemDisplayName(next)} — ${actionHint}`);
+        }
+      }
+
+      function quickSwapEquipment() {
+        if (!isGameplayActive()) return;
+        ensureAudio();
+        const cur = player.equippedItem || HANDS_ITEM;
+        let target = player.prevEquippedItem;
+        if (!isItemAvailable(target) || target === cur) {
+          target = (cur === HANDS_ITEM && isItemAvailable(BATON_ITEM)) ? BATON_ITEM : HANDS_ITEM;
+        }
+        if (target === cur) {
+          showToast(currentLang === "en" ? "No other item to swap" : "ไม่มีอุปกรณ์อื่นให้สลับ");
+          return;
+        }
+        player.prevEquippedItem = cur;
+        player.equippedItem = target;
+        updateHeldViewmodel();
+        updateEquippedUI();
+        playFlashlightClick();
+        showToast(
+          currentLang === "en"
+            ? `🔄 Swapped to ${getItemDisplayName(target)}`
+            : `🔄 สลับถือ: ${getItemDisplayName(target)}`
+        );
       }
 
       // 2-Tier Sound System: "soft" (small meter bump only) vs "loud" (big meter bump + attracts zombies)
@@ -6307,33 +6473,35 @@
         });
       }
 
+      // Quick-Swap button (Q / #btn-throw): swaps between current & previously held item
       function handleThrowAction() {
-        if (!isGameplayActive()) return;
-        ensureAudio();
-        if (!player.equippedThrow) {
-          toggleBagModal();
-          showToast("เลือกของจากกระเป๋าเพื่อหยิบออกมาปาล่อเสียง");
-          return;
-        }
+        quickSwapEquipment();
+      }
 
-        const item = player.equippedThrow;
-        if (item.type === "decoy") {
-          if (player.decoyCans <= 0) {
-            player.equippedThrow = null;
-            updateEquippedUI();
-            return;
-          }
-          player.decoyCans--;
-        } else if (item.type === "loot" && item.lootRef) {
-          // Throwing a collectible supply permanently consumes/breaks it on impact (reducing target count!)
+      // Throw the currently equipped non-melee item, then auto-equip previous item (or Bare Hands)
+      function throwEquippedItem() {
+        const item = player.equippedItem;
+        if (!item || item.kind !== "throwable") return;
+
+        player.meleeCooldown = 0.55;
+        player.batAnimType = "throw";
+        player.batSwingTimer = 0.36;
+        player.batHitImpact = 0;
+        btnMelee.classList.add("melee-cool");
+
+        // Remove thrown item from inventory
+        const idx = player.inventory.indexOf(item);
+        if (idx !== -1) player.inventory.splice(idx, 1);
+
+        if (item.isSupply && item.lootRef) {
           item.lootRef.collected = false;
           item.lootRef.broken = true;
           item.lootRef.group.visible = false;
           updateLootCounter();
         }
 
-        const geo = item.type === "decoy" ? decoyProjGeo : (lootGeos[item.shape] || decoyProjGeo);
-        const mat = new THREE.MeshLambertMaterial({ color: item.color || 0x94a3b8 });
+        const geo = lootGeos[item.shape] || decoyProjGeo;
+        const mat = new THREE.MeshLambertMaterial({ color: item.color || 0xcbd5e1 });
         const mesh = new THREE.Mesh(geo, mat);
 
         const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
@@ -6349,15 +6517,18 @@
           vz: dir.z * speed,
           spinX: 8 + Math.random() * 6,
           spinZ: 6 + Math.random() * 5,
-          item,
+          item: { ...item, name: getItemDisplayName(item), type: item.isSupply ? "loot" : "decoy" },
         });
 
         playThrowSound();
-        if (item.type === "decoy" && player.decoyCans > 0) {
-          player.equippedThrow = { ...item, name: `กระป๋องเปล่า (เหลือ ${player.decoyCans})` };
-        } else {
-          player.equippedThrow = null;
-        }
+
+        // Auto-equip previously held item if still available, otherwise Bare Hands!
+        const nextEquip = (isItemAvailable(player.prevEquippedItem) && player.prevEquippedItem !== item)
+          ? player.prevEquippedItem
+          : HANDS_ITEM;
+        player.equippedItem = nextEquip;
+        player.prevEquippedItem = HANDS_ITEM;
+        updateHeldViewmodel();
         updateEquippedUI();
       }
 
@@ -6383,20 +6554,32 @@
         return null;
       }
 
+      // Primary Action (LMB / Big Center Button):
+      // - Holding Throwable -> Throw item
+      // - Holding Bare Hands -> Shove zombie back (does NOT knock down!)
+      // - Holding Tactical Baton -> Strike zombie down to crawl + shatter burst
       function performMelee() {
         if (!isGameplayActive()) return;
         if (player.meleeCooldown > 0) return;
         ensureAudio();
 
-        player.meleeCooldown = 0.78;
-        player.batSwingTimer = player.batSwingDuration;
+        const eq = player.equippedItem || HANDS_ITEM;
+        if (eq.kind === "throwable") {
+          throwEquippedItem();
+          return;
+        }
+
+        const isHands = eq.kind === "hands";
+        player.meleeCooldown = isHands ? 0.62 : 0.78;
+        player.batAnimType = isHands ? "shove" : "melee";
+        player.batSwingTimer = isHands ? 0.36 : player.batSwingDuration;
         player.batHitImpact = 0;
-        player.stamina = Math.max(0, player.stamina - 14);
+        player.stamina = Math.max(0, player.stamina - (isHands ? 8 : 14));
         btnMelee.classList.add("melee-cool");
 
         const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
         let hitZombie = null;
-        let bestDist = 2.45;
+        let bestDist = isHands ? 2.15 : 2.45;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
           const dx = z.group.position.x - player.pos.x;
@@ -6411,8 +6594,41 @@
           }
         }
 
+        // BARE HANDS: Shove zombie back upright WITHOUT knocking them down!
+        if (isHands) {
+          if (hitZombie) {
+            player.batHitImpact = 0.65;
+            player.hitShake = 0.28;
+            playShoveHitSound();
+            const awayX = hitZombie.group.position.x - player.pos.x;
+            const awayZ = hitZombie.group.position.z - player.pos.z;
+            const len = Math.hypot(awayX, awayZ) || 1;
+            hitZombie.knockVelX = (awayX / len) * 5.2;
+            hitZombie.knockVelZ = (awayZ / len) * 5.2;
+            if (hitZombie.state !== "crawl") {
+              hitZombie.state = "shoved";
+              hitZombie.knockTimer = 0.52;
+            } else {
+              hitZombie.group.position.x += (awayX / len) * 0.75;
+              hitZombie.group.position.z += (awayZ / len) * 0.75;
+              resolveEntityCollisions(hitZombie.group.position, 0.34);
+            }
+            hitZombie.grabCooldown = Math.max(hitZombie.grabCooldown, 1.15);
+            emitSoundSource(hitZombie.group.position.x, hitZombie.group.position.z, "soft", {
+              strength: 0.42,
+              radius: 6.5,
+              maxAge: 0.55,
+            });
+            showToast(currentLang === "en" ? "✋ Shoved infected back!" : "✋ ผลักผู้ติดเชื้อถอยออกไปแล้ว!");
+          } else {
+            player.hitShake = 0.08;
+            playMeleeSwingSound();
+          }
+          return;
+        }
+
+        // TACTICAL BATON: Heavy strike -> knock down to crawl + shatter burst + loud noise!
         if (hitZombie) {
-          // HIT ZOMBIE -> Loud noise + shatter/blood impact burst + Knock down to slow crawling!
           player.batHitImpact = 1.0;
           player.noise = 1.0;
           player.hitShake = 0.52;
@@ -6444,7 +6660,7 @@
           return;
         }
 
-        // Check if melee hit a wall / shelf / counter!
+        // Check if baton hit a wall / shelf / counter!
         const wallHit = checkMeleeWallHit(fwd);
         if (wallHit) {
           player.batHitImpact = 0.75;
@@ -6467,55 +6683,71 @@
       }
 
       function renderBagList() {
-        const isDecoyEquipped = player.equippedThrow && player.equippedThrow.type === "decoy";
-        let html = `<div class="bag-section-title">🎯 ของปาล่อเสียง (THROWABLE DECOYS)</div>`;
+        const cur = player.equippedItem || HANDS_ITEM;
+        const isHandsEq = cur === HANDS_ITEM;
+        const th = currentLang !== "en";
+
+        let html = `<div class="bag-section-title">${th ? "✋ อุปกรณ์ &amp; อาวุธ (EQUIPMENT)" : "✋ EQUIPMENT &amp; HANDS"}</div>`;
+        // Always include Bare Hands option
         html += `
-          <div class="loot-row ${player.decoyCans > 0 ? "found" : ""}">
+          <div class="loot-row ${isHandsEq ? "found" : ""}">
             <div>
-              <div><strong>กระป๋องเปล่า (Empty Can)</strong></div>
-              <div class="loc">เหลือในกระเป๋า: ${player.decoyCans} ชิ้น — ปาแตกสร้างเสียงล่อซอมบี้</div>
+              <div><strong>✋ ${th ? "มือเปล่า (Bare Hands)" : "Bare Hands"}</strong></div>
+              <div class="loc">${th ? "ผลักซอมบี้ออกไป (ไม่ล้ม)" : "Shove infected back (no knockdown)"}</div>
             </div>
-            ${player.decoyCans > 0
-              ? `<button class="equip-btn ${isDecoyEquipped ? "is-equipped" : ""}" data-equip-decoy="1">${isDecoyEquipped ? "ถืออยู่ ✓" : "หยิบปา 🎯"}</button>`
-              : `<span class="tag">หมดแล้ว</span>`}
+            <button class="equip-btn ${isHandsEq ? "is-equipped" : ""}" data-equip-uid="hands">${isHandsEq ? (th ? "ถืออยู่ ✓" : "Equipped ✓") : (th ? "เลือกใช้" : "Equip")}</button>
           </div>
         `;
-        html += `<div class="bag-section-title" style="margin-top:12px;">🎒 เสบียงในร้าน (ปาแล้วแตกหาย &amp; ลดจำนวนเป้าหมาย)</div>`;
-        html += lootItems.map((it) => {
-          const isEq = player.equippedThrow && player.equippedThrow.type === "loot" && player.equippedThrow.id === it.id;
-          let rightCtrl = `<span class="tag">ยังไม่พบ</span>`;
-          if (it.broken) {
-            rightCtrl = `<span class="tag" style="background:rgba(239,68,68,0.28);color:#fca5a5;">แตกแล้ว ✕</span>`;
-          } else if (it.collected) {
-            rightCtrl = `<button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-loot="${it.id}">${isEq ? "ถืออยู่ ✓" : "หยิบปา 🎯"}</button>`;
-          }
-          return `
-            <div class="loot-row ${it.collected ? "found" : ""}">
+
+        // Weapons in inventory (e.g. Tactical Baton)
+        const weapons = player.inventory.filter((it) => it.kind === "melee");
+        weapons.forEach((it) => {
+          const isEq = cur === it;
+          html += `
+            <div class="loot-row ${isEq ? "found" : ""}">
               <div>
-                <div><strong>${it.name}</strong></div>
-                <div class="loc">📍 ${it.loc}</div>
+                <div><strong>${it.icon || "🏏"} ${getItemDisplayName(it)}</strong></div>
+                <div class="loc">${th ? "ตีซอมบี้ให้ทรุดลงคลาน (เกิดเสียงดัง)" : "Strike infected down into a crawl (loud)"}</div>
               </div>
-              ${rightCtrl}
+              <button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-uid="${it.uid}">${isEq ? (th ? "ถืออยู่ ✓" : "Equipped ✓") : (th ? "สวมใส่" : "Equip")}</button>
             </div>
           `;
-        }).join("");
+        });
+
+        // Owned / Collected items in inventory ONLY (individual cans + collected supplies)
+        const carried = player.inventory.filter((it) => it.kind === "throwable");
+        html += `<div class="bag-section-title" style="margin-top:12px;">${th ? `🎒 ของในกระเป๋า (${carried.length} ชิ้น)` : `🎒 CARRIED ITEMS (${carried.length})`}</div>`;
+        if (carried.length === 0) {
+          html += `<div style="font-size:12px;color:#94a3b8;padding:8px 4px;">${th ? "ยังไม่มีของในกระเป๋า" : "No items in backpack"}</div>`;
+        } else {
+          html += carried.map((it) => {
+            const isEq = cur === it;
+            const sub = it.isSupply
+              ? (th ? "เสบียงที่เก็บได้ — สวมใส่เพื่อปาล่อเสียง (แตกหายเมื่อปา)" : "Collected supply — equip to throw as decoy (breaks)")
+              : (th ? "ของปาล่อเสียง — สวมใส่แล้วกดปาเพื่อล่อซอมบี้" : "Throwable decoy — equip & throw to lure infected");
+            return `
+              <div class="loot-row ${isEq ? "found" : ""}">
+                <div>
+                  <div><strong>${it.icon || "📦"} ${getItemDisplayName(it)}</strong></div>
+                  <div class="loc">${sub}</div>
+                </div>
+                <button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-uid="${it.uid}">${isEq ? (th ? "ถืออยู่ ✓" : "Equipped ✓") : (th ? "ถือไว้ 🎯" : "Hold 🎯")}</button>
+              </div>
+            `;
+          }).join("");
+        }
 
         lootListEl.innerHTML = html;
 
-        const decoyBtn = lootListEl.querySelector("[data-equip-decoy]");
-        if (decoyBtn) {
-          decoyBtn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            equipForThrow({ type: "decoy", id: "decoy-can", name: `กระป๋องเปล่า (${player.decoyCans})`, color: 0xcbd5e1, shape: "can" });
-          });
-        }
-        lootListEl.querySelectorAll("[data-equip-loot]").forEach((btn) => {
+        lootListEl.querySelectorAll("[data-equip-uid]").forEach((btn) => {
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
-            const id = btn.getAttribute("data-equip-loot");
-            const it = lootItems.find((x) => x.id === id && x.collected && !x.broken);
-            if (it) {
-              equipForThrow({ type: "loot", id: it.id, name: it.name, color: it.color, shape: it.shape, lootRef: it });
+            const uid = btn.getAttribute("data-equip-uid");
+            if (uid === "hands") {
+              equipItem(HANDS_ITEM);
+            } else {
+              const found = player.inventory.find((x) => x.uid === uid);
+              if (found) equipItem(found);
             }
           });
         });
@@ -6551,18 +6783,10 @@
       function openExitConfirmModal() {
         if (!isGameplayActive() || gameWon) return;
         const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
-        const targetTotal = lootItems.filter((i) => !i.broken).length;
-        const allDone = targetTotal > 0 && collectedCount >= targetTotal;
         if (exitConfirmDescEl) {
-          if (currentLang === "en") {
-            exitConfirmDescEl.textContent = allDone
-              ? `All supplies secured (${collectedCount} / ${targetTotal}) · Time: ${formatMissionTime(missionElapsed)}. Ready to escape?`
-              : `Supplies collected: ${collectedCount} / ${targetTotal} · Time: ${formatMissionTime(missionElapsed)}. Leave the store early?`;
-          } else {
-            exitConfirmDescEl.textContent = allDone
-              ? `เก็บเสบียงครบแล้ว (${collectedCount} / ${targetTotal} ชิ้น) · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — พร้อมหลบหนีออกจากร้านหรือไม่?`
-              : `เก็บเสบียงได้ ${collectedCount} / ${targetTotal} ชิ้น · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — ต้องการออกจากร้านตอนนี้เลยหรือไม่?`;
-          }
+          exitConfirmDescEl.textContent = currentLang === "en"
+            ? `Supplies collected: ${collectedCount} items · Time: ${formatMissionTime(missionElapsed)}. Escape from the store now?`
+            : `เก็บเสบียงได้แล้ว ${collectedCount} ชิ้น · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — ต้องการหลบหนีออกจากร้านตอนนี้หรือไม่?`;
         }
         gamePaused = true;
         resetJoystick();
@@ -6586,25 +6810,23 @@
         gameWon = true;
         gamePaused = true;
         const got = lootItems.filter((i) => i.collected && !i.broken).length;
-        const targetTotal = lootItems.filter((i) => !i.broken).length;
-        const allDone = targetTotal > 0 && got >= targetTotal;
-        setChecklistState(allDone, true);
+        setChecklistState(got > 0, true);
 
         const timeStr = formatMissionTime(missionElapsed);
         const badge = gameoverOverlay.querySelector(".intro-badge");
         const h1 = gameoverOverlay.querySelector("h1");
         if (badge) {
-          badge.textContent = allDone ? "MISSION COMPLETE" : "EXTRACTED EARLY";
+          badge.textContent = "MISSION COMPLETE";
           badge.classList.remove("dead");
         }
         if (h1) {
           h1.textContent = currentLang === "en"
-            ? (allDone ? "You escaped with all supplies!" : "You escaped from the store!")
-            : (allDone ? "คุณหลบหนีออกมาพร้อมเสบียงครบแล้ว!" : "คุณหลบหนีออกจากร้านได้สำเร็จ!");
+            ? "You escaped from the store!"
+            : "คุณหลบหนีออกจากร้านได้สำเร็จ!";
         }
         gameoverSummaryEl.textContent = currentLang === "en"
-          ? `Supplies: ${got} / ${targetTotal} · Total Time: ${timeStr} · HP: ${Math.round(player.hp)}%`
-          : `เก็บเสบียงได้ ${got} / ${targetTotal} ชิ้น · เวลาที่ใช้ทั้งหมด ${timeStr} · HP เหลือ ${Math.round(player.hp)}%`;
+          ? `Supplies secured: ${got} items · Total Time: ${timeStr} · HP: ${Math.round(player.hp)}%`
+          : `เก็บเสบียงได้ ${got} ชิ้น · เวลาที่ใช้ทั้งหมด ${timeStr} · HP เหลือ ${Math.round(player.hp)}%`;
         gameoverOverlay.classList.remove("hidden");
         if (document.pointerLockElement === canvas && document.exitPointerLock) {
           pointerWasLocked = false;
@@ -6624,8 +6846,24 @@
           ensureAudio();
           focusedLoot.collected = true;
           focusedLoot.group.visible = false;
+          player.inventory.push({
+            uid: `loot_${focusedLoot.id}_${Date.now()}`,
+            id: focusedLoot.id,
+            kind: "throwable",
+            nameTh: focusedLoot.nameTh || focusedLoot.name,
+            nameEn: focusedLoot.nameEn || focusedLoot.name,
+            icon: "📦",
+            color: focusedLoot.color,
+            shape: focusedLoot.shape,
+            isSupply: true,
+            lootRef: focusedLoot,
+          });
           playPickupSound();
-          showToast(`เก็บแล้ว: ${focusedLoot.name}`);
+          showToast(
+            currentLang === "en"
+              ? `Picked up: ${getLootName(focusedLoot)}`
+              : `เก็บแล้ว: ${getLootName(focusedLoot)}`
+          );
           updateLootCounter();
 
           focusedLoot = null;
@@ -6766,6 +7004,7 @@
         updateGyroUI();
         updateKeybindHints();
         updateEquippedUI();
+        updateLootCounter();
         renderKeybindList();
         if (bagModal.classList.contains("open")) renderBagList();
         if (!silent) showToast(t("toastLangChanged"));
@@ -6777,6 +7016,7 @@
           applyLanguage(btn.getAttribute("data-lang"), false);
         });
       });
+      initInventory();
       applyLanguage(currentLang, true);
 
       function resetGame() {
@@ -6813,9 +7053,7 @@
         player.batHitImpact = 0;
         player.meleeBannerTimer = 0;
         player.distractionBannerTimer = 0;
-        player.decoyCans = 3;
-        player.equippedThrow = null;
-        updateEquippedUI();
+        initInventory();
         btnCrouch.classList.remove("active");
         btnFlashlight.classList.remove("active", "lure-warn");
         btnMelee.classList.remove("melee-cool");
@@ -7395,8 +7633,27 @@
           let rz = 0.18;
 
           if (player.batSwingTimer > 0) {
-            const p = 1 - (player.batSwingTimer / player.batSwingDuration);
-            if (p < 0.18) {
+            const dur = player.batAnimType === "melee" ? player.batSwingDuration : 0.36;
+            const p = THREE.MathUtils.clamp(1 - (player.batSwingTimer / dur), 0, 1);
+            if (player.batAnimType === "shove") {
+              // Forward two-phase open-palm shove!
+              const thrust = p < 0.36 ? Math.sin((p / 0.36) * (Math.PI / 2)) : Math.cos(((p - 0.36) / 0.64) * (Math.PI / 2));
+              bx = THREE.MathUtils.lerp(0.34 + walkBobX, 0.12, thrust);
+              by = THREE.MathUtils.lerp(-0.27 + walkBobY + idleBreath, -0.14, thrust);
+              bz = THREE.MathUtils.lerp(-0.44, -0.72, thrust);
+              rx = THREE.MathUtils.lerp(0.28, -0.32, thrust);
+              ry = THREE.MathUtils.lerp(-0.22, 0.25, thrust);
+              rz = THREE.MathUtils.lerp(0.18, 0.36, thrust);
+            } else if (player.batAnimType === "throw") {
+              // Quick forward wrist flick toss!
+              const flick = Math.sin(p * Math.PI);
+              bx = THREE.MathUtils.lerp(0.34 + walkBobX, 0.14, flick);
+              by = THREE.MathUtils.lerp(-0.27 + walkBobY + idleBreath, -0.10, flick);
+              bz = THREE.MathUtils.lerp(-0.44, -0.66, flick);
+              rx = THREE.MathUtils.lerp(0.28, -0.85, flick);
+              ry = THREE.MathUtils.lerp(-0.22, 0.22, flick);
+              rz = THREE.MathUtils.lerp(0.18, 0.42, flick);
+            } else if (p < 0.18) {
               // Quick wind-up back & up-right
               const k = p / 0.18;
               const s = k * k;
@@ -7561,8 +7818,8 @@
                 player.dead = true;
                 const collectedCount = lootItems.filter((it) => it.collected).length;
                 gameoverSummaryEl.textContent = currentLang === "en"
-                  ? `Supplies: ${collectedCount} / ${lootItems.length} · Total Time: ${formatMissionTime(missionElapsed)}`
-                  : `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
+                  ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
+                  : `เก็บเสบียงได้ ${collectedCount} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
                 showToast(`🩸 โดนซอมบี้ที่คลานอยู่กัดขา! (-${dmg}% HP)`);
@@ -7614,6 +7871,37 @@
               // Time's up -> push back up to standing!
               z.state = "recover";
               z.recoverTimer = 0.65;
+            }
+            continue;
+          }
+
+          // --- BARE-HAND SHOVE: Pushed back upright without falling down! ---
+          if (z.state === "shoved") {
+            z.knockTimer -= dt;
+            z.group.position.x += z.knockVelX * dt;
+            z.group.position.z += z.knockVelZ * dt;
+            resolveEntityCollisions(z.group.position, 0.34);
+
+            const friction = Math.exp(-5.4 * dt);
+            z.knockVelX *= friction;
+            z.knockVelZ *= friction;
+
+            const t = THREE.MathUtils.clamp(z.knockTimer / 0.52, 0, 1);
+            const recoil = Math.sin(t * Math.PI);
+            z.hips.position.y += (0.76 - 0.03 * recoil - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (-0.32 * recoil - z.upperBody.rotation.x) * blend;
+            z.upperBody.rotation.y += ( 0.14 * recoil - z.upperBody.rotation.y) * blend;
+            z.upperBody.rotation.z += (-0.18 * recoil - z.upperBody.rotation.z) * blend;
+            z.head.rotation.x += (-0.28 * recoil - z.head.rotation.x) * blend;
+            z.armLPivot.rotation.x += (-0.95 * recoil - z.armLPivot.rotation.x) * blend;
+            z.armLPivot.rotation.z += (-0.55 * recoil - z.armLPivot.rotation.z) * blend;
+            z.armRPivot.rotation.x += (-0.65 * recoil - z.armRPivot.rotation.x) * blend;
+            z.armRPivot.rotation.z += ( 0.48 * recoil - z.armRPivot.rotation.z) * blend;
+
+            if (z.knockTimer <= 0) {
+              z.state = "idle";
+              z.knockVelX = 0;
+              z.knockVelZ = 0;
             }
             continue;
           }
@@ -7747,8 +8035,8 @@
                 player.dead = true;
                 const collectedCount = lootItems.filter((it) => it.collected).length;
                 gameoverSummaryEl.textContent = currentLang === "en"
-                  ? `Supplies: ${collectedCount} / ${lootItems.length} · Total Time: ${formatMissionTime(missionElapsed)}`
-                  : `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
+                  ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
+                  : `เก็บเสบียงได้ ${collectedCount} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
                 showToast(`🩸 โดนผู้ติดเชื้อกัด! (-${dmg}% HP)`);
