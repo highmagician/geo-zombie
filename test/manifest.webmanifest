@@ -1,9 +1,9 @@
 {
-  "name": "Geo-Zombie: Convenience Store Raid",
+  "name": "Geo-Zombie — Indoor Raid",
   "short_name": "Geo-Zombie",
-  "description": "3D abandoned Thai convenience store scavenging & stealth survival prototype.",
-  "start_url": "./convenience-store-raid.html",
-  "scope": "./",
+  "description": "3D indoor zombie scavenging & stealth survival prototypes.",
+  "start_url": "../index.html",
+  "scope": "../",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "any",

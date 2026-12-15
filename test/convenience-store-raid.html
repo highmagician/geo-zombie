@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Geo-Zombie" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="manifest" href="../manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>INDOOR RAID: Soi Sathorn 11 Convenience Store — geo-zombie</title>
@@ -5040,12 +5040,22 @@
         };
       }
 
-      const zombieSpawns = [
-        [-0.6, -5.8, "x", 1.7, 0],
-        [ 3.1, -6.2, "x", 1.3, 1],
-        [-4.7, -2.5, "z", 2.0, 2],
+      // Fixed Zombie Spawn Points (N = 6 constant spots; average n = 3 -> each spot spawns with p = n / N)
+      const ZOMBIE_AVG_COUNT = 3;
+      const ZOMBIE_SPAWN_POINTS = [
+        { x:  3.8, z: -6.2, axis: "x", range: 1.4, variant: 0, label: "Back-Right Cooler" },
+        { x:  0.6, z: -6.4, axis: "x", range: 1.5, variant: 1, label: "Back-Center Cooler" },
+        { x: -1.8, z: -6.5, axis: "x", range: 1.4, variant: 2, label: "Back-Left Cooler" },
+        { x:  4.2, z: -1.2, axis: "z", range: 1.6, variant: 0, label: "Right Aisle Mid" },
+        { x:  3.6, z:  3.8, axis: "z", range: 1.4, variant: 1, label: "Front-Right Aisle" },
+        { x: -4.7, z: -3.2, axis: "z", range: 1.6, variant: 2, label: "Back-Left Aisle" },
       ];
-      const zombies = zombieSpawns.map((s) => createZombie(...s));
+      const zombies = ZOMBIE_SPAWN_POINTS.map((sp) => {
+        const z = createZombie(sp.x, sp.z, sp.axis, sp.range, sp.variant);
+        z.active = true;
+        z.spawnPoint = sp;
+        return z;
+      });
 
       // Fast 2D ray-vs-AABB line-of-sight check (so flashlight doesn't lure through solid shelves)
       function hasLineOfSight(x0, z0, x1, z1) {
@@ -5095,47 +5105,26 @@
       }
 
       function randomizeZombieSpawns() {
-        const placed = [];
-        const fallbacks = [
-          [ 3.8, -6.2],
-          [ 0.6, -6.4],
-          [ 4.2, -1.2],
-          [-1.5, -6.5],
-          [ 3.6,  3.8],
-        ];
+        const N = ZOMBIE_SPAWN_POINTS.length;
+        const p = Math.min(1, ZOMBIE_AVG_COUNT / Math.max(1, N));
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
-          let chosen = null;
-          for (let attempt = 0; attempt < 90; attempt++) {
-            const cx = -5.2 + Math.random() * 11.0;
-            const cz = -7.5 + Math.random() * 14.7;
-            if (!isSpotClear(cx, cz, 0.52)) continue;
-            const distFromDoor = Math.hypot(cx - PLAYER_SPAWN.x, cz - PLAYER_SPAWN.z);
-            if (distFromDoor < 6.8) continue;
-            // Must NOT be in immediate line-of-sight of the store entrance door!
-            if (hasLineOfSight(PLAYER_SPAWN.x, PLAYER_SPAWN.z, cx, cz)) continue;
-            let tooClose = false;
-            for (let j = 0; j < placed.length; j++) {
-              if (Math.hypot(cx - placed[j][0], cz - placed[j][1]) < 2.4) {
-                tooClose = true;
-                break;
-              }
-            }
-            if (tooClose) continue;
-            chosen = [cx, cz];
-            break;
-          }
-          if (!chosen) {
-            chosen = fallbacks[i % fallbacks.length];
-          }
-          placed.push(chosen);
-          z.homeX = chosen[0];
-          z.homeZ = chosen[1];
-          z.group.position.set(chosen[0], 0, chosen[1]);
+          const sp = ZOMBIE_SPAWN_POINTS[i];
+          const active = Math.random() < p;
+          z.active = active;
+          z.group.visible = active;
+          z.homeX = sp.x;
+          z.homeZ = sp.z;
+          z.group.position.set(sp.x, 0, sp.z);
           z.group.rotation.y = Math.random() * Math.PI * 2;
-          if (z.shadowMesh) z.shadowMesh.position.set(chosen[0], 0.015, chosen[1]);
-          z.lureTarget.set(chosen[0], 0, chosen[1]);
-          z.wanderTarget.set(chosen[0], 0, chosen[1]);
+          if (z.shadowMesh) {
+            z.shadowMesh.position.set(sp.x, 0.015, sp.z);
+            z.shadowMesh.visible = active && gfxSettings.groundShadows;
+          }
+          z.lureTarget.set(sp.x, 0, sp.z);
+          z.loudTarget.set(sp.x, 0, sp.z);
+          z.lastSeenPos.set(sp.x, 0, sp.z);
+          z.wanderTarget.set(sp.x, 0, sp.z);
           z.wandering = false;
           z.wanderTimer = 1.8 + Math.random() * 4.2;
         }
@@ -6070,7 +6059,7 @@
         // 2) Method A+B Ground Shadows
         furnitureShadowGroup.visible = gfxSettings.groundShadows;
         for (let i = 0; i < zombies.length; i++) {
-          if (zombies[i].shadowMesh) zombies[i].shadowMesh.visible = gfxSettings.groundShadows;
+          if (zombies[i].shadowMesh) zombies[i].shadowMesh.visible = zombies[i].active && gfxSettings.groundShadows;
         }
 
         // 3) Flashlight SpotLight ShadowMap (resize map if preset changed)
@@ -6638,7 +6627,7 @@
         let luredCount = 0;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
-          if (z === ignoreZombie) continue;
+          if (!z.active || z === ignoreZombie) continue;
           if (z.state === "knockback" || z.state === "recover") continue;
           const d = Math.hypot(nx - z.group.position.x, nz - z.group.position.z);
           if (d <= radius) {
@@ -6773,6 +6762,7 @@
         let bestDist = isHands ? 2.15 : 2.45;
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
+          if (!z.active) continue;
           const dx = z.group.position.x - player.pos.x;
           const dz = z.group.position.z - player.pos.z;
           const d = Math.hypot(dx, dz);
@@ -7358,7 +7348,7 @@
       }
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
-          navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+          navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
         });
       }
 
@@ -7403,6 +7393,7 @@
         // ONLY show zombies that are actively chasing / lunging! (No loot dots on radar!)
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
+          if (!z.active) continue;
           if (z.state !== "chase" && z.state !== "lunge") continue;
           rCtx.fillStyle = "#ef4444";
           rCtx.beginPath();
@@ -7652,7 +7643,7 @@
         if (gfxSettings.groundShadows) {
           for (let zi = 0; zi < zombies.length; zi++) {
             const z = zombies[zi];
-            if (!z.shadowMesh) continue;
+            if (!z.active || !z.shadowMesh) continue;
             const zx = z.group.position.x;
             const zz = z.group.position.z;
 
@@ -7998,6 +7989,7 @@
 
         for (let i = 0; i < zombies.length; i++) {
           const z = zombies[i];
+          if (!z.active) continue;
           if (z.grabCooldown > 0) z.grabCooldown -= dt;
           z.hips.rotation.x += ((z.state === "crawl" ? 1.50 : 0) - z.hips.rotation.x) * Math.min(1, dt * 9);
 
@@ -8541,8 +8533,10 @@
         // Zombie-to-zombie collision separation (so zombies push against each other instead of overlapping)
         const ZOMBIE_MIN_SEP = 0.72;
         for (let a = 0; a < zombies.length; a++) {
+          if (!zombies[a].active) continue;
           const za = zombies[a].group.position;
           for (let b = a + 1; b < zombies.length; b++) {
+            if (!zombies[b].active) continue;
             const zb = zombies[b].group.position;
             const sx = zb.x - za.x;
             const sz = zb.z - za.z;
@@ -8561,7 +8555,7 @@
           }
         }
 
-        for (let zi = 0; zi < zombies.length; zi++) syncZombieRig(zombies[zi]);
+        for (let zi = 0; zi < zombies.length; zi++) if (zombies[zi].active) syncZombieRig(zombies[zi]);
 
         // 7) Update Vitals, Heard Noise Meter (distance-attenuated from ALL sound sources) & Alert Banner
         let heardNoise = 0.04;
@@ -8599,14 +8593,16 @@
         if (debugLogEnabled) {
           if (debugPosEl) debugPosEl.textContent = `POS: ${player.pos.x.toFixed(1)}, ${player.pos.z.toFixed(1)}`;
           if (debugAiEl) {
-            let chaseN = 0, invN = 0, crawlN = 0;
+            let activeN = 0, chaseN = 0, invN = 0, crawlN = 0;
             for (let zi = 0; zi < zombies.length; zi++) {
+              if (!zombies[zi].active) continue;
+              activeN++;
               const st = zombies[zi].state;
               if (st === "chase" || st === "lunge") chaseN++;
               else if (st === "investigate") invN++;
               else if (st === "crawl") crawlN++;
             }
-            debugAiEl.textContent = `AI: ${chaseN} CHASE · ${invN} INV · ${crawlN} CRAWL`;
+            debugAiEl.textContent = `AI: ${activeN}/${zombies.length} · ${chaseN} CHASE · ${invN} INV · ${crawlN} CRAWL`;
           }
         }
 

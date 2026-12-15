@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b111b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Geo-Zombie" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./test/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./test/icons/icon-192.png" />
   <title>geo-zombie — Prototype</title>
   <style>
     :root {
@@ -119,10 +127,47 @@
         เปิด Indoor Raid: บ้านเดี่ยว 2 ชั้น หมู่บ้านจัดสรร (1F + 2F + บันได) →
       </a>
     </p>
+    <p id="pwa-install-wrap" style="display:none;margin-bottom:18px;">
+      <button id="btn-install-pwa" type="button" style="background:rgba(61,220,132,0.16);color:#3ddc84;border:1px solid rgba(61,220,132,0.45);font-weight:700;padding:10px 16px;border-radius:10px;cursor:pointer;font-size:14px;">
+        📲 ติดตั้งแอป (PWA)
+      </button>
+    </p>
     <div class="meta">
       <span>Repository: <code>highmagician/geo-zombie</code></span>
       <span>Branch: <code>main</code></span>
     </div>
   </main>
+  <script>
+    (function () {
+      let deferredPrompt = null;
+      const wrap = document.getElementById("pwa-install-wrap");
+      const btn = document.getElementById("btn-install-pwa");
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (wrap) wrap.style.display = "block";
+      });
+      window.addEventListener("appinstalled", () => {
+        deferredPrompt = null;
+        if (wrap) wrap.style.display = "none";
+      });
+      if (btn) {
+        btn.addEventListener("click", async () => {
+          if (!deferredPrompt) return;
+          try {
+            deferredPrompt.prompt();
+            await deferredPrompt.userChoice;
+          } catch (_) {}
+          deferredPrompt = null;
+          if (wrap) wrap.style.display = "none";
+        });
+      }
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
