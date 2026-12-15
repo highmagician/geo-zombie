@@ -7152,10 +7152,10 @@
             continue;
           }
 
-          // Zombie Line of Sight: front vision cone (~110° FOV) AND unblocked by shelves/coolers
+          // Zombie Line of Sight: 180° front hemisphere AND unblocked by shelves/coolers
           const clearSight = dist <= 10.5 && hasLineOfSight(player.pos.x, player.pos.z, z.group.position.x, z.group.position.z);
           const zDot = (Math.sin(z.group.rotation.y) * dx + Math.cos(z.group.rotation.y) * dz) / Math.max(0.001, dist);
-          const hasLOS = clearSight && zDot >= 0.57;
+          const hasLOS = clearSight && zDot >= 0;
           if (z.loudTimer > 0) z.loudTimer = Math.max(0, z.loudTimer - dt);
           if (z.lastSeenTimer > 0) z.lastSeenTimer = Math.max(0, z.lastSeenTimer - dt);
           if (z.soundCooldown > 0) z.soundCooldown -= dt;
@@ -7194,22 +7194,16 @@
             anyChasing = true;
             z.state = dist < 2.25 ? "lunge" : "chase";
 
+            // Bite when within reach — no automatic knockback shove, paced by grabCooldown!
             if (dist < 1.18 && z.grabCooldown <= 0) {
               const dmg = 20;
               player.hp = Math.max(0, player.hp - dmg);
-              player.hitShake = 1.0;
+              player.hitShake = 0.85;
               player.hitFlashTimer = 0.28;
               player.shoveBannerTimer = 1.6;
               vignetteEl.classList.add("hit-flash");
               playShoveHitSound();
-
-              const awayX = dist > 0.01 ? -dx / dist : -Math.sin(player.yaw);
-              const awayZ = dist > 0.01 ? -dz / dist : -Math.cos(player.yaw);
-              z.state = "knockback";
-              z.knockVelX = awayX * 6.4;
-              z.knockVelZ = awayZ * 6.4;
-              z.knockTimer = 0.95;
-              z.grabCooldown = 2.1;
+              z.grabCooldown = 1.65;
               z.group.rotation.y = Math.atan2(dx, dz);
 
               if (player.hp <= 0) {
@@ -7218,18 +7212,20 @@
                 gameoverSummaryEl.textContent = `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
-                showToast(`โดนจับตัว! เสีย -${dmg}% HP และผลักผู้ติดเชื้อล้มถอยออกไป`);
+                showToast(`🩸 โดนผู้ติดเชื้อกัด! (-${dmg}% HP)`);
               }
-              continue;
             }
 
-            if (dist > 0.95) {
+            if (dist > 0.88) {
               const chaseSpeed = z.state === "lunge" ? 1.42 : 1.32;
               z.group.position.x += (dx / dist) * chaseSpeed * dt;
               z.group.position.z += (dz / dist) * chaseSpeed * dt;
               resolveEntityCollisions(z.group.position, 0.34);
               z.group.rotation.y = Math.atan2(dx, dz);
               z.phase += dt * Math.PI * chaseSpeed / (2 * 0.8 * Math.sin(0.62));
+            } else {
+              z.group.rotation.y = Math.atan2(dx, dz);
+              z.phase += dt * 3.6;
             }
 
             // Running zombie emits throttled LOUD sound (registers on player meter by distance & alerts others)
@@ -7505,6 +7501,29 @@
             z.legR.rotation.x      += (-0.22 - st * 0.62 - z.legR.rotation.x) * blend;
             z.legR.rotation.z      += ( 0.05 - z.legR.rotation.z) * blend;
             z.kneeR.rotation.x     += (0.28 + Math.max(0,  st) * 0.95 - z.kneeR.rotation.x) * blend;
+          }
+        }
+
+        // Zombie-to-zombie collision separation (so zombies push against each other instead of overlapping)
+        const ZOMBIE_MIN_SEP = 0.72;
+        for (let a = 0; a < zombies.length; a++) {
+          const za = zombies[a].group.position;
+          for (let b = a + 1; b < zombies.length; b++) {
+            const zb = zombies[b].group.position;
+            const sx = zb.x - za.x;
+            const sz = zb.z - za.z;
+            const d = Math.hypot(sx, sz);
+            if (d < ZOMBIE_MIN_SEP) {
+              const overlap = (ZOMBIE_MIN_SEP - d) * 0.5;
+              const nx = d > 0.001 ? sx / d : 1;
+              const nz = d > 0.001 ? sz / d : 0;
+              za.x -= nx * overlap;
+              za.z -= nz * overlap;
+              zb.x += nx * overlap;
+              zb.z += nz * overlap;
+              resolveEntityCollisions(za, 0.34);
+              resolveEntityCollisions(zb, 0.34);
+            }
           }
         }
 
