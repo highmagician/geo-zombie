@@ -171,6 +171,39 @@
       margin-bottom: 6px;
       text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
     }
+    .obj-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 6px;
+    }
+    .obj-check-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: rgba(244, 248, 252, 0.95);
+      line-height: 1.3;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 2px #000;
+    }
+    .obj-check-item .chk-box {
+      font-size: 12px;
+      line-height: 1;
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+    .obj-check-item.done {
+      color: #86efac;
+      text-decoration: line-through;
+      opacity: 0.85;
+    }
+    .obj-check-item.done .chk-box {
+      color: var(--accent);
+    }
+    .obj-check-item.ready-highlight {
+      color: #fde68a;
+      font-weight: 700;
+    }
     .obj-bar-track {
       width: 100%;
       height: 5px;
@@ -1372,7 +1405,16 @@
           <span class="obj-title" data-i18n="hudObjTitle">🎯 ภารกิจหลัก</span>
           <span class="loot-progress" id="loot-counter">0 / 10</span>
         </div>
-        <div class="obj-desc" data-i18n="hudObjDesc">เก็บเสบียงฉุกเฉินในร้านสะดวกซื้อร้าง</div>
+        <div class="obj-checklist">
+          <div class="obj-check-item" id="chk-loot-hud">
+            <span class="chk-box">☐</span>
+            <span data-i18n="hudObjDesc">เก็บเสบียงฉุกเฉินในร้านสะดวกซื้อร้าง</span>
+          </div>
+          <div class="obj-check-item" id="chk-escape-hud">
+            <span class="chk-box">☐</span>
+            <span data-i18n="hudObjEscape">หลบหนี</span>
+          </div>
+        </div>
         <div class="obj-bar-track"><div class="obj-bar-fill" id="obj-bar-fill"></div></div>
       </div>
 
@@ -1502,6 +1544,19 @@
     </div>
   </div>
 
+  <!-- Confirm Exit / Escape Modal (triggered by pressing Interact/Search at front door) -->
+  <div id="exit-confirm-modal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:400px;text-align:center;">
+      <div class="intro-badge" style="color:#86efac;background:rgba(34,197,94,0.16);border-color:rgba(34,197,94,0.45);" data-i18n="exitModalBadge">🚪 ประตูทางออก</div>
+      <h2 style="font-size:18px;margin-bottom:8px;color:#f8fafc;" data-i18n="exitModalTitle">ยืนยันการออกจากฉาก?</h2>
+      <p id="exit-confirm-desc" style="font-size:13px;color:#cbd5e1;line-height:1.55;margin-bottom:16px;"></p>
+      <div class="start-actions">
+        <button class="btn-primary" id="btn-confirm-exit" type="button" data-i18n="btnConfirmExit">🚪 หลบหนีออกจากร้าน</button>
+        <button class="btn-secondary" id="btn-cancel-exit" type="button" data-i18n="btnCancelExit">อยู่สำรวจต่อ</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pause / Settings / Debug Menu Modal (ESC) — 2-Column Split: Left Survivor Journal, Right Settings -->
   <div id="pause-modal" class="modal-backdrop">
     <div class="modal-card pause-split-card">
@@ -1521,7 +1576,16 @@
             <span data-i18n="journalObjHead">🎯 เป้าหมายภารกิจ</span>
             <span id="pause-loot-progress">0 / 10</span>
           </div>
-          <div style="margin-bottom:6px;" data-i18n="journalObjText">เก็บเสบียงฉุกเฉินในร้านให้ครบทุกชิ้นและเอาชีวิตรอดออกจากพื้นที่</div>
+          <div class="obj-checklist" style="margin-bottom:6px;">
+            <div class="obj-check-item" id="chk-loot-pause">
+              <span class="chk-box">☐</span>
+              <span data-i18n="hudObjDesc">เก็บเสบียงฉุกเฉินในร้านสะดวกซื้อร้าง</span>
+            </div>
+            <div class="obj-check-item" id="chk-escape-pause">
+              <span class="chk-box">☐</span>
+              <span data-i18n="hudObjEscape">หลบหนี</span>
+            </div>
+          </div>
           <div class="obj-bar-track"><div class="obj-bar-fill" id="pause-obj-bar-fill"></div></div>
         </div>
       </div>
@@ -1800,10 +1864,24 @@
           audioEffectLabel: "💥 เสียงเอฟเฟกต์ (Effect / SFX)",
           audioAmbientLabel: "🌧️ เสียงสภาพแวดล้อม (Ambient)",
           audioSoonTag: "พร้อมรองรับ",
+          hudObjEscape: "หลบหนี",
+          doorInteractName: "🚪 ประตูทางออก",
+          doorInteractSub: "แตะ / กด {key} เพื่อหลบหนี",
+          exitModalBadge: "🚪 ประตูทางออก",
+          exitModalTitle: "ยืนยันการออกจากฉาก?",
+          btnConfirmExit: "🚪 หลบหนีออกจากร้าน",
+          btnCancelExit: "อยู่สำรวจต่อ",
         },
         en: {
           hudObjTitle: "🎯 OBJECTIVE",
           hudObjDesc: "Scavenge emergency supplies in the abandoned store",
+          hudObjEscape: "Escape",
+          doorInteractName: "🚪 Front Exit Door",
+          doorInteractSub: "Tap / Press {key} to escape",
+          exitModalBadge: "🚪 EXIT DOOR",
+          exitModalTitle: "Leave the Store?",
+          btnConfirmExit: "🚪 Escape Now",
+          btnCancelExit: "Stay & Scavenge",
           hudMenuBtn: "⚙️ MENU (ESC)",
           hudCrouch: "CROUCH",
           hudHolding: "🎯 EQUIPPED:",
@@ -3830,12 +3908,71 @@
       transom.position.set(-STORE_W / 2 + 0.04, 2.35, 0);
       scene.add(transom);
 
-      const handleMat = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 60 });
-      [-0.14, 0.14].forEach((dz) => {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.04), handleMat);
-        handle.position.set(-STORE_W / 2 + 0.12, 1.18, 4.5 + dz);
-        scene.add(handle);
-      });
+      // Interactive Front Exit Door (highlights with proximity glow + BackSide outline just like loot items!)
+      const exitDoorObj = (() => {
+        const group = new THREE.Group();
+        group.position.set(-STORE_W / 2 + 0.10, 0, 4.5);
+        const visualGroup = new THREE.Group();
+        const outlineGroup = new THREE.Group();
+        outlineGroup.visible = false;
+        group.add(visualGroup, outlineGroup);
+
+        const glowMats = [];
+        const outlineMat = new THREE.MeshBasicMaterial({
+          color: 0x5ef2a8,
+          side: THREE.BackSide,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+
+        const handleMat = new THREE.MeshPhongMaterial({
+          color: 0xcbd5e1,
+          shininess: 60,
+          emissive: new THREE.Color(0x3ddc84),
+          emissiveIntensity: 0,
+        });
+        const doorFrameMat = new THREE.MeshPhongMaterial({
+          color: 0x475569,
+          shininess: 35,
+          emissive: new THREE.Color(0x3ddc84),
+          emissiveIntensity: 0,
+        });
+        glowMats.push(handleMat, doorFrameMat);
+
+        function addDoorPart(geo, mat, px, py, pz, outScale) {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(px, py, pz);
+          visualGroup.add(m);
+          const om = new THREE.Mesh(geo, outlineMat);
+          om.position.set(px, py, pz);
+          om.scale.setScalar(outScale);
+          outlineGroup.add(om);
+        }
+
+        // Double glass door handles
+        const handleGeo = new THREE.BoxGeometry(0.08, 0.44, 0.045);
+        addDoorPart(handleGeo, handleMat, 0.02, 1.18, -0.14, 1.18);
+        addDoorPart(handleGeo, handleMat, 0.02, 1.18,  0.14, 1.18);
+
+        // Door stile & rail trim around the double entrance doors
+        const sideStileGeo = new THREE.BoxGeometry(0.07, 2.28, 0.065);
+        addDoorPart(sideStileGeo, doorFrameMat, -0.02, 1.18, -0.96, 1.04);
+        addDoorPart(sideStileGeo, doorFrameMat, -0.02, 1.18,  0.96, 1.04);
+        const topRailGeo = new THREE.BoxGeometry(0.07, 0.075, 1.98);
+        addDoorPart(topRailGeo, doorFrameMat, -0.02, 2.30, 0, 1.04);
+        const midRailGeo = new THREE.BoxGeometry(0.06, 0.05, 1.92);
+        addDoorPart(midRailGeo, doorFrameMat, -0.02, 0.12, 0, 1.04);
+
+        scene.add(group);
+        return {
+          group,
+          outlineGroup,
+          outlineMat,
+          glowMats,
+          centerPos: new THREE.Vector3(-STORE_W / 2 + 0.12, 1.18, 4.5),
+        };
+      })();
 
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, STORE_H, 0.55), wallMat);
       pillar.position.set(-6.5, STORE_H / 2, 1.8);
@@ -5245,8 +5382,19 @@
       let mobileCrouchToggle = false;
       let pointerWasLocked = false;
 
+      const exitConfirmModal = document.getElementById("exit-confirm-modal");
+      const exitConfirmDescEl = document.getElementById("exit-confirm-desc");
+      let missionElapsed = 0;
+
+      function formatMissionTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+      }
+
       function isGameplayActive() {
-        return !player.dead && !gamePaused && introOverlay.classList.contains("hidden") && !bagModal.classList.contains("open");
+        return !player.dead && !gamePaused && introOverlay.classList.contains("hidden") && !bagModal.classList.contains("open") && (!exitConfirmModal || !exitConfirmModal.classList.contains("open"));
       }
 
       // Free Mouse Look (Pointer Lock + Hover Fallback — NO click-hold needed!) + Touch Pan
@@ -5996,18 +6144,43 @@
       const decoyProjGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.14, 8);
       const shardGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
 
+      function setChecklistState(lootDone, escaped) {
+        ["chk-loot-hud", "chk-loot-pause"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.classList.toggle("done", lootDone);
+          const box = el.querySelector(".chk-box");
+          if (box) box.textContent = lootDone ? "☑" : "☐";
+        });
+        ["chk-escape-hud", "chk-escape-pause"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.classList.toggle("done", escaped);
+          el.classList.toggle("ready-highlight", lootDone && !escaped);
+          const box = el.querySelector(".chk-box");
+          if (box) box.textContent = escaped ? "☑" : "☐";
+        });
+      }
+
       function updateLootCounter() {
         const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
         const targetTotal = lootItems.filter((i) => !i.broken).length;
         const pct = targetTotal > 0 ? Math.round((collectedCount / targetTotal) * 100) : 100;
+        const allLootDone = targetTotal > 0 && collectedCount === targetTotal;
         lootCounterEl.textContent = `${collectedCount} / ${targetTotal}`;
         if (objBarFillEl) objBarFillEl.style.width = `${pct}%`;
         if (pauseLootProgressEl) pauseLootProgressEl.textContent = `${collectedCount} / ${targetTotal}`;
         if (pauseObjBarFillEl) pauseObjBarFillEl.style.width = `${pct}%`;
-        if (targetTotal > 0 && collectedCount === targetTotal) {
-          statusBannerEl.textContent = "ALL REMAINING SUPPLIES SECURED!";
+        setChecklistState(allLootDone, gameWon);
+        if (allLootDone) {
+          statusBannerEl.textContent = currentLang === "en" ? "ALL SUPPLIES SECURED — ESCAPE THROUGH THE FRONT DOOR!" : "เก็บเสบียงครบแล้ว — รีบหนีออกทางประตูหน้าร้าน!";
           statusBannerEl.className = "success";
-          showToast(`🎉 เก็บเสบียงที่เหลือครบทั้ง ${targetTotal} ชิ้นแล้ว!`, "loot");
+          showToast(
+            currentLang === "en"
+              ? `🎉 All ${targetTotal} supplies secured! Head to the front door to escape!`
+              : `🎉 เก็บเสบียงครบทั้ง ${targetTotal} ชิ้นแล้ว! รีบไปที่ประตูหน้าร้านเพื่อหลบหนี!`,
+            "loot"
+          );
         }
         return { collectedCount, targetTotal };
       }
@@ -6373,20 +6546,99 @@
       bagModal.addEventListener("click", (e) => { if (e.target === bagModal) bagModal.classList.remove("open"); });
 
       let focusedLoot = null;
-      function attemptPickup() {
-        if (!isGameplayActive() || !focusedLoot || focusedLoot.collected || focusedLoot.broken) return;
-        ensureAudio();
-        focusedLoot.collected = true;
-        focusedLoot.group.visible = false;
-        playPickupSound();
-        showToast(`เก็บแล้ว: ${focusedLoot.name}`);
-        updateLootCounter();
+      let focusedDoor = false;
 
-        focusedLoot = null;
-        crosshairEl.classList.remove("loot-target");
-        btnPickup.classList.remove("ready");
-        pickupItemNameEl.textContent = "ไม่พบของใกล้ๆ";
-        pickupSubEl.textContent = `กดเก็บ (${formatBindCode(keybinds.pickup)})`;
+      function openExitConfirmModal() {
+        if (!isGameplayActive() || gameWon) return;
+        const collectedCount = lootItems.filter((i) => i.collected && !i.broken).length;
+        const targetTotal = lootItems.filter((i) => !i.broken).length;
+        const allDone = targetTotal > 0 && collectedCount >= targetTotal;
+        if (exitConfirmDescEl) {
+          if (currentLang === "en") {
+            exitConfirmDescEl.textContent = allDone
+              ? `All supplies secured (${collectedCount} / ${targetTotal}) · Time: ${formatMissionTime(missionElapsed)}. Ready to escape?`
+              : `Supplies collected: ${collectedCount} / ${targetTotal} · Time: ${formatMissionTime(missionElapsed)}. Leave the store early?`;
+          } else {
+            exitConfirmDescEl.textContent = allDone
+              ? `เก็บเสบียงครบแล้ว (${collectedCount} / ${targetTotal} ชิ้น) · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — พร้อมหลบหนีออกจากร้านหรือไม่?`
+              : `เก็บเสบียงได้ ${collectedCount} / ${targetTotal} ชิ้น · เวลาที่ใช้ ${formatMissionTime(missionElapsed)} — ต้องการออกจากร้านตอนนี้เลยหรือไม่?`;
+          }
+        }
+        gamePaused = true;
+        resetJoystick();
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          pointerWasLocked = false;
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        if (exitConfirmModal) exitConfirmModal.classList.add("open");
+      }
+
+      function closeExitConfirmModal() {
+        if (exitConfirmModal) exitConfirmModal.classList.remove("open");
+        gamePaused = false;
+        hoverLastX = null;
+        hoverLastY = null;
+        if (gyro.enabled) beginGyroCalibrate(160);
+      }
+
+      function completeMissionEscape() {
+        if (exitConfirmModal) exitConfirmModal.classList.remove("open");
+        gameWon = true;
+        gamePaused = true;
+        const got = lootItems.filter((i) => i.collected && !i.broken).length;
+        const targetTotal = lootItems.filter((i) => !i.broken).length;
+        const allDone = targetTotal > 0 && got >= targetTotal;
+        setChecklistState(allDone, true);
+
+        const timeStr = formatMissionTime(missionElapsed);
+        const badge = gameoverOverlay.querySelector(".intro-badge");
+        const h1 = gameoverOverlay.querySelector("h1");
+        if (badge) {
+          badge.textContent = allDone ? "MISSION COMPLETE" : "EXTRACTED EARLY";
+          badge.classList.remove("dead");
+        }
+        if (h1) {
+          h1.textContent = currentLang === "en"
+            ? (allDone ? "You escaped with all supplies!" : "You escaped from the store!")
+            : (allDone ? "คุณหลบหนีออกมาพร้อมเสบียงครบแล้ว!" : "คุณหลบหนีออกจากร้านได้สำเร็จ!");
+        }
+        gameoverSummaryEl.textContent = currentLang === "en"
+          ? `Supplies: ${got} / ${targetTotal} · Total Time: ${timeStr} · HP: ${Math.round(player.hp)}%`
+          : `เก็บเสบียงได้ ${got} / ${targetTotal} ชิ้น · เวลาที่ใช้ทั้งหมด ${timeStr} · HP เหลือ ${Math.round(player.hp)}%`;
+        gameoverOverlay.classList.remove("hidden");
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          pointerWasLocked = false;
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+      }
+
+      const btnConfirmExitEl = document.getElementById("btn-confirm-exit");
+      const btnCancelExitEl = document.getElementById("btn-cancel-exit");
+      if (btnConfirmExitEl) btnConfirmExitEl.addEventListener("click", (e) => { e.stopPropagation(); ensureAudio(); playPickupSound(); completeMissionEscape(); });
+      if (btnCancelExitEl) btnCancelExitEl.addEventListener("click", (e) => { e.stopPropagation(); closeExitConfirmModal(); });
+      if (exitConfirmModal) exitConfirmModal.addEventListener("click", (e) => { if (e.target === exitConfirmModal) closeExitConfirmModal(); });
+
+      function attemptPickup() {
+        if (!isGameplayActive()) return;
+        if (focusedLoot && !focusedLoot.collected && !focusedLoot.broken) {
+          ensureAudio();
+          focusedLoot.collected = true;
+          focusedLoot.group.visible = false;
+          playPickupSound();
+          showToast(`เก็บแล้ว: ${focusedLoot.name}`);
+          updateLootCounter();
+
+          focusedLoot = null;
+          crosshairEl.classList.remove("loot-target");
+          btnPickup.classList.remove("ready");
+          pickupItemNameEl.textContent = t("pickupEmpty");
+          pickupSubEl.textContent = t("pickupIdle", { key: formatBindCode(keybinds.pickup) });
+          return;
+        }
+        if (focusedDoor) {
+          ensureAudio();
+          openExitConfirmModal();
+        }
       }
 
       btnPickup.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
@@ -6544,6 +6796,9 @@
         flashlight.visible = false;
         player.dead = false;
         gameWon = false;
+        missionElapsed = 0;
+        focusedDoor = false;
+        if (exitConfirmModal) exitConfirmModal.classList.remove("open");
         {
           const b = gameoverOverlay.querySelector(".intro-badge");
           const h = gameoverOverlay.querySelector("h1");
@@ -7072,9 +7327,44 @@
           }
         }
 
+        if (isGameplayActive()) missionElapsed += dt;
+
+        // Front Exit Door proximity glow + BackSide outline (same mechanic as loot items!)
+        toVec.set(
+          exitDoorObj.centerPos.x - camera.position.x,
+          exitDoorObj.centerPos.y - camera.position.y,
+          exitDoorObj.centerPos.z - camera.position.z
+        );
+        const doorDist = toVec.length();
+        const doorDot = toVec.multiplyScalar(1 / Math.max(0.001, doorDist)).dot(camForward);
+        focusedDoor = !player.dead && !focusedLoot && doorDist < 2.25 && doorDot > 0.78;
+
+        if (doorDist < 4.6 || focusedDoor) {
+          const prox = THREE.MathUtils.clamp((4.6 - doorDist) / 2.6, 0, 1);
+          const pulse = focusedDoor ? (0.08 * Math.sin(elapsed * 6.5)) : 0;
+          const glowInt = Math.min(1.05, prox * 0.62 + (focusedDoor ? 0.36 + pulse : 0));
+          for (let m = 0; m < exitDoorObj.glowMats.length; m++) {
+            exitDoorObj.glowMats[m].emissiveIntensity = glowInt;
+          }
+          exitDoorObj.outlineGroup.visible = true;
+          exitDoorObj.outlineMat.color.setHex(focusedDoor ? 0xfef08a : 0x5ef2a8);
+          exitDoorObj.outlineMat.opacity = Math.min(0.95, prox * 0.66 + (focusedDoor ? 0.30 + pulse : 0));
+        } else if (exitDoorObj.outlineGroup.visible) {
+          for (let m = 0; m < exitDoorObj.glowMats.length; m++) {
+            exitDoorObj.glowMats[m].emissiveIntensity = 0;
+          }
+          exitDoorObj.outlineGroup.visible = false;
+          exitDoorObj.outlineMat.opacity = 0;
+        }
+
         if (focusedLoot) {
           pickupItemNameEl.textContent = getLootName(focusedLoot);
           pickupSubEl.textContent = t("pickupReady", { key: formatBindCode(keybinds.pickup) });
+          crosshairEl.classList.add("loot-target");
+          btnPickup.classList.add("ready");
+        } else if (focusedDoor) {
+          pickupItemNameEl.textContent = t("doorInteractName");
+          pickupSubEl.textContent = t("doorInteractSub", { key: formatBindCode(keybinds.pickup) });
           crosshairEl.classList.add("loot-target");
           btnPickup.classList.add("ready");
         } else {
@@ -7270,7 +7560,9 @@
               if (player.hp <= 0) {
                 player.dead = true;
                 const collectedCount = lootItems.filter((it) => it.collected).length;
-                gameoverSummaryEl.textContent = `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น`;
+                gameoverSummaryEl.textContent = currentLang === "en"
+                  ? `Supplies: ${collectedCount} / ${lootItems.length} · Total Time: ${formatMissionTime(missionElapsed)}`
+                  : `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
                 showToast(`🩸 โดนซอมบี้ที่คลานอยู่กัดขา! (-${dmg}% HP)`);
@@ -7454,7 +7746,9 @@
               if (player.hp <= 0) {
                 player.dead = true;
                 const collectedCount = lootItems.filter((it) => it.collected).length;
-                gameoverSummaryEl.textContent = `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น`;
+                gameoverSummaryEl.textContent = currentLang === "en"
+                  ? `Supplies: ${collectedCount} / ${lootItems.length} · Total Time: ${formatMissionTime(missionElapsed)}`
+                  : `เก็บเสบียงได้ ${collectedCount} / ${lootItems.length} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
                 gameoverOverlay.classList.remove("hidden");
               } else {
                 showToast(`🩸 โดนผู้ติดเชื้อกัด! (-${dmg}% HP)`);
@@ -7829,25 +8123,6 @@
         btnFlashlight.classList.toggle("lure-warn", anyLuredByLight && player.flashlightOn);
 
         const allCollected = lootItems.every((i) => i.collected || i.broken);
-
-        // Win: all supplies secured + reach the entrance door
-        if (allCollected && !player.dead && !gameWon && introOverlay.classList.contains("hidden") &&
-            player.pos.x < -5.7 && Math.abs(player.pos.z - 4.5) < 1.6) {
-          gameWon = true;
-          gamePaused = true;
-          const got = lootItems.filter((i) => i.collected && !i.broken).length;
-          const badge = gameoverOverlay.querySelector(".intro-badge");
-          const h1 = gameoverOverlay.querySelector("h1");
-          if (badge) { badge.textContent = "MISSION COMPLETE"; badge.classList.remove("dead"); }
-          if (h1) h1.textContent = currentLang === "en" ? "You escaped with the supplies!" : "คุณหนีออกมาพร้อมเสบียงได้สำเร็จ!";
-          gameoverSummaryEl.textContent = currentLang === "en"
-            ? `Supplies secured: ${got} items · HP ${Math.round(player.hp)}%`
-            : `เก็บเสบียงได้ ${got} ชิ้น · HP เหลือ ${Math.round(player.hp)}%`;
-          gameoverOverlay.classList.remove("hidden");
-          if (document.pointerLockElement === canvas && document.exitPointerLock) {
-            try { document.exitPointerLock(); } catch (_) {}
-          }
-        }
         if (!allCollected && !player.dead) {
           if (player.shoveBannerTimer > 0) {
             statusBannerEl.textContent = "BITTEN / GRABBED — KEEP DISTANCE!";
