@@ -5306,46 +5306,11 @@
 
       function attachExtractedPlayerHand(templateScene, srcMat) {
         try {
-          // Prepare shared filtered arm+sleeve geometry & material once
+          // models/player-arm.glb already contains only the arm+sleeve+hand geometry (see tools/export-player-arm.py)
           let baseSkinned = null;
           templateScene.traverse((o) => { if (o.isSkinnedMesh && !baseSkinned) baseSkinned = o; });
-          if (!baseSkinned || !baseSkinned.skeleton) return;
-
-          const handJointSet = new Set();
-          baseSkinned.skeleton.bones.forEach((b, idx) => {
-            const m = /^bone_(\d+)$/.exec(b.name);
-            if (m) {
-              const num = Number(m[1]);
-              if (num >= 25 && num <= 43) handJointSet.add(idx);
-            }
-          });
-
-          const origGeo = baseSkinned.geometry;
-          const si = origGeo.attributes.skinIndex;
-          const sw = origGeo.attributes.skinWeight;
-          const origIdx = origGeo.index;
-          if (!si || !sw || !origIdx) return;
-
-          const vKeep = new Uint8Array(si.count);
-          for (let v = 0; v < si.count; v++) {
-            let wsum = 0;
-            if (handJointSet.has(si.getX(v))) wsum += sw.getX(v);
-            if (handJointSet.has(si.getY(v))) wsum += sw.getY(v);
-            if (handJointSet.has(si.getZ(v))) wsum += sw.getZ(v);
-            if (handJointSet.has(si.getW(v))) wsum += sw.getW(v);
-            if (wsum > 0.30) vKeep[v] = 1;
-          }
-          const kept = [];
-          const arr = origIdx.array;
-          for (let i = 0; i < arr.length; i += 3) {
-            if (vKeep[arr[i]] && vKeep[arr[i + 1]] && vKeep[arr[i + 2]]) {
-              kept.push(arr[i], arr[i + 1], arr[i + 2]);
-            }
-          }
-          if (kept.length < 12) return;
-
-          const handGeo = origGeo.clone();
-          handGeo.setIndex(kept);
+          if (!baseSkinned || !baseSkinned.skeleton) throw new Error("player-arm.glb has no skinned mesh");
+          const handGeo = baseSkinned.geometry;
           const armMat = new THREE.MeshPhongMaterial({
             color: 0xe6d4c4,
             specular: 0x161412,
@@ -5462,11 +5427,22 @@
             heldThrowGroup.add(throwArm);
           }
         } catch (err) {
-          console.warn("Could not extract player arm from zombie GLB, using fallback hand", err);
+          console.error("Failed to build player arm from models/player-arm.glb", err);
         }
       }
 
       if (THREE.GLTFLoader && THREE.SkeletonUtils) {
+        new THREE.GLTFLoader().load(
+          "models/player-arm.glb",
+          (gltf) => {
+            let srcMat = null;
+            gltf.scene.traverse((o) => { if (o.isMesh && !srcMat) srcMat = o.material; });
+            attachExtractedPlayerHand(gltf.scene, srcMat);
+            applyGraphicsSettings && applyGraphicsSettings(true);
+          },
+          undefined,
+          (err) => console.error("models/player-arm.glb failed to load", err)
+        );
         new THREE.GLTFLoader().load(
           "models/zombie-rigged.glb",
           (gltf) => {
@@ -5486,7 +5462,6 @@
             if (srcMat && srcMat.normalMap) mat.normalMap = srcMat.normalMap;
             zombieRigTemplate = { scene: gltf.scene, mat };
             zombies.forEach(attachZombieRig);
-            attachExtractedPlayerHand(gltf.scene, srcMat);
             applyGraphicsSettings && applyGraphicsSettings(true);
           },
           undefined,
