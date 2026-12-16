@@ -3586,7 +3586,7 @@
 
           const patchedLightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(
             /getPointDirectLightIrradiance\s*\(\s*pointLight\s*,\s*geometry\s*,\s*directLight\s*\)\s*;/,
-            "getPointDirectLightIrradiance( pointLight, geometry, directLight );\n\t\tdirectLight.color *= getBakedLightVis( i, uLightYRange[ i ], vHouseWorldPos );"
+            "getPointDirectLightIrradiance( pointLight, geometry, directLight );\n\t\tdirectLight.color *= getBakedLightVis( UNROLLED_LOOP_INDEX, uLightYRange[ i ], vHouseWorldPos );"
           );
 
           shader.fragmentShader = shader.fragmentShader
@@ -3619,7 +3619,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             )
             .replace("#include <lights_fragment_begin>", patchedLightsBegin);
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v3";
+        mat.customProgramCacheKey = () => "house_lightmask_v4";
         return mat;
       }
 
