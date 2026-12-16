@@ -2918,6 +2918,8 @@
         }
       } catch (_) {}
 
+      if (isMobile && gfxSettings.shadowMapSize > 512) gfxSettings.shadowMapSize = 512;
+
       const canvas = document.getElementById("game-canvas");
       const renderer = new THREE.WebGLRenderer({
         canvas,
@@ -2929,7 +2931,7 @@
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.16;
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = false; // Zero GPU cost when flashlight or shadow toggle is OFF!
 
       const scene = new THREE.Scene();
@@ -3594,8 +3596,15 @@
             );
 
           const patchedLightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(
-            /getPointDirectLightIrradiance\s*\(\s*pointLight\s*,\s*geometry\s*,\s*directLight\s*\)\s*;/,
-            "getPointDirectLightIrradiance( pointLight, geometry, directLight );\n\t\tdirectLight.color *= getBakedLightVis( UNROLLED_LOOP_INDEX, uLightYRange[ i ], vHouseWorldPos );"
+            /getPointDirectLightIrradiance\s*\(\s*pointLight\s*,\s*geometry\s*,\s*directLight\s*\)\s*;[\s\S]*?RE_Direct\s*\(\s*directLight\s*,\s*geometry\s*,\s*material\s*,\s*reflectedLight\s*\)\s*;/,
+            `if ( dot( pointLight.color, vec3( 1.0 ) ) > 0.001 ) {
+\t\t\tfloat lvis = getBakedLightVis( UNROLLED_LOOP_INDEX, uLightYRange[ i ], vHouseWorldPos );
+\t\t\tif ( lvis > 0.001 ) {
+\t\t\t\tgetPointDirectLightIrradiance( pointLight, geometry, directLight );
+\t\t\t\tdirectLight.color *= lvis;
+\t\t\t\tRE_Direct( directLight, geometry, material, reflectedLight );
+\t\t\t}
+\t\t}`
           );
 
           shader.fragmentShader = shader.fragmentShader
@@ -3627,28 +3636,42 @@ float stairwellDownVis( vec3 lp, vec3 wp ) {
   }
   return vis;
 }
+float sampleClosedVis( int idx, vec2 cuv ) {
+  if ( idx == 0 ) return texture2D( uLightVisClosed0, cuv ).r;
+  if ( idx == 1 ) return texture2D( uLightVisClosed0, cuv ).g;
+  if ( idx == 2 ) return texture2D( uLightVisClosed0, cuv ).b;
+  if ( idx == 3 ) return texture2D( uLightVisClosed0, cuv ).a;
+  if ( idx == 4 ) return texture2D( uLightVisClosed1, cuv ).r;
+  if ( idx == 5 ) return texture2D( uLightVisClosed1, cuv ).g;
+  if ( idx == 6 ) return texture2D( uLightVisClosed1, cuv ).b;
+  if ( idx == 7 ) return texture2D( uLightVisClosed1, cuv ).a;
+  if ( idx == 8 ) return texture2D( uLightVisClosed2, cuv ).r;
+  if ( idx == 9 ) return texture2D( uLightVisClosed2, cuv ).g;
+  if ( idx == 10 ) return texture2D( uLightVisClosed2, cuv ).b;
+  return 1.0;
+}
+float sampleOpenVis( int idx, vec2 cuv ) {
+  if ( idx == 0 ) return texture2D( uLightVisOpen0, cuv ).r;
+  if ( idx == 1 ) return texture2D( uLightVisOpen0, cuv ).g;
+  if ( idx == 2 ) return texture2D( uLightVisOpen0, cuv ).b;
+  if ( idx == 3 ) return texture2D( uLightVisOpen0, cuv ).a;
+  if ( idx == 4 ) return texture2D( uLightVisOpen1, cuv ).r;
+  if ( idx == 5 ) return texture2D( uLightVisOpen1, cuv ).g;
+  if ( idx == 6 ) return texture2D( uLightVisOpen1, cuv ).b;
+  if ( idx == 7 ) return texture2D( uLightVisOpen1, cuv ).a;
+  if ( idx == 8 ) return texture2D( uLightVisOpen2, cuv ).r;
+  if ( idx == 9 ) return texture2D( uLightVisOpen2, cuv ).g;
+  if ( idx == 10 ) return texture2D( uLightVisOpen2, cuv ).b;
+  return 1.0;
+}
 float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
+  if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
   vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
   if ( uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 ) return 0.0;
-  if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
   if ( wp.y < 3.10 ) {
     if ( idx == 6 ) return stairwellDownVis( vec3( 4.8, 6.00, -4.4 ), wp );
     if ( idx == 7 ) return stairwellDownVis( vec3( 2.35, 6.00, -0.3 ), wp );
   }
-  vec2 cuv = clamp( uv, 0.002, 0.998 );
-  float rawC = 1.0;
-  float rawO = 1.0;
-  if ( idx == 0 ) { rawC = texture2D( uLightVisClosed0, cuv ).r; rawO = texture2D( uLightVisOpen0, cuv ).r; }
-  else if ( idx == 1 ) { rawC = texture2D( uLightVisClosed0, cuv ).g; rawO = texture2D( uLightVisOpen0, cuv ).g; }
-  else if ( idx == 2 ) { rawC = texture2D( uLightVisClosed0, cuv ).b; rawO = texture2D( uLightVisOpen0, cuv ).b; }
-  else if ( idx == 3 ) { rawC = texture2D( uLightVisClosed0, cuv ).a; rawO = texture2D( uLightVisOpen0, cuv ).a; }
-  else if ( idx == 4 ) { rawC = texture2D( uLightVisClosed1, cuv ).r; rawO = texture2D( uLightVisOpen1, cuv ).r; }
-  else if ( idx == 5 ) { rawC = texture2D( uLightVisClosed1, cuv ).g; rawO = texture2D( uLightVisOpen1, cuv ).g; }
-  else if ( idx == 6 ) { rawC = texture2D( uLightVisClosed1, cuv ).b; rawO = texture2D( uLightVisOpen1, cuv ).b; }
-  else if ( idx == 7 ) { rawC = texture2D( uLightVisClosed1, cuv ).a; rawO = texture2D( uLightVisOpen1, cuv ).a; }
-  else if ( idx == 8 ) { rawC = texture2D( uLightVisClosed2, cuv ).r; rawO = texture2D( uLightVisOpen2, cuv ).r; }
-  else if ( idx == 9 ) { rawC = texture2D( uLightVisClosed2, cuv ).g; rawO = texture2D( uLightVisOpen2, cuv ).g; }
-  else if ( idx == 10 ) { rawC = texture2D( uLightVisClosed2, cuv ).b; rawO = texture2D( uLightVisOpen2, cuv ).b; }
   float doorMix = 0.0;
   if ( idx == 4 ) doorMix = uDoorOpen[0];
   else if ( idx == 5 ) doorMix = uDoorOpen[1];
@@ -3665,7 +3688,12 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
       else if ( wp.x < -3.20 && wp.z < 0.80 ) doorMix = uDoorOpen[4];
     }
   }
-  float raw = mix( rawC, rawO, doorMix );
+  vec2 cuv = clamp( uv, 0.002, 0.998 );
+  float raw = 0.0;
+  if ( doorMix <= 0.001 ) raw = sampleClosedVis( idx, cuv );
+  else if ( doorMix >= 0.999 ) raw = sampleOpenVis( idx, cuv );
+  else raw = mix( sampleClosedVis( idx, cuv ), sampleOpenVis( idx, cuv ), doorMix );
+  if ( raw <= 0.001 ) return 0.0;
   if ( ( ( yr.y - yr.x ) < 4.0 || idx == 6 || idx == 7 ) && wp.y > ( yr.y - 0.85 ) ) {
     return smoothstep( 0.78, 0.92, raw );
   }
@@ -3674,7 +3702,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             )
             .replace("#include <lights_fragment_begin>", patchedLightsBegin);
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v8";
+        mat.customProgramCacheKey = () => "house_lightmask_v9";
         return mat;
       }
 
@@ -3737,6 +3765,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         m.position.set(x, yCenter, z);
         m.castShadow = true;
         m.receiveShadow = true;
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
         scene.add(m);
         if (withCollider) addCollider(x, z, w, d, label, floor, false);
         return m;
@@ -4515,6 +4545,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           crown.position.set(tx, 3.3, tz); extGroup.add(crown);
         });
 
+        extGroup.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
         scene.add(extGroup);
         function update(dayAmt, twilight, nightAmt) {
           const b = 0.14 + twilight * 0.28 + dayAmt * 0.80;
@@ -4545,6 +4576,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         m.position.set(x, y, z);
         m.castShadow = cast;
         m.receiveShadow = true;
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
         parent.add(m);
         return m;
       }
@@ -9058,70 +9091,80 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         }
         player.noise += (heardNoise - player.noise) * Math.min(1, dt * 8);
 
+        const hc = animate._hud || (animate._hud = { hp: -1, sta: -1, exh: null, bars: -1, lure: null, bTxt: null, bCls: null, vig: null, dbgT: 0 });
         const hpPct = Math.max(0, Math.min(100, Math.round(player.hp)));
         const staPct = Math.max(0, Math.min(100, Math.round(player.stamina)));
-        hpValEl.textContent = `${hpPct}%`;
-        hpValEl.classList.toggle("low", hpPct <= 40);
-        if (hpBarFillEl) {
-          hpBarFillEl.style.width = `${hpPct}%`;
-          hpBarFillEl.classList.toggle("low", hpPct <= 40);
+        if (hpPct !== hc.hp) {
+          hc.hp = hpPct;
+          hpValEl.textContent = `${hpPct}%`;
+          hpValEl.classList.toggle("low", hpPct <= 40);
+          if (hpBarFillEl) {
+            hpBarFillEl.style.width = `${hpPct}%`;
+            hpBarFillEl.classList.toggle("low", hpPct <= 40);
+          }
         }
-        staminaValEl.textContent = `${staPct}%`;
-        if (staminaBarFillEl) {
-          staminaBarFillEl.style.width = `${staPct}%`;
-          staminaBarFillEl.classList.toggle("low", player.exhausted);
+        if (staPct !== hc.sta || player.exhausted !== hc.exh) {
+          hc.sta = staPct;
+          hc.exh = player.exhausted;
+          staminaValEl.textContent = `${staPct}%`;
+          if (staminaBarFillEl) {
+            staminaBarFillEl.style.width = `${staPct}%`;
+            staminaBarFillEl.classList.toggle("low", player.exhausted);
+          }
         }
 
         if (debugLogEnabled) {
-          const fl = getFloorNum(player.groundY);
-          if (debugPosEl) debugPosEl.textContent = `${fl}F · POS: ${player.pos.x.toFixed(1)}, ${player.groundY.toFixed(1)}, ${player.pos.z.toFixed(1)}`;
-          if (debugAiEl) {
-            let chaseN = 0, invN = 0, crawlN = 0;
-            for (let zi = 0; zi < zombies.length; zi++) {
-              const st = zombies[zi].state;
-              if (st === "chase" || st === "lunge") chaseN++;
-              else if (st === "investigate") invN++;
-              else if (st === "crawl") crawlN++;
+          hc.dbgT += dt;
+          if (hc.dbgT >= 0.20) {
+            hc.dbgT = 0;
+            const fl = getFloorNum(player.groundY);
+            if (debugPosEl) debugPosEl.textContent = `${fl}F · POS: ${player.pos.x.toFixed(1)}, ${player.groundY.toFixed(1)}, ${player.pos.z.toFixed(1)}`;
+            if (debugAiEl) {
+              let chaseN = 0, invN = 0, crawlN = 0;
+              for (let zi = 0; zi < zombies.length; zi++) {
+                const st = zombies[zi].state;
+                if (st === "chase" || st === "lunge") chaseN++;
+                else if (st === "investigate") invN++;
+                else if (st === "crawl") crawlN++;
+              }
+              debugAiEl.textContent = `AI: ${zombies.length}/${zombiePool.length} · ${chaseN} CHASE · ${invN} INV · ${crawlN} CRAWL`;
             }
-            debugAiEl.textContent = `AI: ${zombies.length}/${zombiePool.length} · ${chaseN} CHASE · ${invN} INV · ${crawlN} CRAWL`;
           }
         }
 
         const litBars = Math.round(player.noise * noiseBarsEls.length);
-        for (let i = 0; i < noiseBarsEls.length; i++) {
-          noiseBarsEls[i].className = i < litBars ? (i >= 6 ? "high" : i >= 4 ? "warn" : "on") : "";
+        if (litBars !== hc.bars) {
+          hc.bars = litBars;
+          for (let i = 0; i < noiseBarsEls.length; i++) {
+            noiseBarsEls[i].className = i < litBars ? (i >= 6 ? "high" : i >= 4 ? "warn" : "on") : "";
+          }
         }
 
-        btnFlashlight.classList.toggle("lure-warn", anyLuredByLight && player.flashlightOn);
+        const lureNow = !!(anyLuredByLight && player.flashlightOn);
+        if (lureNow !== hc.lure) {
+          hc.lure = lureNow;
+          btnFlashlight.classList.toggle("lure-warn", lureNow);
+        }
 
         const allCollected = lootItems.every((i) => i.collected || i.broken);
         if (!allCollected && !player.dead) {
+          let bTxt = "", bCls = "", vigDanger = false;
           if (player.shoveBannerTimer > 0) {
-            statusBannerEl.textContent = "BITTEN / GRABBED — KEEP DISTANCE!";
-            statusBannerEl.className = "alert";
+            bTxt = "BITTEN / GRABBED — KEEP DISTANCE!"; bCls = "alert";
           } else if (player.meleeBannerTimer > 0) {
-            statusBannerEl.textContent = "🏏 INFECTED DOWNED (CRAWLING) — LOUD NOISE MADE!";
-            statusBannerEl.className = "warn";
+            bTxt = "🏏 INFECTED DOWNED (CRAWLING) — LOUD NOISE MADE!"; bCls = "warn";
           } else if (player.distractionBannerTimer > 0) {
-            statusBannerEl.textContent = "🎯 DISTRACTION NOISE — INFECTED LURED AWAY!";
-            statusBannerEl.className = "success";
+            bTxt = "🎯 DISTRACTION NOISE — INFECTED LURED AWAY!"; bCls = "success";
           } else if (anyLuredByLight) {
-            statusBannerEl.textContent = "⚡ FLASHLIGHT LURED INFECTED — TURN OFF LIGHT!";
-            statusBannerEl.className = "warn";
-            vignetteEl.classList.toggle("danger", minZombieDist < 2.6);
+            bTxt = "⚡ FLASHLIGHT LURED INFECTED — TURN OFF LIGHT!"; bCls = "warn"; vigDanger = minZombieDist < 2.6;
           } else if (anyChasing) {
-            statusBannerEl.textContent = "HOSTILE PURSUIT — HIDE OR CROUCH QUIETLY";
-            statusBannerEl.className = "alert";
-            vignetteEl.classList.toggle("danger", minZombieDist < 2.4);
+            bTxt = "HOSTILE PURSUIT — HIDE OR CROUCH QUIETLY"; bCls = "alert"; vigDanger = minZombieDist < 2.4;
           } else if (anyLuredByNoise) {
-            statusBannerEl.textContent = "🔊 FOOTSTEPS HEARD — INFECTED INVESTIGATING";
-            statusBannerEl.className = "warn";
-            vignetteEl.classList.remove("danger");
-          } else {
-            statusBannerEl.textContent = "";
-            statusBannerEl.className = "";
-            vignetteEl.classList.remove("danger");
+            bTxt = "🔊 FOOTSTEPS HEARD — INFECTED INVESTIGATING"; bCls = "warn";
           }
+          if (bTxt !== hc.bTxt) { hc.bTxt = bTxt; statusBannerEl.textContent = bTxt; }
+          if (bCls !== hc.bCls) { hc.bCls = bCls; statusBannerEl.className = bCls; }
+          if (vigDanger !== hc.vig) { hc.vig = vigDanger; vignetteEl.classList.toggle("danger", vigDanger); }
         }
 
         // 8) Render 3D Scene & Throttled Minimap Radar (15fps)
