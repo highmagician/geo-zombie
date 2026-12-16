@@ -3150,37 +3150,39 @@
       const housingGeo = new THREE.CylinderGeometry(0.18, 0.20, 0.06, 12);
       const bulbGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 12);
 
-      // 8 Independent Light Circuits across 1F, Stairwell, and 2F
+      // 8 Independent Light Circuits across 1F, Stairwell, and 2F (1 PointLight directly beneath EACH ceiling bulb!)
       const lightCircuitDefs = [
         { id: "hall1f",     nameTh: "💡 ไฟโถงรับแขก/อาหาร (1F)", nameEn: "💡 1F Living/Dining Light",
-          lightPos: [ 0.0, 2.65,  2.1], color: 0xffe8c2, onIntensity: 0.78, dist: 10.5, floor: 1, enclosed: false,
+          color: 0xffe8c2, onIntensity: 0.62, dist: 8.5, floor: 1, enclosed: false,
           bulbs: [[ 2.2, FLOOR1_H - 0.04, 2.8], [-3.2, FLOOR1_H - 0.04, 1.2]] },
         { id: "kitchen",    nameTh: "💡 ไฟห้องครัว (1F)",         nameEn: "💡 1F Kitchen Light",
-          lightPos: [-3.4, 2.65, -3.4], color: 0xfff2dc, onIntensity: 0.72, dist: 6.2, floor: 1, enclosed: true,
+          color: 0xfff2dc, onIntensity: 0.72, dist: 6.2, floor: 1, enclosed: true,
           bulbs: [[-3.4, FLOOR1_H - 0.04, -3.4]] },
         { id: "restroom1f", nameTh: "💡 ไฟห้องส้วม (1F)",         nameEn: "💡 1F Restroom Light",
-          lightPos: [ 2.75, 2.65, -3.8], color: 0xe6f4ff, onIntensity: 0.68, dist: 4.8, floor: 1, enclosed: true,
+          color: 0xe6f4ff, onIntensity: 0.68, dist: 4.8, floor: 1, enclosed: true,
           bulbs: [[ 2.7, FLOOR1_H - 0.04, -3.8]] },
         { id: "stairwell",  nameTh: "💡 ไฟโถงบันได (2 ทาง)",      nameEn: "💡 Stairwell Light (2-Way)",
-          lightPos: [ 4.8, 3.85, -1.6], color: 0xffdfb0, onIntensity: 0.68, dist: 8.5, floor: 0, enclosed: false,
+          color: 0xffdfb0, onIntensity: 0.72, dist: 10.5, floor: 0, enclosed: false,
           bulbs: [[ 5.0, CEIL2_Y - 0.04, -1.6]] },
         { id: "hall2f",     nameTh: "💡 ไฟโถงชั้น 2 (2F)",        nameEn: "💡 2F Hallway Light",
-          lightPos: [ 0.8, 5.85, -0.3], color: 0xffe8c2, onIntensity: 0.72, dist: 9.0, floor: 2, enclosed: false,
+          color: 0xffe8c2, onIntensity: 0.72, dist: 9.0, floor: 2, enclosed: false,
           bulbs: [[ 0.8, CEIL2_Y - 0.04, -0.3]] },
         { id: "master2f",   nameTh: "💡 ไฟห้องนอนใหญ่ (2F)",      nameEn: "💡 Master Bedroom Light",
-          lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.76, dist: 8.8, floor: 2, enclosed: true,
+          color: 0xffe6bd, onIntensity: 0.76, dist: 8.8, floor: 2, enclosed: true,
           bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
         { id: "small2f",    nameTh: "💡 ไฟห้องนอนเล็ก (2F)",      nameEn: "💡 Small Bedroom Light",
-          lightPos: [-0.9, 5.85, -3.45], color: 0xffe8c4, onIntensity: 0.70, dist: 6.0, floor: 2, enclosed: true,
+          color: 0xffe8c4, onIntensity: 0.70, dist: 6.0, floor: 2, enclosed: true,
           bulbs: [[-0.9, CEIL2_Y - 0.04, -3.45]] },
         { id: "bath2f",     nameTh: "💡 ไฟห้องน้ำฝักบัว (2F)",    nameEn: "💡 2F Bathroom Light",
-          lightPos: [-4.6, 5.85, -2.5], color: 0xe6f4ff, onIntensity: 0.68, dist: 5.8, floor: 2, enclosed: true,
+          color: 0xe6f4ff, onIntensity: 0.68, dist: 5.8, floor: 2, enclosed: true,
           bulbs: [[-4.6, CEIL2_Y - 0.04, -2.5]] },
       ];
 
       const lightCircuits = {};
       const houseLightList = [];
+      const bakedCeilingLights = []; // Exact ordered list matching PointLights added to scene (indices 2..10)
       lightCircuitDefs.forEach((def) => {
+        const lights = [];
         const tubes = def.bulbs.map(([bx, by, bz]) => {
           const g = new THREE.Group();
           g.position.set(bx, by, bz);
@@ -3189,15 +3191,20 @@
           tube.position.y = -0.04;
           g.add(tube);
           scene.add(g);
+
+          // Place PointLight directly beneath the bulb fixture!
+          const pt = new THREE.PointLight(def.color, 0, def.dist, 1.55);
+          pt.position.set(bx, by - 0.16, bz);
+          scene.add(pt);
+          lights.push(pt);
+          houseLightList.push(pt);
+          bakedCeilingLights.push({ x: bx, z: bz, floor: def.floor });
           return tube;
         });
-        const pt = new THREE.PointLight(def.color, 0, def.dist, 1.55);
-        pt.position.set(def.lightPos[0], def.lightPos[1], def.lightPos[2]);
-        scene.add(pt);
-        houseLightList.push(pt);
         lightCircuits[def.id] = {
           ...def,
-          light: pt,
+          lights,
+          light: lights[0],
           tubes,
           isOn: false,
           switches: [],
@@ -3288,7 +3295,7 @@
         const c = lightCircuits[circuitId];
         if (!c) return;
         c.isOn = !!isOn;
-        c.light.intensity = c.isOn ? c.onIntensity : 0;
+        for (let i = 0; i < c.lights.length; i++) c.lights[i].intensity = c.isOn ? c.onIntensity : 0;
         const bulbMat = c.isOn ? fixtureSteadyTubeMat : fixtureDeadMat;
         for (let i = 0; i < c.tubes.length; i++) c.tubes[i].material = bulbMat;
         for (let i = 0; i < c.switches.length; i++) {
@@ -3530,7 +3537,7 @@
         return tex;
       }
 
-      // Pre-rendered 128x128 per-light 2D visibility maps (3 RGBA DataTextures covering all 10 PointLights)
+      // Pre-rendered 128x128 per-light 2D visibility maps (3 RGBA DataTextures covering all 11 PointLights)
       // Baked once after walls are built so lights NEVER bleed through walls or floor slabs, independent of player pos & doors!
       const LMAP_RES = 128;
       function makeVisDataTex() {
@@ -3544,20 +3551,21 @@
         tex.needsUpdate = true;
         return tex;
       }
-      const lightVisTex0 = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (win1F, win2F, hall1f, kitchen)
-      const lightVisTex1 = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (restroom1f, stairwell, hall2f, master2f)
-      const lightVisTex2 = makeVisDataTex(); // R,G     = PointLights 8..9 (small2f, bath2f)
+      const lightVisTex0 = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (win1F, win2F, hall1f_1, hall1f_2)
+      const lightVisTex1 = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (kitchen, restroom1f, stairwell, hall2f)
+      const lightVisTex2 = makeVisDataTex(); // R,G,B   = PointLights 8..10 (master2f, small2f, bath2f)
       const lightYRanges = [
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 0: windowLight (1F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 1: windowLight2F (2F)
-        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 2: hall1f (1F)
-        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 3: kitchen (1F)
-        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: restroom1f (1F)
-        new THREE.Vector2(-0.3, CEIL2_Y + 0.3),          // 5: stairwell (1F+2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 6: hall2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 7: master2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 8: small2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 9: bath2f (2F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 2: hall1f bulb 1 (1F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 3: hall1f bulb 2 (1F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: kitchen (1F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 5: restroom1f (1F)
+        new THREE.Vector2(-0.3, CEIL2_Y + 0.3),          // 6: stairwell (1F+2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 7: hall2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 8: master2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 9: small2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 10: bath2f (2F)
       ];
 
       function applyLightMapMask(mat) {
@@ -3581,7 +3589,7 @@
 uniform sampler2D uLightVisMap0;
 uniform sampler2D uLightVisMap1;
 uniform sampler2D uLightVisMap2;
-uniform vec2 uLightYRange[10];
+uniform vec2 uLightYRange[11];
 varying vec3 vHouseWorldPos;
 float getBakedLightVis( int idx, vec3 wp ) {
   vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
@@ -3599,6 +3607,7 @@ float getBakedLightVis( int idx, vec3 wp ) {
   if ( idx == 7 ) return texture2D( uLightVisMap1, cuv ).a;
   if ( idx == 8 ) return texture2D( uLightVisMap2, cuv ).r;
   if ( idx == 9 ) return texture2D( uLightVisMap2, cuv ).g;
+  if ( idx == 10 ) return texture2D( uLightVisMap2, cuv ).b;
   return 1.0;
 }`
             )
@@ -3607,7 +3616,7 @@ float getBakedLightVis( int idx, vec3 wp ) {
               "getPointDirectLightIrradiance( pointLight, geometry, directLight );\n\t\tdirectLight.color *= getBakedLightVis( i, vHouseWorldPos );"
             );
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v1";
+        mat.customProgramCacheKey = () => "house_lightmask_v2";
         return mat;
       }
 
@@ -3975,17 +3984,17 @@ float getBakedLightVis( int idx, vec3 wp ) {
         closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
       });
 
-      // Pre-render 128x128 2D wall-visibility maps for all 10 PointLights (runs once at startup, <15ms!)
+      // Pre-render 128x128 2D wall-visibility maps for all 11 PointLights (runs once at startup, <15ms!)
       // Raycasts against thin wall centerlines ONLY (ignores doors & furniture) so light never bleeds through walls
       // and stays 100% constant regardless of player position or door open/close state!
       (function bakeHouseLightVisibilityMaps() {
         const bakedLights = [
-          { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, tex: lightVisTex0, ch: 0 },
-          { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, tex: lightVisTex0, ch: 1 },
-          ...lightCircuitDefs.map((d, idx) => {
+          { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, tex: lightVisTex0, ch: 0, roomClip: "hall1f" },
+          { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, tex: lightVisTex0, ch: 1, roomClip: "master2f" },
+          ...bakedCeilingLights.map((d, idx) => {
             const li = idx + 2;
             const tex = li < 4 ? lightVisTex0 : (li < 8 ? lightVisTex1 : lightVisTex2);
-            return { x: d.lightPos[0], z: d.lightPos[2], floor: d.floor, tex, ch: li % 4 };
+            return { x: d.x, z: d.z, floor: d.floor, tex, ch: li % 4, roomClip: null };
           }),
         ];
 
@@ -4038,7 +4047,14 @@ float getBakedLightVis( int idx, vec3 wp ) {
             const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
             for (let gx = 0; gx < LMAP_RES; gx++) {
               const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
-              const vis = rayBlocked2D(bl.x, bl.z, wx, wz, walls) ? 0 : 255;
+              let vis = 255;
+              if (bl.roomClip === "master2f" && wz < 0.80) {
+                vis = 0;
+              } else if (bl.roomClip === "hall1f" && ((wx < -0.6 && wz < -1.2) || (wx > 1.4 && wx < 4.1 && wz < -2.2))) {
+                vis = 0;
+              } else if (rayBlocked2D(bl.x, bl.z, wx, wz, walls)) {
+                vis = 0;
+              }
               data[(gz * LMAP_RES + gx) * 4 + bl.ch] = vis;
             }
           }
