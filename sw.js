@@ -1,4 +1,4 @@
-const CACHE_NAME = "geo-zombie-raid-v16";
+const CACHE_NAME = "geo-zombie-raid-v17";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
