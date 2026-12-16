@@ -2651,10 +2651,13 @@
           const twilight = Math.min(1, dawnPeak + duskPeak);
           const nightAmt = 1 - Math.min(1, dayAmt * 1.45 + twilight * 0.45);
 
-          // Sky top -> mid -> horizon gradient
-          const topCol = rgbStr(lerpArr(lerpArr([7, 11, 24], [26, 36, 72], twilight), [62, 132, 212], dayAmt));
-          const midCol = rgbStr(lerpArr(lerpArr([14, 20, 38], [108, 58, 66], twilight), [132, 190, 238], dayAmt));
-          const horCol = rgbStr(lerpArr(lerpArr([24, 30, 50], [232, 126, 64], twilight), [218, 234, 248], dayAmt));
+          // Sky top -> mid -> horizon gradient: Dawn = cool blue-grey (ฟ้าเทา), Dusk = warm sunset orange (สีส้ม)
+          const topBase = lerpArr(lerpArr([7, 11, 24], [30, 42, 62], dawnPeak), [26, 36, 72], duskPeak);
+          const midBase = lerpArr(lerpArr([14, 20, 38], [78, 98, 122], dawnPeak), [108, 58, 66], duskPeak);
+          const horBase = lerpArr(lerpArr([24, 30, 50], [152, 174, 196], dawnPeak), [232, 126, 64], duskPeak);
+          const topCol = rgbStr(lerpArr(topBase, [62, 132, 212], dayAmt));
+          const midCol = rgbStr(lerpArr(midBase, [132, 190, 238], dayAmt));
+          const horCol = rgbStr(lerpArr(horBase, [218, 234, 248], dayAmt));
 
           const sky = ctx.createLinearGradient(0, 0, 0, 218);
           sky.addColorStop(0, topCol);
@@ -3162,8 +3165,8 @@
           lightPos: [ 4.8, 3.85, -1.6], color: 0xffdfb0, onIntensity: 0.68, dist: 8.5, floor: 0, enclosed: false,
           bulbs: [[ 5.0, CEIL2_Y - 0.04, -1.6]] },
         { id: "hall2f",     nameTh: "💡 ไฟโถงชั้น 2 (2F)",        nameEn: "💡 2F Hallway Light",
-          lightPos: [ 2.4, 5.85, -1.8], color: 0xffe8c2, onIntensity: 0.70, dist: 8.0, floor: 2, enclosed: false,
-          bulbs: [[ 2.6, CEIL2_Y - 0.04, -2.0]] },
+          lightPos: [ 0.8, 5.85, -0.3], color: 0xffe8c2, onIntensity: 0.72, dist: 9.0, floor: 2, enclosed: false,
+          bulbs: [[ 0.8, CEIL2_Y - 0.04, -0.3]] },
         { id: "master2f",   nameTh: "💡 ไฟห้องนอนใหญ่ (2F)",      nameEn: "💡 Master Bedroom Light",
           lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.76, dist: 8.8, floor: 2, enclosed: true,
           bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
@@ -3527,38 +3530,119 @@
         return tex;
       }
 
+      // Pre-rendered 128x128 per-light 2D visibility maps (3 RGBA DataTextures covering all 10 PointLights)
+      // Baked once after walls are built so lights NEVER bleed through walls or floor slabs, independent of player pos & doors!
+      const LMAP_RES = 128;
+      function makeVisDataTex() {
+        const data = new Uint8Array(LMAP_RES * LMAP_RES * 4);
+        data.fill(255);
+        const tex = new THREE.DataTexture(data, LMAP_RES, LMAP_RES, THREE.RGBAFormat);
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        return tex;
+      }
+      const lightVisTex0 = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (win1F, win2F, hall1f, kitchen)
+      const lightVisTex1 = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (restroom1f, stairwell, hall2f, master2f)
+      const lightVisTex2 = makeVisDataTex(); // R,G     = PointLights 8..9 (small2f, bath2f)
+      const lightYRanges = [
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 0: windowLight (1F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 1: windowLight2F (2F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 2: hall1f (1F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 3: kitchen (1F)
+        new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: restroom1f (1F)
+        new THREE.Vector2(-0.3, CEIL2_Y + 0.3),          // 5: stairwell (1F+2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 6: hall2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 7: master2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 8: small2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 9: bath2f (2F)
+      ];
+
+      function applyLightMapMask(mat) {
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uLightVisMap0 = { value: lightVisTex0 };
+          shader.uniforms.uLightVisMap1 = { value: lightVisTex1 };
+          shader.uniforms.uLightVisMap2 = { value: lightVisTex2 };
+          shader.uniforms.uLightYRange  = { value: lightYRanges };
+
+          shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 vHouseWorldPos;")
+            .replace(
+              "#include <worldpos_vertex>",
+              "#include <worldpos_vertex>\nvHouseWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;"
+            );
+
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+uniform sampler2D uLightVisMap0;
+uniform sampler2D uLightVisMap1;
+uniform sampler2D uLightVisMap2;
+uniform vec2 uLightYRange[10];
+varying vec3 vHouseWorldPos;
+float getBakedLightVis( int idx, vec3 wp ) {
+  vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
+  if ( uv.x < -0.02 || uv.x > 1.02 || uv.y < -0.02 || uv.y > 1.02 ) return 0.0;
+  vec2 yr = uLightYRange[ idx ];
+  if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
+  vec2 cuv = clamp( uv, 0.004, 0.996 );
+  if ( idx == 0 ) return texture2D( uLightVisMap0, cuv ).r;
+  if ( idx == 1 ) return texture2D( uLightVisMap0, cuv ).g;
+  if ( idx == 2 ) return texture2D( uLightVisMap0, cuv ).b;
+  if ( idx == 3 ) return texture2D( uLightVisMap0, cuv ).a;
+  if ( idx == 4 ) return texture2D( uLightVisMap1, cuv ).r;
+  if ( idx == 5 ) return texture2D( uLightVisMap1, cuv ).g;
+  if ( idx == 6 ) return texture2D( uLightVisMap1, cuv ).b;
+  if ( idx == 7 ) return texture2D( uLightVisMap1, cuv ).a;
+  if ( idx == 8 ) return texture2D( uLightVisMap2, cuv ).r;
+  if ( idx == 9 ) return texture2D( uLightVisMap2, cuv ).g;
+  return 1.0;
+}`
+            )
+            .replace(
+              "getPointDirectLightIrradiance( pointLight, geometry, directLight );",
+              "getPointDirectLightIrradiance( pointLight, geometry, directLight );\n\t\tdirectLight.color *= getBakedLightVis( i, vHouseWorldPos );"
+            );
+        };
+        mat.customProgramCacheKey = () => "house_lightmask_v1";
+        return mat;
+      }
+
       const matteSpec = new THREE.Color(0x121418);
       const houseWallTex = makeResidentialWallTex();
-      const houseWallMat = new THREE.MeshPhongMaterial({ map: houseWallTex, specular: matteSpec, shininess: 4 });
-      const houseCeilMat = new THREE.MeshPhongMaterial({ color: 0xe2dfd7, specular: matteSpec, shininess: 3 });
-      const bathWallMat = new THREE.MeshPhongMaterial({ map: makeBathTileTex(), specular: 0x556677, shininess: 28 });
+      const houseWallMat = applyLightMapMask(new THREE.MeshPhongMaterial({ map: houseWallTex, specular: matteSpec, shininess: 4 }));
+      const houseCeilMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xe2dfd7, specular: matteSpec, shininess: 3 }));
+      const bathWallMat = applyLightMapMask(new THREE.MeshPhongMaterial({ map: makeBathTileTex(), specular: 0x556677, shininess: 28 }));
       reflectiveMats.push({ mat: bathWallMat, shiny: 42, specHex: 0x6a7c8c });
 
-      const floor1Mat = new THREE.MeshPhongMaterial({
+      const floor1Mat = applyLightMapMask(new THREE.MeshPhongMaterial({
         map: makeHouseFloorTileTex(), specular: new THREE.Color(0x4a525c), shininess: 32,
-      });
+      }));
       reflectiveMats.push({ mat: floor1Mat, shiny: 54, specHex: 0x6a7888 });
 
-      const floor2Mat = new THREE.MeshPhongMaterial({
+      const floor2Mat = applyLightMapMask(new THREE.MeshPhongMaterial({
         map: makeWoodPlankTex(5, 5), specular: new THREE.Color(0x3a3026), shininess: 22,
-      });
+      }));
       reflectiveMats.push({ mat: floor2Mat, shiny: 40, specHex: 0x5a4c3e });
 
-      const woodDarkMat = new THREE.MeshPhongMaterial({ color: 0x5c3e26, shininess: 26 });
-      const woodMedMat  = new THREE.MeshPhongMaterial({ color: 0x8b623f, specular: matteSpec, shininess: 8 });
-      const woodLightMat = new THREE.MeshPhongMaterial({ color: 0xb68f67, specular: matteSpec, shininess: 8 });
-      const doorWoodMat = new THREE.MeshPhongMaterial({ color: 0x765032, shininess: 22 });
-      const trimDarkMat = new THREE.MeshPhongMaterial({ color: 0x262c34, shininess: 32 });
-      const porcelainMat = new THREE.MeshPhongMaterial({ color: 0xf1f5f9, specular: 0x778899, shininess: 55 });
-      const chromeMat = new THREE.MeshPhongMaterial({ color: 0xd1d9e2, specular: 0xffffff, shininess: 90 });
-      const graniteMat = new THREE.MeshPhongMaterial({ color: 0x333840, specular: 0x6b7785, shininess: 48 });
+      const woodDarkMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x5c3e26, shininess: 26 }));
+      const woodMedMat  = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x8b623f, specular: matteSpec, shininess: 8 }));
+      const woodLightMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xb68f67, specular: matteSpec, shininess: 8 }));
+      const doorWoodMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x765032, shininess: 22 }));
+      const trimDarkMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x262c34, shininess: 32 }));
+      const porcelainMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xf1f5f9, specular: 0x778899, shininess: 55 }));
+      const chromeMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xd1d9e2, specular: 0xffffff, shininess: 90 }));
+      const graniteMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x333840, specular: 0x6b7785, shininess: 48 }));
       reflectiveMats.push({ mat: graniteMat, shiny: 62, specHex: 0x707e8c });
-      const sofaFabricMat = new THREE.MeshPhongMaterial({ color: 0x4b5c6b, specular: matteSpec, shininess: 4 });
-      const cushionMat = new THREE.MeshPhongMaterial({ color: 0x9e7d5a, specular: matteSpec, shininess: 4 });
-      const bedSheet1Mat = new THREE.MeshPhongMaterial({ color: 0xd6d2c7, specular: matteSpec, shininess: 4 });
-      const duvetMasterMat = new THREE.MeshPhongMaterial({ color: 0x3f5468, specular: matteSpec, shininess: 4 });
-      const duvetSmallMat = new THREE.MeshPhongMaterial({ color: 0x5c6f56, specular: matteSpec, shininess: 4 });
-      const pillowMat = new THREE.MeshPhongMaterial({ color: 0xedeae2, specular: matteSpec, shininess: 4 });
+      const sofaFabricMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x4b5c6b, specular: matteSpec, shininess: 4 }));
+      const cushionMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x9e7d5a, specular: matteSpec, shininess: 4 }));
+      const bedSheet1Mat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xd6d2c7, specular: matteSpec, shininess: 4 }));
+      const duvetMasterMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x3f5468, specular: matteSpec, shininess: 4 }));
+      const duvetSmallMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x5c6f56, specular: matteSpec, shininess: 4 }));
+      const pillowMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0xedeae2, specular: matteSpec, shininess: 4 }));
       const windowGlassMat = new THREE.MeshPhongMaterial({
         color: 0x9ec5e6, transparent: true, opacity: 0.18, shininess: 90, side: THREE.DoubleSide, depthWrite: false,
       });
@@ -3606,11 +3690,11 @@
         outlineGroup.visible = false;
         pivot.add(visualGroup, outlineGroup);
 
-        const leafMat = new THREE.MeshPhongMaterial({
+        const leafMat = applyLightMapMask(new THREE.MeshPhongMaterial({
           color: 0x765032, shininess: 22,
           emissive: new THREE.Color(0x3ddc84), emissiveIntensity: 0,
-        });
-        const trimPanelMat = new THREE.MeshLambertMaterial({ color: 0x5c3c24 });
+        }));
+        const trimPanelMat = applyLightMapMask(new THREE.MeshPhongMaterial({ color: 0x5c3c24, specular: matteSpec, shininess: 8 }));
         const knobMat = new THREE.MeshPhongMaterial({
           color: 0xd9e1ea, specular: 0xffffff, shininess: 90,
           emissive: new THREE.Color(0xfef08a), emissiveIntensity: 0,
@@ -3890,6 +3974,79 @@
         hingeX: -1.50, floorY: FLOOR2_Y, hingeZ: -1.4, width: 1.25,
         closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
       });
+
+      // Pre-render 128x128 2D wall-visibility maps for all 10 PointLights (runs once at startup, <15ms!)
+      // Raycasts against thin wall centerlines ONLY (ignores doors & furniture) so light never bleeds through walls
+      // and stays 100% constant regardless of player position or door open/close state!
+      (function bakeHouseLightVisibilityMaps() {
+        const bakedLights = [
+          { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, tex: lightVisTex0, ch: 0 },
+          { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, tex: lightVisTex0, ch: 1 },
+          ...lightCircuitDefs.map((d, idx) => {
+            const li = idx + 2;
+            const tex = li < 4 ? lightVisTex0 : (li < 8 ? lightVisTex1 : lightVisTex2);
+            return { x: d.lightPos[0], z: d.lightPos[2], floor: d.floor, tex, ch: li % 4 };
+          }),
+        ];
+
+        // Extract thin wall centerlines (0.02m thick) so inside wall faces are lit and outside wall faces are 0!
+        const wallPlanes = colliders
+          .filter((b) => b.label === "wall")
+          .map((b) => {
+            const thinX = b.w < b.d;
+            return {
+              minX: thinX ? b.cx - 0.01 : b.minX,
+              maxX: thinX ? b.cx + 0.01 : b.maxX,
+              minZ: thinX ? b.minZ : b.cz - 0.01,
+              maxZ: thinX ? b.maxZ : b.cz + 0.01,
+              floor: b.floor,
+            };
+          });
+
+        function rayBlocked2D(x0, z0, x1, z1, walls) {
+          const dx = x1 - x0;
+          const dz = z1 - z0;
+          for (let i = 0; i < walls.length; i++) {
+            const b = walls[i];
+            let tmin = 0, tmax = 1;
+            if (Math.abs(dx) < 1e-6) {
+              if (x0 < b.minX || x0 > b.maxX) continue;
+            } else {
+              let t1 = (b.minX - x0) / dx, t2 = (b.maxX - x0) / dx;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+            if (Math.abs(dz) < 1e-6) {
+              if (z0 < b.minZ || z0 > b.maxZ) continue;
+            } else {
+              let t1 = (b.minZ - z0) / dz, t2 = (b.maxZ - z0) / dz;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+            if (tmin <= tmax && tmax >= 0 && tmin <= 1) return true;
+          }
+          return false;
+        }
+
+        for (let k = 0; k < bakedLights.length; k++) {
+          const bl = bakedLights[k];
+          const walls = wallPlanes.filter((w) => bl.floor === 0 ? true : (w.floor === bl.floor || w.floor === 0));
+          const data = bl.tex.image.data;
+          for (let gz = 0; gz < LMAP_RES; gz++) {
+            const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
+            for (let gx = 0; gx < LMAP_RES; gx++) {
+              const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
+              const vis = rayBlocked2D(bl.x, bl.z, wx, wz, walls) ? 0 : 255;
+              data[(gz * LMAP_RES + gx) * 4 + bl.ch] = vis;
+            }
+          }
+        }
+        lightVisTex0.needsUpdate = true;
+        lightVisTex1.needsUpdate = true;
+        lightVisTex2.needsUpdate = true;
+      })();
 
       // --- STAIRCASE (16 Wooden Steps + Stringer + Handrail + 2F Stairwell Railing) ---
       (function buildStaircase() {
@@ -7142,7 +7299,8 @@
       const tmpColorA = new THREE.Color();
       const tmpColorB = new THREE.Color();
       const colNightWin = new THREE.Color(0x5575ad);
-      const colTwilightWin = new THREE.Color(0xe68449);
+      const colDawnWin = new THREE.Color(0x8ea9c4);
+      const colDuskWin = new THREE.Color(0xe68449);
       const colDayWin = new THREE.Color(0xfff4de);
       const colNightHemi = new THREE.Color(0x3a4d6e);
       const colDayHemi = new THREE.Color(0x9fb8d8);
@@ -7180,7 +7338,7 @@
         const duskPeak = Math.exp(-Math.pow((hour - 18.4) / 1.2, 2));
         const twilight = Math.min(1, dawnPeak + duskPeak);
 
-        tmpColorA.copy(colNightWin).lerp(colTwilightWin, twilight);
+        tmpColorA.copy(colNightWin).lerp(colDawnWin, dawnPeak).lerp(colDuskWin, duskPeak);
         tmpColorB.copy(tmpColorA).lerp(colDayWin, dayAmt);
         windowLight.color.copy(tmpColorB);
         windowLightBaseIntensity = 0.11 + twilight * 0.42 + dayAmt * 1.32;
@@ -7553,73 +7711,6 @@
         }
       }
 
-      // Room-scoped light occlusion: prevents PointLights from bleeding through closed walls, closed doors, or floor slabs!
-      const roomDoorById = {};
-      for (let i = 0; i < roomDoors.length; i++) roomDoorById[roomDoors[i].id] = roomDoors[i];
-      const lightCircuitKeys = Object.keys(lightCircuits);
-
-      function getPlayerRoomId(x, gy, z) {
-        if (gy < FLOOR2_Y * 0.5) {
-          if (x < -0.6 && z < -1.2) return "kitchen";
-          if (x > 1.4 && x < 4.1 && z < -2.2) return "restroom1f";
-          return "hall1f";
-        } else {
-          if (z > 0.8) return "master2f";
-          if (x < -3.2 && z < 0.8) return "bath2f";
-          if (x >= -3.2 && x < 1.4 && z < -1.4) return "small2f";
-          return "hall2f";
-        }
-      }
-
-      function updateRoomLightOcclusion(dt) {
-        const pRoom = getPlayerRoomId(player.pos.x, player.groundY, player.pos.z);
-        const pFloor = getFloorNum(player.groundY);
-        const onStairs = player.groundY > 0.15 && player.groundY < FLOOR2_Y - 0.15;
-        const pDoor = roomDoorById[pRoom] || null;
-        const inClosedRoom = !!(pDoor && pDoor.openProgress < 0.08);
-        const rate = Math.min(1, dt * 14);
-
-        for (let i = 0; i < lightCircuitKeys.length; i++) {
-          const id = lightCircuitKeys[i];
-          const c = lightCircuits[id];
-          let target = 0;
-          if (c.isOn) {
-            if (c.enclosed) {
-              const d = roomDoorById[id];
-              const doorOpenAmt = d ? d.openProgress : 1;
-              if (pRoom === id) {
-                target = c.onIntensity;
-              } else if (!inClosedRoom && c.floor === pFloor && doorOpenAmt > 0.05) {
-                target = c.onIntensity * (0.25 + 0.65 * doorOpenAmt);
-              }
-            } else if (id === "stairwell") {
-              target = inClosedRoom ? 0 : c.onIntensity;
-            } else if (id === "hall1f") {
-              if (!inClosedRoom) {
-                if (pFloor === 1) target = c.onIntensity;
-                else if (onStairs) target = c.onIntensity * 0.45;
-              }
-            } else if (id === "hall2f") {
-              if (!inClosedRoom) {
-                if (pFloor === 2) target = c.onIntensity;
-                else if (onStairs) target = c.onIntensity * 0.45;
-              }
-            }
-          }
-          c.light.intensity += (target - c.light.intensity) * rate;
-          if (Math.abs(target - c.light.intensity) < 0.002) c.light.intensity = target;
-        }
-
-        // Occlude 1F front window light & 2F master window light across closed doors & floors
-        const win1Target = (!inClosedRoom && pFloor === 1) ? windowLightBaseIntensity : (onStairs ? windowLightBaseIntensity * 0.3 : 0);
-        const mDoor = roomDoorById.master2f;
-        const win2Target = (pRoom === "master2f")
-          ? windowLight2FBaseIntensity
-          : ((!inClosedRoom && pFloor === 2 && mDoor && mDoor.openProgress > 0.05) ? windowLight2FBaseIntensity * 0.35 * mDoor.openProgress : 0);
-        windowLight.intensity += (win1Target - windowLight.intensity) * rate;
-        windowLight2F.intensity += (win2Target - windowLight2F.intensity) * rate;
-      }
-
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
@@ -7637,8 +7728,6 @@
           renderer.render(scene, camera);
           return;
         }
-
-        updateRoomLightOcclusion(dt);
 
         // 1) Camera Orientation
         if (!player.dead) {
