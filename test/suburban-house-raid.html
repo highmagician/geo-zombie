@@ -5847,6 +5847,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
       }
 
       joyZone.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
         e.stopPropagation();
         ensureAudio();
         joyZone.setPointerCapture(e.pointerId);
@@ -7297,11 +7298,31 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         showToast(mobileCrouchToggle ? "โหมดย่องเบา — ลดเสียงฝีเท้า" : "ยืนปกติ");
       }
 
-      btnFlashlight.addEventListener("click", (e) => { e.stopPropagation(); toggleFlashlight(); });
-      btnCrouch.addEventListener("click", (e) => { e.stopPropagation(); toggleMobileCrouch(); });
-      btnThrow.addEventListener("click", (e) => { e.stopPropagation(); handleThrowAction(); });
-      btnMelee.addEventListener("click", (e) => { e.stopPropagation(); performMelee(); });
-      btnBag.addEventListener("click", (e) => { e.stopPropagation(); toggleBagModal(); });
+      function bindInstantHudButton(el, handler) {
+        if (!el) return;
+        el.style.touchAction = "none";
+        let lastPtrMs = 0;
+        el.addEventListener("pointerdown", (e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          lastPtrMs = performance.now();
+          ensureAudio();
+          handler();
+        });
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (performance.now() - lastPtrMs < 450) return;
+          ensureAudio();
+          handler();
+        });
+      }
+
+      bindInstantHudButton(btnFlashlight, toggleFlashlight);
+      bindInstantHudButton(btnCrouch, toggleMobileCrouch);
+      bindInstantHudButton(btnThrow, handleThrowAction);
+      bindInstantHudButton(btnMelee, performMelee);
+      bindInstantHudButton(btnBag, toggleBagModal);
       document.getElementById("btn-close-bag").addEventListener("click", () => bagModal.classList.remove("open"));
       bagModal.addEventListener("click", (e) => { if (e.target === bagModal) bagModal.classList.remove("open"); });
 
@@ -7464,7 +7485,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         }
       }
 
-      btnPickup.addEventListener("click", (e) => { e.stopPropagation(); attemptPickup(); });
+      bindInstantHudButton(btnPickup, attemptPickup);
 
       // Time-of-Day Slider Controller (affects window light, ambient, fog, and outside sky!)
       const timeDisplayEl = document.getElementById("time-display");
