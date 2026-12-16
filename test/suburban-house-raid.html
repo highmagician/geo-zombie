@@ -3112,11 +3112,13 @@
       scene.add(hemiLight);
 
       // Outdoor light spilling through 1F front sliding door/windows & 2F master window
-      const windowLight = new THREE.PointLight(0xe6985e, 0.95, 16, 1.35);
+      let windowLightBaseIntensity = 0.95;
+      let windowLight2FBaseIntensity = 0.85;
+      const windowLight = new THREE.PointLight(0xe6985e, 0.95, 11.5, 1.55);
       windowLight.position.set(0.0, 2.2, 4.4);
       scene.add(windowLight);
 
-      const windowLight2F = new THREE.PointLight(0xe6985e, 0.85, 15, 1.35);
+      const windowLight2F = new THREE.PointLight(0xe6985e, 0.85, 10.5, 1.55);
       windowLight2F.position.set(0.0, 5.1, 4.2);
       scene.add(windowLight2F);
 
@@ -3131,28 +3133,28 @@
       // 8 Independent Light Circuits across 1F, Stairwell, and 2F
       const lightCircuitDefs = [
         { id: "hall1f",     nameTh: "💡 ไฟโถงรับแขก/อาหาร (1F)", nameEn: "💡 1F Living/Dining Light",
-          lightPos: [ 0.0, 2.65,  2.1], color: 0xffe8c2, onIntensity: 0.72, dist: 12.5,
+          lightPos: [ 0.0, 2.65,  2.1], color: 0xffe8c2, onIntensity: 0.78, dist: 10.5, floor: 1, enclosed: false,
           bulbs: [[ 2.2, FLOOR1_H - 0.04, 2.8], [-3.2, FLOOR1_H - 0.04, 1.2]] },
         { id: "kitchen",    nameTh: "💡 ไฟห้องครัว (1F)",         nameEn: "💡 1F Kitchen Light",
-          lightPos: [-3.4, 2.65, -3.4], color: 0xfff2dc, onIntensity: 0.68, dist: 8.5,
+          lightPos: [-3.4, 2.65, -3.4], color: 0xfff2dc, onIntensity: 0.72, dist: 6.2, floor: 1, enclosed: true,
           bulbs: [[-3.4, FLOOR1_H - 0.04, -3.4]] },
         { id: "restroom1f", nameTh: "💡 ไฟห้องส้วม (1F)",         nameEn: "💡 1F Restroom Light",
-          lightPos: [ 2.75, 2.65, -3.8], color: 0xe6f4ff, onIntensity: 0.62, dist: 7.0,
+          lightPos: [ 2.75, 2.65, -3.8], color: 0xe6f4ff, onIntensity: 0.68, dist: 4.8, floor: 1, enclosed: true,
           bulbs: [[ 2.7, FLOOR1_H - 0.04, -3.8]] },
         { id: "stairwell",  nameTh: "💡 ไฟโถงบันได (2 ทาง)",      nameEn: "💡 Stairwell Light (2-Way)",
-          lightPos: [ 4.8, 3.85, -1.6], color: 0xffdfb0, onIntensity: 0.66, dist: 10.5,
+          lightPos: [ 4.8, 3.85, -1.6], color: 0xffdfb0, onIntensity: 0.68, dist: 8.5, floor: 0, enclosed: false,
           bulbs: [[ 5.0, CEIL2_Y - 0.04, -1.6]] },
         { id: "hall2f",     nameTh: "💡 ไฟโถงชั้น 2 (2F)",        nameEn: "💡 2F Hallway Light",
-          lightPos: [ 2.4, 5.85, -1.8], color: 0xffe8c2, onIntensity: 0.66, dist: 9.5,
+          lightPos: [ 2.4, 5.85, -1.8], color: 0xffe8c2, onIntensity: 0.70, dist: 8.0, floor: 2, enclosed: false,
           bulbs: [[ 2.6, CEIL2_Y - 0.04, -2.0]] },
         { id: "master2f",   nameTh: "💡 ไฟห้องนอนใหญ่ (2F)",      nameEn: "💡 Master Bedroom Light",
-          lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.72, dist: 11.5,
+          lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.76, dist: 8.8, floor: 2, enclosed: true,
           bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
         { id: "small2f",    nameTh: "💡 ไฟห้องนอนเล็ก (2F)",      nameEn: "💡 Small Bedroom Light",
-          lightPos: [-0.9, 5.85, -3.45], color: 0xffe8c4, onIntensity: 0.66, dist: 8.5,
+          lightPos: [-0.9, 5.85, -3.45], color: 0xffe8c4, onIntensity: 0.70, dist: 6.0, floor: 2, enclosed: true,
           bulbs: [[-0.9, CEIL2_Y - 0.04, -3.45]] },
         { id: "bath2f",     nameTh: "💡 ไฟห้องน้ำฝักบัว (2F)",    nameEn: "💡 2F Bathroom Light",
-          lightPos: [-4.6, 5.85, -2.5], color: 0xe6f4ff, onIntensity: 0.64, dist: 8.0,
+          lightPos: [-4.6, 5.85, -2.5], color: 0xe6f4ff, onIntensity: 0.68, dist: 5.8, floor: 2, enclosed: true,
           bulbs: [[-4.6, CEIL2_Y - 0.04, -2.5]] },
       ];
 
@@ -3508,9 +3510,10 @@
         return tex;
       }
 
+      const matteSpec = new THREE.Color(0x121418);
       const houseWallTex = makeResidentialWallTex();
-      const houseWallMat = new THREE.MeshLambertMaterial({ map: houseWallTex });
-      const houseCeilMat = new THREE.MeshLambertMaterial({ color: 0xe2dfd7 });
+      const houseWallMat = new THREE.MeshPhongMaterial({ map: houseWallTex, specular: matteSpec, shininess: 4 });
+      const houseCeilMat = new THREE.MeshPhongMaterial({ color: 0xe2dfd7, specular: matteSpec, shininess: 3 });
       const bathWallMat = new THREE.MeshPhongMaterial({ map: makeBathTileTex(), specular: 0x556677, shininess: 28 });
       reflectiveMats.push({ mat: bathWallMat, shiny: 42, specHex: 0x6a7c8c });
 
@@ -3525,20 +3528,20 @@
       reflectiveMats.push({ mat: floor2Mat, shiny: 40, specHex: 0x5a4c3e });
 
       const woodDarkMat = new THREE.MeshPhongMaterial({ color: 0x5c3e26, shininess: 26 });
-      const woodMedMat  = new THREE.MeshLambertMaterial({ color: 0x8b623f });
-      const woodLightMat = new THREE.MeshLambertMaterial({ color: 0xb68f67 });
+      const woodMedMat  = new THREE.MeshPhongMaterial({ color: 0x8b623f, specular: matteSpec, shininess: 8 });
+      const woodLightMat = new THREE.MeshPhongMaterial({ color: 0xb68f67, specular: matteSpec, shininess: 8 });
       const doorWoodMat = new THREE.MeshPhongMaterial({ color: 0x765032, shininess: 22 });
       const trimDarkMat = new THREE.MeshPhongMaterial({ color: 0x262c34, shininess: 32 });
       const porcelainMat = new THREE.MeshPhongMaterial({ color: 0xf1f5f9, specular: 0x778899, shininess: 55 });
       const chromeMat = new THREE.MeshPhongMaterial({ color: 0xd1d9e2, specular: 0xffffff, shininess: 90 });
       const graniteMat = new THREE.MeshPhongMaterial({ color: 0x333840, specular: 0x6b7785, shininess: 48 });
       reflectiveMats.push({ mat: graniteMat, shiny: 62, specHex: 0x707e8c });
-      const sofaFabricMat = new THREE.MeshLambertMaterial({ color: 0x4b5c6b });
-      const cushionMat = new THREE.MeshLambertMaterial({ color: 0x9e7d5a });
-      const bedSheet1Mat = new THREE.MeshLambertMaterial({ color: 0xd6d2c7 });
-      const duvetMasterMat = new THREE.MeshLambertMaterial({ color: 0x3f5468 });
-      const duvetSmallMat = new THREE.MeshLambertMaterial({ color: 0x5c6f56 });
-      const pillowMat = new THREE.MeshLambertMaterial({ color: 0xedeae2 });
+      const sofaFabricMat = new THREE.MeshPhongMaterial({ color: 0x4b5c6b, specular: matteSpec, shininess: 4 });
+      const cushionMat = new THREE.MeshPhongMaterial({ color: 0x9e7d5a, specular: matteSpec, shininess: 4 });
+      const bedSheet1Mat = new THREE.MeshPhongMaterial({ color: 0xd6d2c7, specular: matteSpec, shininess: 4 });
+      const duvetMasterMat = new THREE.MeshPhongMaterial({ color: 0x3f5468, specular: matteSpec, shininess: 4 });
+      const duvetSmallMat = new THREE.MeshPhongMaterial({ color: 0x5c6f56, specular: matteSpec, shininess: 4 });
+      const pillowMat = new THREE.MeshPhongMaterial({ color: 0xedeae2, specular: matteSpec, shininess: 4 });
       const windowGlassMat = new THREE.MeshPhongMaterial({
         color: 0x9ec5e6, transparent: true, opacity: 0.18, shininess: 90, side: THREE.DoubleSide, depthWrite: false,
       });
@@ -7125,9 +7128,11 @@
         tmpColorA.copy(colNightWin).lerp(colTwilightWin, twilight);
         tmpColorB.copy(tmpColorA).lerp(colDayWin, dayAmt);
         windowLight.color.copy(tmpColorB);
-        windowLight.intensity = 0.11 + twilight * 0.42 + dayAmt * 1.32;
+        windowLightBaseIntensity = 0.11 + twilight * 0.42 + dayAmt * 1.32;
+        windowLight.intensity = windowLightBaseIntensity;
         windowLight2F.color.copy(tmpColorB);
-        windowLight2F.intensity = 0.09 + twilight * 0.38 + dayAmt * 1.22;
+        windowLight2FBaseIntensity = 0.09 + twilight * 0.38 + dayAmt * 1.22;
+        windowLight2F.intensity = windowLight2FBaseIntensity;
 
         hemiLight.color.copy(colNightHemi).lerp(colDayHemi, dayAmt);
         hemiLight.intensity = 0.045 + twilight * 0.10 + dayAmt * 0.46;
@@ -7493,6 +7498,73 @@
         }
       }
 
+      // Room-scoped light occlusion: prevents PointLights from bleeding through closed walls, closed doors, or floor slabs!
+      const roomDoorById = {};
+      for (let i = 0; i < roomDoors.length; i++) roomDoorById[roomDoors[i].id] = roomDoors[i];
+      const lightCircuitKeys = Object.keys(lightCircuits);
+
+      function getPlayerRoomId(x, gy, z) {
+        if (gy < FLOOR2_Y * 0.5) {
+          if (x < -0.6 && z < -1.2) return "kitchen";
+          if (x > 1.4 && x < 4.1 && z < -2.2) return "restroom1f";
+          return "hall1f";
+        } else {
+          if (z > 0.8) return "master2f";
+          if (x < -3.2 && z < 0.8) return "bath2f";
+          if (x >= -3.2 && x < 1.4 && z < -1.4) return "small2f";
+          return "hall2f";
+        }
+      }
+
+      function updateRoomLightOcclusion(dt) {
+        const pRoom = getPlayerRoomId(player.pos.x, player.groundY, player.pos.z);
+        const pFloor = getFloorNum(player.groundY);
+        const onStairs = player.groundY > 0.15 && player.groundY < FLOOR2_Y - 0.15;
+        const pDoor = roomDoorById[pRoom] || null;
+        const inClosedRoom = !!(pDoor && pDoor.openProgress < 0.08);
+        const rate = Math.min(1, dt * 14);
+
+        for (let i = 0; i < lightCircuitKeys.length; i++) {
+          const id = lightCircuitKeys[i];
+          const c = lightCircuits[id];
+          let target = 0;
+          if (c.isOn) {
+            if (c.enclosed) {
+              const d = roomDoorById[id];
+              const doorOpenAmt = d ? d.openProgress : 1;
+              if (pRoom === id) {
+                target = c.onIntensity;
+              } else if (!inClosedRoom && c.floor === pFloor && doorOpenAmt > 0.05) {
+                target = c.onIntensity * (0.25 + 0.65 * doorOpenAmt);
+              }
+            } else if (id === "stairwell") {
+              target = inClosedRoom ? 0 : c.onIntensity;
+            } else if (id === "hall1f") {
+              if (!inClosedRoom) {
+                if (pFloor === 1) target = c.onIntensity;
+                else if (onStairs) target = c.onIntensity * 0.45;
+              }
+            } else if (id === "hall2f") {
+              if (!inClosedRoom) {
+                if (pFloor === 2) target = c.onIntensity;
+                else if (onStairs) target = c.onIntensity * 0.45;
+              }
+            }
+          }
+          c.light.intensity += (target - c.light.intensity) * rate;
+          if (Math.abs(target - c.light.intensity) < 0.002) c.light.intensity = target;
+        }
+
+        // Occlude 1F front window light & 2F master window light across closed doors & floors
+        const win1Target = (!inClosedRoom && pFloor === 1) ? windowLightBaseIntensity : (onStairs ? windowLightBaseIntensity * 0.3 : 0);
+        const mDoor = roomDoorById.master2f;
+        const win2Target = (pRoom === "master2f")
+          ? windowLight2FBaseIntensity
+          : ((!inClosedRoom && pFloor === 2 && mDoor && mDoor.openProgress > 0.05) ? windowLight2FBaseIntensity * 0.35 * mDoor.openProgress : 0);
+        windowLight.intensity += (win1Target - windowLight.intensity) * rate;
+        windowLight2F.intensity += (win2Target - windowLight2F.intensity) * rate;
+      }
+
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
@@ -7510,6 +7582,8 @@
           renderer.render(scene, camera);
           return;
         }
+
+        updateRoomLightOcclusion(dt);
 
         // 1) Camera Orientation
         if (!player.dead) {
