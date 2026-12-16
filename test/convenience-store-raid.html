@@ -1606,7 +1606,8 @@
         <div class="menu-tabs">
           <button class="menu-tab active" data-tab="controls" type="button" data-i18n="tabControls">⌨️ ปุ่มกด</button>
           <button class="menu-tab" data-tab="audio" type="button" data-i18n="tabAudio">🔊 เสียง</button>
-          <button class="menu-tab" data-tab="debug" type="button" data-i18n="tabDebug">⚙️ กราฟิก &amp; Debug</button>
+          <button class="menu-tab" data-tab="graphics" type="button" data-i18n="tabGraphics">🎨 กราฟิก</button>
+          <button class="menu-tab" data-tab="debug" type="button" data-i18n="tabDebug">🛠️ Debug</button>
         </div>
 
         <!-- Tab 1: Controls & Keybinds -->
@@ -1659,8 +1660,8 @@
           </div>
         </div>
 
-        <!-- Tab 2: Graphics & Debug (Presets + Shadows + Debug Log + Time-of-Day Slider) -->
-        <div class="tab-pane" id="tab-debug">
+        <!-- Tab 3: Graphics (Presets + Shadows + Volumetric Fog + Reflections) -->
+        <div class="tab-pane" id="tab-graphics">
           <div class="lang-bar" style="margin-bottom:8px;">
             <span data-i18n="gfxPresetLabel">🎨 กราฟิก (Preset)</span>
             <div class="lang-pills">
@@ -1689,9 +1690,17 @@
             <span data-i18n="reflectionsLabel">✨ เงาสะท้อนพื้น/กระจก/เคาน์เตอร์ (Reflections)</span>
             <div class="mini-switch"></div>
           </div>
+        </div>
 
+        <!-- Tab 4: Debug (Debug Log + Disable Zombies + Time of Day + Light Test) -->
+        <div class="tab-pane" id="tab-debug">
           <div class="debug-toggle-row" id="toggle-debug-log" role="switch" aria-checked="false" tabindex="0">
             <span data-i18n="debugLogLabel">🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)</span>
+            <div class="mini-switch"></div>
+          </div>
+
+          <div class="debug-toggle-row" id="toggle-disable-zombies" role="switch" aria-checked="false" tabindex="0">
+            <span data-i18n="disableZombiesLabel">🚫 ปิดการเกิดซอมบี้ (No Zombies)</span>
             <div class="mini-switch"></div>
           </div>
 
@@ -1831,7 +1840,11 @@
           resumeTop: "เล่นต่อ ✕",
           langLabel: "🌐 ภาษา / Language",
           tabControls: "⌨️ ตั้งค่าปุ่ม (Controls)",
-          tabDebug: "⚙️ กราฟิก & Debug",
+          tabGraphics: "🎨 กราฟิก",
+          tabDebug: "🛠️ Debug",
+          disableZombiesLabel: "🚫 ปิดการเกิดซอมบี้ (No Zombies)",
+          toastZombiesOff: "ปิดการเกิดซอมบี้แล้ว (0 ตัว)",
+          toastZombiesOn: "เปิดการเกิดซอมบี้แล้ว",
           resetBinds: "รีเซ็ตปุ่มเริ่มต้น ↺",
           fixedTitle: "🔒 การควบคุมมาตรฐาน (ปรับปุ่มไม่ได้)",
           fixedMouse: "🖱️ <strong>เลื่อนเมาส์ (ไม่ต้องคลิกค้าง):</strong> หันหน้ากล้อง 360° (คลิกหน้าจอเกมเพื่อล็อกเมาส์)",
@@ -1919,7 +1932,11 @@
           langLabel: "🌐 Language / ภาษา",
           tabControls: "⌨️ Controls",
           tabAudio: "🔊 Audio",
-          tabDebug: "⚙️ Graphics & Debug",
+          tabGraphics: "🎨 Graphics",
+          tabDebug: "🛠️ Debug",
+          disableZombiesLabel: "🚫 Disable Zombie Spawning",
+          toastZombiesOff: "Zombie spawning disabled (0 active)",
+          toastZombiesOn: "Zombie spawning enabled",
           audioMusicLabel: "🎵 Music / BGM",
           audioEffectLabel: "💥 Sound Effects (SFX)",
           audioAmbientLabel: "🌧️ Ambient Environment",
@@ -5107,10 +5124,23 @@
         return true;
       }
 
+      let disableZombieSpawn = false;
+      try {
+        disableZombieSpawn = localStorage.getItem("geo_zombie_disable_zombies_v1") === "true";
+      } catch (_) {}
+
       function randomizeZombieSpawns() {
         const N = ZOMBIE_SPAWN_POINTS.length;
         const p = Math.min(1, ZOMBIE_AVG_COUNT / Math.max(1, N));
         zombies.length = 0;
+        if (disableZombieSpawn) {
+          for (let i = 0; i < zombiePool.length; i++) {
+            const z = zombiePool[i];
+            if (z.group.parent) scene.remove(z.group);
+            if (z.shadowMesh && z.shadowMesh.parent) scene.remove(z.shadowMesh);
+          }
+          return;
+        }
         for (let i = 0; i < zombiePool.length; i++) {
           const z = zombiePool[i];
           const sp = ZOMBIE_SPAWN_POINTS[i];
@@ -6043,6 +6073,27 @@
       }
       applyDebugLogState(true);
 
+      const toggleDisableZombiesEl = document.getElementById("toggle-disable-zombies");
+      function applyDisableZombiesState(silent = false) {
+        if (toggleDisableZombiesEl) {
+          toggleDisableZombiesEl.classList.toggle("on", disableZombieSpawn);
+          toggleDisableZombiesEl.setAttribute("aria-checked", String(disableZombieSpawn));
+        }
+        try { localStorage.setItem("geo_zombie_disable_zombies_v1", String(disableZombieSpawn)); } catch (_) {}
+        if (!silent) {
+          randomizeZombieSpawns();
+          showToast(t(disableZombieSpawn ? "toastZombiesOff" : "toastZombiesOn"), disableZombieSpawn ? "debug" : "info");
+        }
+      }
+      if (toggleDisableZombiesEl) {
+        toggleDisableZombiesEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          disableZombieSpawn = !disableZombieSpawn;
+          applyDisableZombiesState(false);
+        });
+      }
+      applyDisableZombiesState(true);
+
       // Graphics Presets (Mobile default: Lite, PC default: Max) + Shadow, Fog & Reflection Toggles persisted in localStorage
       const toggleGroundShadowsEl = document.getElementById("toggle-ground-shadows");
       const toggleFlashShadowsEl = document.getElementById("toggle-flash-shadows");
@@ -6367,9 +6418,13 @@
           };
           applyAudioSettingsUI();
 
-          // 4) Debug Log (default OFF)
+          // 4) Debug Log & Disable Zombies (default OFF)
           debugLogEnabled = false;
           applyDebugLogState(true);
+          try { localStorage.removeItem("geo_zombie_disable_zombies_v1"); } catch (_) {}
+          disableZombieSpawn = false;
+          applyDisableZombiesState(true);
+          randomizeZombieSpawns();
 
           // 5) Time of Day -> current local time
           const now = new Date();
