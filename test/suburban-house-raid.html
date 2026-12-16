@@ -3539,9 +3539,10 @@
         return tex;
       }
 
-      // Pre-rendered 256x256 per-light 2D visibility maps (3 RGBA DataTextures covering all 11 PointLights)
-      // Baked once after walls are built so lights NEVER bleed through walls or floor slabs, independent of player pos & doors!
-      const LMAP_RES = 256;
+      // Pre-rendered 192x192 per-light 2D visibility maps (3 RGBA DataTextures covering all 11 PointLights)
+      // Rebaked on the affected floor (<10ms) whenever a room door opens/closes so light spills naturally through open doors
+      // and stops cleanly at solid walls, closed doors, and doorway lintels!
+      const LMAP_RES = 192;
       function makeVisDataTex() {
         const data = new Uint8Array(LMAP_RES * LMAP_RES * 4);
         data.fill(255);
@@ -3558,16 +3559,16 @@
       const lightVisTex2 = makeVisDataTex(); // R,G,B   = PointLights 8..10 (master2f, small2f, bath2f)
       const lightYRanges = [
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 0: windowLight (1F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 1: windowLight2F (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 1: windowLight2F (2F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 2: hall1f bulb 1 (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 3: hall1f bulb 2 (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: kitchen (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 5: restroom1f (1F)
-        new THREE.Vector2(-0.3, CEIL2_Y + 0.3),          // 6: stairwell (1F+2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 7: hall2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 8: master2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 9: small2f (2F)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.3), // 10: bath2f (2F)
+        new THREE.Vector2(-0.3, CEIL2_Y + 0.25),         // 6: stairwell (1F+2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 7: hall2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 8: master2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 9: small2f (2F)
+        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 10: bath2f (2F)
       ];
 
       function applyLightMapMask(mat) {
@@ -3602,24 +3603,28 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
   vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
   if ( uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 ) return 0.0;
   if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
-  vec2 cuv = clamp( uv, 0.002, 0.998 );
-  if ( idx == 0 ) return texture2D( uLightVisMap0, cuv ).r;
-  if ( idx == 1 ) return texture2D( uLightVisMap0, cuv ).g;
-  if ( idx == 2 ) return texture2D( uLightVisMap0, cuv ).b;
-  if ( idx == 3 ) return texture2D( uLightVisMap0, cuv ).a;
-  if ( idx == 4 ) return texture2D( uLightVisMap1, cuv ).r;
-  if ( idx == 5 ) return texture2D( uLightVisMap1, cuv ).g;
-  if ( idx == 6 ) return texture2D( uLightVisMap1, cuv ).b;
-  if ( idx == 7 ) return texture2D( uLightVisMap1, cuv ).a;
-  if ( idx == 8 ) return texture2D( uLightVisMap2, cuv ).r;
-  if ( idx == 9 ) return texture2D( uLightVisMap2, cuv ).g;
-  if ( idx == 10 ) return texture2D( uLightVisMap2, cuv ).b;
-  return 1.0;
+  vec2 cuv = clamp( uv, 0.003, 0.997 );
+  float raw = 1.0;
+  if ( idx == 0 ) raw = texture2D( uLightVisMap0, cuv ).r;
+  else if ( idx == 1 ) raw = texture2D( uLightVisMap0, cuv ).g;
+  else if ( idx == 2 ) raw = texture2D( uLightVisMap0, cuv ).b;
+  else if ( idx == 3 ) raw = texture2D( uLightVisMap0, cuv ).a;
+  else if ( idx == 4 ) raw = texture2D( uLightVisMap1, cuv ).r;
+  else if ( idx == 5 ) raw = texture2D( uLightVisMap1, cuv ).g;
+  else if ( idx == 6 ) raw = texture2D( uLightVisMap1, cuv ).b;
+  else if ( idx == 7 ) raw = texture2D( uLightVisMap1, cuv ).a;
+  else if ( idx == 8 ) raw = texture2D( uLightVisMap2, cuv ).r;
+  else if ( idx == 9 ) raw = texture2D( uLightVisMap2, cuv ).g;
+  else if ( idx == 10 ) raw = texture2D( uLightVisMap2, cuv ).b;
+  if ( ( yr.y - yr.x ) < 4.0 && wp.y > ( yr.y - 0.85 ) ) {
+    return smoothstep( 0.78, 0.92, raw );
+  }
+  return min( 1.0, raw * 1.5 );
 }`
             )
             .replace("#include <lights_fragment_begin>", patchedLightsBegin);
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v4";
+        mat.customProgramCacheKey = () => "house_lightmask_v5";
         return mat;
       }
 
@@ -3987,10 +3992,12 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
       });
 
-      // Pre-render 256x256 2D wall-visibility & room-clipped lightmaps for all 11 PointLights (runs once at startup!)
-      // Clips every enclosed room & hall lightmap strictly to wall centerlines so lights NEVER bleed through walls or doorways!
+      // Pre-rendered 192x192 2D visibility lightmaps for all 11 PointLights.
+      // Closed doors seal doorways like solid walls (zero bleed); open doors let light spill naturally
+      // in a geometric beam through the doorway (rebaked per-floor on door toggle in <10ms!).
       let isWallBlocking2D = () => false;
-      (function bakeHouseLightVisibilityMaps() {
+      let rebakeHouseLightMaps = () => {};
+      (function initHouseLightVisibilityMaps() {
         const bakedLights = [
           { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, tex: lightVisTex0, ch: 0, roomClip: "hall1f" },
           { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, tex: lightVisTex0, ch: 1, roomClip: "master2f" },
@@ -4014,6 +4021,22 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
               floor: b.floor,
             };
           });
+
+        // Thin closed-door planes overlapping jambs by 4cm so closed doors seal doorways with zero pinhole leaks
+        const doorPlanes = roomDoors.map((d) => {
+          const c = d.collider;
+          const thinX = d.axis === "z";
+          return {
+            minX: thinX ? c.cx - 0.01 : c.minX - 0.04,
+            maxX: thinX ? c.cx + 0.01 : c.maxX + 0.04,
+            minZ: thinX ? c.minZ - 0.04 : c.cz - 0.01,
+            maxZ: thinX ? c.maxZ + 0.04 : c.cz + 0.01,
+            floor: d.floor,
+            door: d,
+          };
+        });
+        const doorById = {};
+        for (let i = 0; i < roomDoors.length; i++) doorById[roomDoors[i].id] = roomDoors[i];
 
         function rayBlocked2D(x0, z0, x1, z1, walls) {
           const dx = x1 - x0;
@@ -4055,41 +4078,80 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         const inSmall2F    = (x, z) => x > -3.20 && x < 1.40 && z < -1.40;
         const inBath2F     = (x, z) => x < -3.20 && z <  0.80;
 
-        for (let k = 0; k < bakedLights.length; k++) {
-          const bl = bakedLights[k];
-          const walls = bl.floor === 0 ? wallPlanes : (bl.floor === 2 ? walls2F : walls1F);
-          const data = bl.tex.image.data;
-          for (let gz = 0; gz < LMAP_RES; gz++) {
-            const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
-            for (let gx = 0; gx < LMAP_RES; gx++) {
-              const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
-              let vis = 255;
-              if (bl.roomClip === "kitchen") {
-                if (!inKitchen(wx, wz)) vis = 0;
-              } else if (bl.roomClip === "restroom1f") {
-                if (!inRestroom1F(wx, wz)) vis = 0;
-              } else if (bl.roomClip === "master2f") {
-                if (!inMaster2F(wx, wz)) vis = 0;
-              } else if (bl.roomClip === "small2f") {
-                if (!inSmall2F(wx, wz)) vis = 0;
-              } else if (bl.roomClip === "bath2f") {
-                if (!inBath2F(wx, wz)) vis = 0;
-              } else if (bl.roomClip === "hall1f") {
-                if (inKitchen(wx, wz) || inRestroom1F(wx, wz) || rayBlocked2D(bl.x, bl.z, wx, wz, walls)) vis = 0;
-              } else if (bl.roomClip === "hall2f") {
-                if (inMaster2F(wx, wz) || inSmall2F(wx, wz) || inBath2F(wx, wz) || rayBlocked2D(bl.x, bl.z, wx, wz, walls)) vis = 0;
-              } else if (bl.roomClip === "stairwell") {
-                if (inKitchen(wx, wz) || inRestroom1F(wx, wz) || inSmall2F(wx, wz) || inBath2F(wx, wz) || rayBlocked2D(bl.x, bl.z, wx, wz, walls)) vis = 0;
-              } else if (rayBlocked2D(bl.x, bl.z, wx, wz, walls)) {
-                vis = 0;
-              }
-              data[(gz * LMAP_RES + gx) * 4 + bl.ch] = vis;
+        function isInOwnRoom(clip, x, z) {
+          if (clip === "kitchen")    return inKitchen(x, z);
+          if (clip === "restroom1f") return inRestroom1F(x, z);
+          if (clip === "master2f")   return inMaster2F(x, z);
+          if (clip === "small2f")    return inSmall2F(x, z);
+          if (clip === "bath2f")     return inBath2F(x, z);
+          if (clip === "hall1f")     return !inKitchen(x, z) && !inRestroom1F(x, z);
+          if (clip === "hall2f")     return !inMaster2F(x, z) && !inSmall2F(x, z) && !inBath2F(x, z);
+          if (clip === "stairwell")  return !inKitchen(x, z) && !inRestroom1F(x, z) && !inSmall2F(x, z) && !inBath2F(x, z);
+          return true;
+        }
+
+        function getActiveWalls(floor) {
+          const base = floor === 0 ? wallPlanes : (floor === 2 ? walls2F : walls1F);
+          const closedDoors = [];
+          for (let i = 0; i < doorPlanes.length; i++) {
+            const dp = doorPlanes[i];
+            if (!dp.door.isOpen && (floor === 0 || dp.floor === floor)) {
+              closedDoors.push(dp);
             }
           }
+          return closedDoors.length > 0 ? base.concat(closedDoors) : base;
         }
-        lightVisTex0.needsUpdate = true;
-        lightVisTex1.needsUpdate = true;
-        lightVisTex2.needsUpdate = true;
+
+        rebakeHouseLightMaps = function (targetFloor = 0) {
+          const active1F = (targetFloor === 0 || targetFloor === 1) ? getActiveWalls(1) : null;
+          const active2F = (targetFloor === 0 || targetFloor === 2) ? getActiveWalls(2) : null;
+          const activeAll = getActiveWalls(0);
+          let dirty0 = false, dirty1 = false, dirty2 = false;
+
+          for (let k = 0; k < bakedLights.length; k++) {
+            const bl = bakedLights[k];
+            if (targetFloor !== 0 && bl.floor !== 0 && bl.floor !== targetFloor) continue;
+
+            const walls = bl.floor === 0 ? activeAll : (bl.floor === 2 ? active2F : active1F);
+            const ownDoor = doorById[bl.roomClip] || null;
+            const enclosedClosed = ownDoor !== null && !ownDoor.isOpen;
+            const data = bl.tex.image.data;
+
+            for (let gz = 0; gz < LMAP_RES; gz++) {
+              const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
+              for (let gx = 0; gx < LMAP_RES; gx++) {
+                const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
+                const sameRoom = isInOwnRoom(bl.roomClip, wx, wz);
+                let vis = 0;
+                if (enclosedClosed) {
+                  // Fast path: enclosed room with closed door -> lit strictly inside own room, 0 everywhere else
+                  vis = sameRoom ? 255 : 0;
+                } else if (ownDoor !== null) {
+                  // Enclosed room with OPEN door -> full inside own room, raycasted spill (170) through open doorway!
+                  if (sameRoom) {
+                    vis = 255;
+                  } else {
+                    vis = rayBlocked2D(bl.x, bl.z, wx, wz, walls) ? 0 : 170;
+                  }
+                } else {
+                  // Hall / stairwell light -> full (255) in own area, raycasted spill (170) into any open room!
+                  if (!rayBlocked2D(bl.x, bl.z, wx, wz, walls)) {
+                    vis = sameRoom ? 255 : 170;
+                  }
+                }
+                data[(gz * LMAP_RES + gx) * 4 + bl.ch] = vis;
+              }
+            }
+            if (bl.tex === lightVisTex0) dirty0 = true;
+            else if (bl.tex === lightVisTex1) dirty1 = true;
+            else dirty2 = true;
+          }
+          if (dirty0) lightVisTex0.needsUpdate = true;
+          if (dirty1) lightVisTex1.needsUpdate = true;
+          if (dirty2) lightVisTex2.needsUpdate = true;
+        };
+
+        rebakeHouseLightMaps(0);
       })();
 
       // --- STAIRCASE (16 Wooden Steps + Stringer + Handrail + 2F Stairwell Railing) ---
@@ -7195,6 +7257,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         if (!door) return;
         door.isOpen = !door.isOpen;
         door.collider.disabled = door.isOpen;
+        rebakeHouseLightMaps(door.floor);
 
         // If closing the door while player is standing right in the doorway, gently nudge out of the door plane
         if (!door.isOpen) {
@@ -7498,6 +7561,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           d.collider.disabled = d.startOpen;
           d.outlineGroup.visible = false;
         }
+        rebakeHouseLightMaps(0);
         if (exitConfirmModal) exitConfirmModal.classList.remove("open");
         {
           const b = gameoverOverlay.querySelector(".intro-badge");
