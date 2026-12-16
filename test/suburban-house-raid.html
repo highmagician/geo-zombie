@@ -3569,7 +3569,7 @@
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: kitchen (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 5: restroom1f (1F)
         new THREE.Vector2(-0.3, CEIL2_Y + 0.08),         // 6: stairwell (1F shaft + 2F open landing)
-        new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 7: hall2f (2F)
+        new THREE.Vector2(-0.3, CEIL2_Y + 0.08),         // 7: hall2f (2F + 1F stairwell spill)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 8: master2f (2F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 9: small2f (2F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 10: bath2f (2F)
@@ -3611,18 +3611,29 @@ uniform sampler2D uLightVisOpen2;
 uniform vec2 uLightYRange[11];
 uniform float uDoorOpen[5];
 varying vec3 vHouseWorldPos;
+float stairwellDownVis( vec3 lp, vec3 wp ) {
+  if ( wp.z < -3.85 || ( wp.x < 4.02 && wp.z < 0.48 ) ) return 0.0;
+  float tSlab = ( lp.y - 3.05 ) / max( 0.05, lp.y - wp.y );
+  vec2 hitSlab = lp.xz + tSlab * ( wp.xz - lp.xz );
+  float sx = smoothstep( 3.96, 4.12, hitSlab.x );
+  float sz0 = smoothstep( -3.95, -3.75, hitSlab.y );
+  float sz1 = 1.0 - smoothstep( 0.72, 0.90, hitSlab.y );
+  float vis = sx * sz0 * sz1;
+  if ( lp.x > 4.10 && wp.x < 4.05 ) {
+    float tx = ( 4.10 - lp.x ) / ( wp.x - lp.x );
+    float hy = lp.y + tx * ( wp.y - lp.y );
+    float hz = lp.z + tx * ( wp.z - lp.z );
+    if ( hy < 3.02 ) vis *= smoothstep( 0.32, 0.48, hz );
+  }
+  return vis;
+}
 float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
   vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
   if ( uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 ) return 0.0;
   if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
-  if ( idx == 6 && wp.y < 3.10 ) {
-    if ( wp.z < -3.85 || ( wp.x < 4.02 && wp.z < 0.48 ) ) return 0.0;
-    float tSlab = 3.00 / max( 0.05, 6.00 - wp.y );
-    vec2 hitSlab = vec2( 4.8, -4.4 ) + tSlab * ( wp.xz - vec2( 4.8, -4.4 ) );
-    float sx = smoothstep( 3.96, 4.12, hitSlab.x );
-    float sz0 = smoothstep( -3.95, -3.75, hitSlab.y );
-    float sz1 = 1.0 - smoothstep( 0.72, 0.90, hitSlab.y );
-    return sx * sz0 * sz1;
+  if ( wp.y < 3.10 ) {
+    if ( idx == 6 ) return stairwellDownVis( vec3( 4.8, 6.00, -4.4 ), wp );
+    if ( idx == 7 ) return stairwellDownVis( vec3( 2.35, 6.00, -0.3 ), wp );
   }
   vec2 cuv = clamp( uv, 0.002, 0.998 );
   float rawC = 1.0;
@@ -3655,7 +3666,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
     }
   }
   float raw = mix( rawC, rawO, doorMix );
-  if ( ( ( yr.y - yr.x ) < 4.0 || idx == 6 ) && wp.y > ( yr.y - 0.85 ) ) {
+  if ( ( ( yr.y - yr.x ) < 4.0 || idx == 6 || idx == 7 ) && wp.y > ( yr.y - 0.85 ) ) {
     return smoothstep( 0.78, 0.92, raw );
   }
   return min( 1.0, raw * 1.5 );
@@ -3663,7 +3674,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             )
             .replace("#include <lights_fragment_begin>", patchedLightsBegin);
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v7";
+        mat.customProgramCacheKey = () => "house_lightmask_v8";
         return mat;
       }
 
