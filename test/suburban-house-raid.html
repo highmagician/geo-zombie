@@ -3539,10 +3539,9 @@
         return tex;
       }
 
-      // Pre-rendered 192x192 per-light 2D visibility maps (3 RGBA DataTextures covering all 11 PointLights)
-      // Rebaked on the affected floor (<10ms) whenever a room door opens/closes so light spills naturally through open doors
-      // and stops cleanly at solid walls, closed doors, and doorway lintels!
-      const LMAP_RES = 192;
+      // Dual pre-rendered 256x256 per-light 2D visibility maps (Closed-doors map + Open-doors map)
+      // Baked ONCE at startup with ZERO runtime rebaking! Shader blends smoothly per-door using uDoorOpen[5].
+      const LMAP_RES = 256;
       function makeVisDataTex() {
         const data = new Uint8Array(LMAP_RES * LMAP_RES * 4);
         data.fill(255);
@@ -3554,9 +3553,14 @@
         tex.needsUpdate = true;
         return tex;
       }
-      const lightVisTex0 = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (win1F, win2F, hall1f_1, hall1f_2)
-      const lightVisTex1 = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (kitchen, restroom1f, stairwell, hall2f)
-      const lightVisTex2 = makeVisDataTex(); // R,G,B   = PointLights 8..10 (master2f, small2f, bath2f)
+      const lightVisClosed0 = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (all doors closed)
+      const lightVisClosed1 = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (all doors closed)
+      const lightVisClosed2 = makeVisDataTex(); // R,G,B   = PointLights 8..10 (all doors closed)
+      const lightVisOpen0   = makeVisDataTex(); // R,G,B,A = PointLights 0..3 (all doors open)
+      const lightVisOpen1   = makeVisDataTex(); // R,G,B,A = PointLights 4..7 (all doors open)
+      const lightVisOpen2   = makeVisDataTex(); // R,G,B   = PointLights 8..10 (all doors open)
+      const doorOpenUniforms = [0, 0, 0, 0, 0]; // [kitchen, restroom1f, master2f, small2f, bath2f]
+      const doorUniformIndex = { kitchen: 0, restroom1f: 1, master2f: 2, small2f: 3, bath2f: 4 };
       const lightYRanges = [
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 0: windowLight (1F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 1: windowLight2F (2F)
@@ -3564,7 +3568,7 @@
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 3: hall1f bulb 2 (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 4: kitchen (1F)
         new THREE.Vector2(-0.3, FLOOR1_H + 0.08),        // 5: restroom1f (1F)
-        new THREE.Vector2(-0.3, CEIL2_Y + 0.25),         // 6: stairwell (1F+2F)
+        new THREE.Vector2(-0.3, CEIL2_Y + 0.08),         // 6: stairwell (1F shaft + 2F open landing)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 7: hall2f (2F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 8: master2f (2F)
         new THREE.Vector2(FLOOR2_Y - 0.08, CEIL2_Y + 0.08), // 9: small2f (2F)
@@ -3573,10 +3577,14 @@
 
       function applyLightMapMask(mat) {
         mat.onBeforeCompile = (shader) => {
-          shader.uniforms.uLightVisMap0 = { value: lightVisTex0 };
-          shader.uniforms.uLightVisMap1 = { value: lightVisTex1 };
-          shader.uniforms.uLightVisMap2 = { value: lightVisTex2 };
-          shader.uniforms.uLightYRange  = { value: lightYRanges };
+          shader.uniforms.uLightVisClosed0 = { value: lightVisClosed0 };
+          shader.uniforms.uLightVisClosed1 = { value: lightVisClosed1 };
+          shader.uniforms.uLightVisClosed2 = { value: lightVisClosed2 };
+          shader.uniforms.uLightVisOpen0   = { value: lightVisOpen0 };
+          shader.uniforms.uLightVisOpen1   = { value: lightVisOpen1 };
+          shader.uniforms.uLightVisOpen2   = { value: lightVisOpen2 };
+          shader.uniforms.uLightYRange     = { value: lightYRanges };
+          shader.uniforms.uDoorOpen        = { value: doorOpenUniforms };
 
           shader.vertexShader = shader.vertexShader
             .replace("#include <common>", "#include <common>\nvarying vec3 vHouseWorldPos;")
@@ -3594,29 +3602,54 @@
             .replace(
               "#include <common>",
               `#include <common>
-uniform sampler2D uLightVisMap0;
-uniform sampler2D uLightVisMap1;
-uniform sampler2D uLightVisMap2;
+uniform sampler2D uLightVisClosed0;
+uniform sampler2D uLightVisClosed1;
+uniform sampler2D uLightVisClosed2;
+uniform sampler2D uLightVisOpen0;
+uniform sampler2D uLightVisOpen1;
+uniform sampler2D uLightVisOpen2;
 uniform vec2 uLightYRange[11];
+uniform float uDoorOpen[5];
 varying vec3 vHouseWorldPos;
 float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
   vec2 uv = vec2( ( wp.x + 6.0 ) / 12.0, ( wp.z + 5.5 ) / 11.0 );
   if ( uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 ) return 0.0;
   if ( wp.y < yr.x || wp.y > yr.y ) return 0.0;
-  vec2 cuv = clamp( uv, 0.003, 0.997 );
-  float raw = 1.0;
-  if ( idx == 0 ) raw = texture2D( uLightVisMap0, cuv ).r;
-  else if ( idx == 1 ) raw = texture2D( uLightVisMap0, cuv ).g;
-  else if ( idx == 2 ) raw = texture2D( uLightVisMap0, cuv ).b;
-  else if ( idx == 3 ) raw = texture2D( uLightVisMap0, cuv ).a;
-  else if ( idx == 4 ) raw = texture2D( uLightVisMap1, cuv ).r;
-  else if ( idx == 5 ) raw = texture2D( uLightVisMap1, cuv ).g;
-  else if ( idx == 6 ) raw = texture2D( uLightVisMap1, cuv ).b;
-  else if ( idx == 7 ) raw = texture2D( uLightVisMap1, cuv ).a;
-  else if ( idx == 8 ) raw = texture2D( uLightVisMap2, cuv ).r;
-  else if ( idx == 9 ) raw = texture2D( uLightVisMap2, cuv ).g;
-  else if ( idx == 10 ) raw = texture2D( uLightVisMap2, cuv ).b;
-  if ( ( yr.y - yr.x ) < 4.0 && wp.y > ( yr.y - 0.85 ) ) {
+  if ( idx == 6 && wp.y < 3.10 ) {
+    if ( wp.x < 4.02 || wp.z < -3.85 || wp.z > 0.90 ) return 0.0;
+  }
+  vec2 cuv = clamp( uv, 0.002, 0.998 );
+  float rawC = 1.0;
+  float rawO = 1.0;
+  if ( idx == 0 ) { rawC = texture2D( uLightVisClosed0, cuv ).r; rawO = texture2D( uLightVisOpen0, cuv ).r; }
+  else if ( idx == 1 ) { rawC = texture2D( uLightVisClosed0, cuv ).g; rawO = texture2D( uLightVisOpen0, cuv ).g; }
+  else if ( idx == 2 ) { rawC = texture2D( uLightVisClosed0, cuv ).b; rawO = texture2D( uLightVisOpen0, cuv ).b; }
+  else if ( idx == 3 ) { rawC = texture2D( uLightVisClosed0, cuv ).a; rawO = texture2D( uLightVisOpen0, cuv ).a; }
+  else if ( idx == 4 ) { rawC = texture2D( uLightVisClosed1, cuv ).r; rawO = texture2D( uLightVisOpen1, cuv ).r; }
+  else if ( idx == 5 ) { rawC = texture2D( uLightVisClosed1, cuv ).g; rawO = texture2D( uLightVisOpen1, cuv ).g; }
+  else if ( idx == 6 ) { rawC = texture2D( uLightVisClosed1, cuv ).b; rawO = texture2D( uLightVisOpen1, cuv ).b; }
+  else if ( idx == 7 ) { rawC = texture2D( uLightVisClosed1, cuv ).a; rawO = texture2D( uLightVisOpen1, cuv ).a; }
+  else if ( idx == 8 ) { rawC = texture2D( uLightVisClosed2, cuv ).r; rawO = texture2D( uLightVisOpen2, cuv ).r; }
+  else if ( idx == 9 ) { rawC = texture2D( uLightVisClosed2, cuv ).g; rawO = texture2D( uLightVisOpen2, cuv ).g; }
+  else if ( idx == 10 ) { rawC = texture2D( uLightVisClosed2, cuv ).b; rawO = texture2D( uLightVisOpen2, cuv ).b; }
+  float doorMix = 0.0;
+  if ( idx == 4 ) doorMix = uDoorOpen[0];
+  else if ( idx == 5 ) doorMix = uDoorOpen[1];
+  else if ( idx == 1 || idx == 8 ) doorMix = uDoorOpen[2];
+  else if ( idx == 9 ) doorMix = uDoorOpen[3];
+  else if ( idx == 10 ) doorMix = uDoorOpen[4];
+  else {
+    if ( wp.y < 3.10 ) {
+      if ( wp.x < -0.60 && wp.z < -1.20 ) doorMix = uDoorOpen[0];
+      else if ( wp.x > 1.40 && wp.x < 4.10 && wp.z < -2.20 ) doorMix = uDoorOpen[1];
+    } else {
+      if ( wp.z > 0.80 ) doorMix = uDoorOpen[2];
+      else if ( wp.x > -3.20 && wp.x < 1.40 && wp.z < -1.40 ) doorMix = uDoorOpen[3];
+      else if ( wp.x < -3.20 && wp.z < 0.80 ) doorMix = uDoorOpen[4];
+    }
+  }
+  float raw = mix( rawC, rawO, doorMix );
+  if ( ( ( yr.y - yr.x ) < 4.0 || idx == 6 ) && wp.y > ( yr.y - 0.85 ) ) {
     return smoothstep( 0.78, 0.92, raw );
   }
   return min( 1.0, raw * 1.5 );
@@ -3624,7 +3657,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             )
             .replace("#include <lights_fragment_begin>", patchedLightsBegin);
         };
-        mat.customProgramCacheKey = () => "house_lightmask_v5";
+        mat.customProgramCacheKey = () => "house_lightmask_v6";
         return mat;
       }
 
@@ -3992,20 +4025,17 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
       });
 
-      // Pre-rendered 192x192 2D visibility lightmaps for all 11 PointLights.
-      // Closed doors seal doorways like solid walls (zero bleed); open doors let light spill naturally
-      // in a geometric beam through the doorway (rebaked per-floor on door toggle in <10ms!).
+      // Dual pre-rendered 256x256 2D visibility lightmaps for all 11 PointLights (baked ONCE at startup!).
+      // Closed map: all doors act as solid walls (zero bleed). Open map: all doorways open for natural light spill.
+      // Shader smoothly blends Closed <-> Open per door via uDoorOpen[5] with ZERO runtime rebaking!
       let isWallBlocking2D = () => false;
-      let rebakeHouseLightMaps = () => {};
-      (function initHouseLightVisibilityMaps() {
+      (function bakeDualHouseLightVisibilityMaps() {
         const bakedLights = [
-          { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, tex: lightVisTex0, ch: 0, roomClip: "hall1f" },
-          { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, tex: lightVisTex0, ch: 1, roomClip: "master2f" },
-          ...bakedCeilingLights.map((d, idx) => {
-            const li = idx + 2;
-            const tex = li < 4 ? lightVisTex0 : (li < 8 ? lightVisTex1 : lightVisTex2);
-            return { x: d.x, z: d.z, floor: d.floor, tex, ch: li % 4, roomClip: d.id };
-          }),
+          { x: windowLight.position.x,   z: windowLight.position.z,   floor: 1, idx: 0, roomClip: "hall1f" },
+          { x: windowLight2F.position.x, z: windowLight2F.position.z, floor: 2, idx: 1, roomClip: "master2f" },
+          ...bakedCeilingLights.map((d, i) => ({
+            x: d.x, z: d.z, floor: d.floor, idx: i + 2, roomClip: d.id,
+          })),
         ];
 
         // Extract thin wall centerlines (0.02m thick) so inside wall faces are lit and outside wall faces are 0!
@@ -4032,11 +4062,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             minZ: thinX ? c.minZ - 0.04 : c.cz - 0.01,
             maxZ: thinX ? c.maxZ + 0.04 : c.cz + 0.01,
             floor: d.floor,
-            door: d,
           };
         });
-        const doorById = {};
-        for (let i = 0; i < roomDoors.length; i++) doorById[roomDoors[i].id] = roomDoors[i];
 
         function rayBlocked2D(x0, z0, x1, z1, walls) {
           const dx = x1 - x0;
@@ -4065,10 +4092,13 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           return false;
         }
 
-        const walls1F = wallPlanes.filter((w) => w.floor === 1 || w.floor === 0);
-        const walls2F = wallPlanes.filter((w) => w.floor === 2 || w.floor === 0);
+        const walls1FOpen = wallPlanes.filter((w) => w.floor === 1 || w.floor === 0);
+        const walls2FOpen = wallPlanes.filter((w) => w.floor === 2 || w.floor === 0);
+        const walls1FClosed = walls1FOpen.concat(doorPlanes.filter((d) => d.floor === 1));
+        const walls2FClosed = walls2FOpen.concat(doorPlanes.filter((d) => d.floor === 2));
+
         isWallBlocking2D = (x0, z0, x1, z1, floor) => {
-          const walls = floor === 2 ? walls2F : (floor === 1 ? walls1F : wallPlanes);
+          const walls = floor === 2 ? walls2FOpen : (floor === 1 ? walls1FOpen : wallPlanes);
           return rayBlocked2D(x0, z0, x1, z1, walls);
         };
 
@@ -4077,6 +4107,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         const inMaster2F   = (x, z) => z >  0.80;
         const inSmall2F    = (x, z) => x > -3.20 && x < 1.40 && z < -1.40;
         const inBath2F     = (x, z) => x < -3.20 && z <  0.80;
+        const enclosedRooms = { kitchen: true, restroom1f: true, master2f: true, small2f: true, bath2f: true };
 
         function isInOwnRoom(clip, x, z) {
           if (clip === "kitchen")    return inKitchen(x, z);
@@ -4085,73 +4116,62 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           if (clip === "small2f")    return inSmall2F(x, z);
           if (clip === "bath2f")     return inBath2F(x, z);
           if (clip === "hall1f")     return !inKitchen(x, z) && !inRestroom1F(x, z);
-          if (clip === "hall2f")     return !inMaster2F(x, z) && !inSmall2F(x, z) && !inBath2F(x, z);
-          if (clip === "stairwell")  return !inKitchen(x, z) && !inRestroom1F(x, z) && !inSmall2F(x, z) && !inBath2F(x, z);
+          // Both hall2f and stairwell live on 2F ceiling (stairwell 1F shaft is clipped in shader for y < 3.10)
+          if (clip === "hall2f" || clip === "stairwell") {
+            return !inMaster2F(x, z) && !inSmall2F(x, z) && !inBath2F(x, z);
+          }
           return true;
         }
 
-        function getActiveWalls(floor) {
-          const base = floor === 0 ? wallPlanes : (floor === 2 ? walls2F : walls1F);
-          const closedDoors = [];
-          for (let i = 0; i < doorPlanes.length; i++) {
-            const dp = doorPlanes[i];
-            if (!dp.door.isOpen && (floor === 0 || dp.floor === floor)) {
-              closedDoors.push(dp);
-            }
-          }
-          return closedDoors.length > 0 ? base.concat(closedDoors) : base;
-        }
+        const closedTexArr = [lightVisClosed0, lightVisClosed1, lightVisClosed2];
+        const openTexArr   = [lightVisOpen0,   lightVisOpen1,   lightVisOpen2];
 
-        rebakeHouseLightMaps = function (targetFloor = 0) {
-          const active1F = (targetFloor === 0 || targetFloor === 1) ? getActiveWalls(1) : null;
-          const active2F = (targetFloor === 0 || targetFloor === 2) ? getActiveWalls(2) : null;
-          const activeAll = getActiveWalls(0);
-          let dirty0 = false, dirty1 = false, dirty2 = false;
+        for (let k = 0; k < bakedLights.length; k++) {
+          const bl = bakedLights[k];
+          const texIdx = Math.floor(bl.idx / 4);
+          const ch = bl.idx % 4;
+          const dataC = closedTexArr[texIdx].image.data;
+          const dataO = openTexArr[texIdx].image.data;
 
-          for (let k = 0; k < bakedLights.length; k++) {
-            const bl = bakedLights[k];
-            if (targetFloor !== 0 && bl.floor !== 0 && bl.floor !== targetFloor) continue;
+          // Stairwell light is on 2F ceiling: raycast against 2F walls so 1F stair wall & under-stair box
+          // NEVER cast phantom shadows onto the 2F top landing or 2F hallway!
+          const use2F = bl.floor === 2 || bl.roomClip === "stairwell";
+          const wallsClosed = use2F ? walls2FClosed : walls1FClosed;
+          const wallsOpen   = use2F ? walls2FOpen   : walls1FOpen;
+          const isEnclosed  = !!enclosedRooms[bl.roomClip];
 
-            const walls = bl.floor === 0 ? activeAll : (bl.floor === 2 ? active2F : active1F);
-            const ownDoor = doorById[bl.roomClip] || null;
-            const enclosedClosed = ownDoor !== null && !ownDoor.isOpen;
-            const data = bl.tex.image.data;
+          for (let gz = 0; gz < LMAP_RES; gz++) {
+            const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
+            for (let gx = 0; gx < LMAP_RES; gx++) {
+              const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
+              const sameRoom = isInOwnRoom(bl.roomClip, wx, wz);
+              const off = (gz * LMAP_RES + gx) * 4 + ch;
 
-            for (let gz = 0; gz < LMAP_RES; gz++) {
-              const wz = ((gz + 0.5) / LMAP_RES) * HOUSE_D - HOUSE_D * 0.5;
-              for (let gx = 0; gx < LMAP_RES; gx++) {
-                const wx = ((gx + 0.5) / LMAP_RES) * HOUSE_W - HOUSE_W * 0.5;
-                const sameRoom = isInOwnRoom(bl.roomClip, wx, wz);
-                let vis = 0;
-                if (enclosedClosed) {
-                  // Fast path: enclosed room with closed door -> lit strictly inside own room, 0 everywhere else
-                  vis = sameRoom ? 255 : 0;
-                } else if (ownDoor !== null) {
-                  // Enclosed room with OPEN door -> full inside own room, raycasted spill (170) through open doorway!
-                  if (sameRoom) {
-                    vis = 255;
-                  } else {
-                    vis = rayBlocked2D(bl.x, bl.z, wx, wz, walls) ? 0 : 170;
-                  }
+              if (isEnclosed) {
+                if (sameRoom) {
+                  dataC[off] = 255;
+                  dataO[off] = 255;
                 } else {
-                  // Hall / stairwell light -> full (255) in own area, raycasted spill (170) into any open room!
-                  if (!rayBlocked2D(bl.x, bl.z, wx, wz, walls)) {
-                    vis = sameRoom ? 255 : 170;
-                  }
+                  dataC[off] = 0;
+                  dataO[off] = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) ? 0 : 170;
                 }
-                data[(gz * LMAP_RES + gx) * 4 + bl.ch] = vis;
+              } else {
+                if (sameRoom) {
+                  const v = rayBlocked2D(bl.x, bl.z, wx, wz, wallsClosed) ? 0 : 255;
+                  dataC[off] = v;
+                  dataO[off] = v;
+                } else {
+                  dataC[off] = 0;
+                  dataO[off] = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) ? 0 : 170;
+                }
               }
             }
-            if (bl.tex === lightVisTex0) dirty0 = true;
-            else if (bl.tex === lightVisTex1) dirty1 = true;
-            else dirty2 = true;
           }
-          if (dirty0) lightVisTex0.needsUpdate = true;
-          if (dirty1) lightVisTex1.needsUpdate = true;
-          if (dirty2) lightVisTex2.needsUpdate = true;
-        };
-
-        rebakeHouseLightMaps(0);
+        }
+        for (let i = 0; i < 3; i++) {
+          closedTexArr[i].needsUpdate = true;
+          openTexArr[i].needsUpdate = true;
+        }
       })();
 
       // --- STAIRCASE (16 Wooden Steps + Stringer + Handrail + 2F Stairwell Railing) ---
@@ -7257,7 +7277,6 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
         if (!door) return;
         door.isOpen = !door.isOpen;
         door.collider.disabled = door.isOpen;
-        rebakeHouseLightMaps(door.floor);
 
         // If closing the door while player is standing right in the doorway, gently nudge out of the door plane
         if (!door.isOpen) {
@@ -7560,8 +7579,9 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           d.pivot.rotation.y = d.startOpen ? d.openAngle : d.closedAngle;
           d.collider.disabled = d.startOpen;
           d.outlineGroup.visible = false;
+          const dIdx = doorUniformIndex[d.id];
+          if (dIdx !== undefined) doorOpenUniforms[dIdx] = d.openProgress;
         }
-        rebakeHouseLightMaps(0);
         if (exitConfirmModal) exitConfirmModal.classList.remove("open");
         {
           const b = gameoverOverlay.querySelector(".intro-badge");
@@ -8169,6 +8189,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           const targetProg = d.isOpen ? 1 : 0;
           d.openProgress += (targetProg - d.openProgress) * Math.min(1, dt * 8.5);
           if (Math.abs(targetProg - d.openProgress) < 0.002) d.openProgress = targetProg;
+          const dIdx = doorUniformIndex[d.id];
+          if (dIdx !== undefined) doorOpenUniforms[dIdx] = d.openProgress;
           const curAng = THREE.MathUtils.lerp(d.closedAngle, d.openAngle, d.openProgress);
           d.pivot.rotation.y = curAng;
           d.worldCenter.set(
