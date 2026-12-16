@@ -3149,11 +3149,11 @@
           lightPos: [ 0.0, 5.85,  3.2], color: 0xffe6bd, onIntensity: 0.72, dist: 11.5,
           bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
         { id: "small2f",    nameTh: "💡 ไฟห้องนอนเล็ก (2F)",      nameEn: "💡 Small Bedroom Light",
-          lightPos: [-3.6, 5.85, -2.4], color: 0xffe8c4, onIntensity: 0.66, dist: 8.5,
-          bulbs: [[-3.6, CEIL2_Y - 0.04, -2.4]] },
+          lightPos: [-0.9, 5.85, -3.45], color: 0xffe8c4, onIntensity: 0.66, dist: 8.5,
+          bulbs: [[-0.9, CEIL2_Y - 0.04, -3.45]] },
         { id: "bath2f",     nameTh: "💡 ไฟห้องน้ำฝักบัว (2F)",    nameEn: "💡 2F Bathroom Light",
-          lightPos: [ 0.1, 5.85, -3.6], color: 0xe6f4ff, onIntensity: 0.62, dist: 7.0,
-          bulbs: [[ 0.1, CEIL2_Y - 0.04, -3.6]] },
+          lightPos: [-4.6, 5.85, -2.5], color: 0xe6f4ff, onIntensity: 0.64, dist: 8.0,
+          bulbs: [[-4.6, CEIL2_Y - 0.04, -2.5]] },
       ];
 
       const lightCircuits = {};
@@ -3253,14 +3253,14 @@
       // Stairwell 2-way switch: bottom of stairs (1F) & top of stairs (2F)
       addWallLightSwitch({ circuitId: "stairwell",  x:  5.87, y: 1.32, z:  0.62, rotY: -Math.PI / 2, floor: 1 });
       addWallLightSwitch({ circuitId: "stairwell",  x:  5.87, y: FLOOR2_Y + 1.32, z: -4.15, rotY: -Math.PI / 2, floor: 2 });
-      // 2F: Hallway switch on wall near stairs (east face of 2F bathroom wall)
+      // 2F: Hallway switch on wall near stairs (east face of middle room wall)
       addWallLightSwitch({ circuitId: "hall2f",     x:  1.49, y: FLOOR2_Y + 1.32, z: -2.55, rotY: Math.PI / 2,  floor: 2 });
       // 2F: Inside Master Bedroom beside door (north inner wall)
       addWallLightSwitch({ circuitId: "master2f",   x:  1.85, y: FLOOR2_Y + 1.32, z:  0.89, rotY: 0,            floor: 2 });
-      // 2F: Inside Small Bedroom beside door (east inner wall)
-      addWallLightSwitch({ circuitId: "small2f",    x: -1.29, y: FLOOR2_Y + 1.32, z: -1.58, rotY: -Math.PI / 2, floor: 2 });
-      // 2F: Inside 2F Shower Bathroom beside door (east inner wall)
-      addWallLightSwitch({ circuitId: "bath2f",     x:  1.31, y: FLOOR2_Y + 1.32, z: -2.15, rotY: -Math.PI / 2, floor: 2 });
+      // 2F: Inside Small Bedroom (middle room) beside door (south inner wall)
+      addWallLightSwitch({ circuitId: "small2f",    x:  0.05, y: FLOOR2_Y + 1.32, z: -1.49, rotY: Math.PI,      floor: 2 });
+      // 2F: Inside 2F Shower Bathroom (NW room) beside door (east inner wall)
+      addWallLightSwitch({ circuitId: "bath2f",     x: -3.29, y: FLOOR2_Y + 1.32, z: -1.55, rotY: -Math.PI / 2, floor: 2 });
 
       function setLightCircuitState(circuitId, isOn) {
         const c = lightCircuits[circuitId];
@@ -3698,10 +3698,10 @@
       addSlab( 4.1, 6.0,  0.8, 5.5);  // East-front (Master bedroom right side)
       addSlab( 4.1, 6.0, -5.5, -3.8); // East-back (Top stair landing)
 
-      // 2F Bathroom tile floor overlay
-      const bath2Floor = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.7), bathWallMat);
+      // 2F Bathroom tile floor overlay (NW corner room: x:-6.0..-3.2, z:-5.5..+0.8)
+      const bath2Floor = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 6.3), bathWallMat);
       bath2Floor.rotation.x = -Math.PI / 2;
-      bath2Floor.position.set(0.1, FLOOR2_Y + 0.008, -3.65);
+      bath2Floor.position.set(-4.6, FLOOR2_Y + 0.008, -2.35);
       bath2Floor.receiveShadow = true;
       scene.add(bath2Floor);
 
@@ -3791,18 +3791,18 @@
         { u0:  0.0, u1:  4.2, y0: 3.90, y1: 5.65, glassMat: windowGlassMat }, // 2F Master window R
       ]);
 
-      // BACK WALL (z = -5.5): 1F Kitchen, 1F Restroom, 2F Small Bedroom, 2F Bathroom (ALL REAL CUT OPENINGS!)
+      // BACK WALL (z = -5.5): 1F Kitchen, 1F Restroom, 2F Bathroom (NW), 2F Small Bedroom (Middle)
       buildWallWithOpenings("x", -5.5, -6.0, 6.0, 0.22, [
         { u0: -4.5, u1: -2.3, y0: 1.12, y1: 2.28, glassMat: windowGlassMat }, // 1F Kitchen window
         { u0:  2.25, u1: 3.25, y0: 1.80, y1: 2.40, glassMat: windowGlassMat }, // 1F Restroom vent window
-        { u0: -4.6, u1: -2.4, y0: 4.08, y1: 5.52, glassMat: windowGlassMat }, // 2F Small Bedroom back window
-        { u0: -0.4, u1:  0.6, y0: 4.68, y1: 5.42, glassMat: windowGlassMat }, // 2F Bathroom window
+        { u0: -5.1, u1: -4.0, y0: 4.68, y1: 5.42, glassMat: windowGlassMat }, // 2F Bathroom back window
+        { u0: -2.3, u1: -0.1, y0: 4.08, y1: 5.52, glassMat: windowGlassMat }, // 2F Small Bedroom back window
       ]);
 
-      // LEFT WALL (x = -6.0): 1F Dining side window + 2F Small Bedroom side window
+      // LEFT WALL (x = -6.0): 1F Dining side window + 2F Bathroom side window
       buildWallWithOpenings("z", -6.0, -5.5, 5.5, 0.22, [
         { u0:  0.4, u1:  2.4, y0: 0.95, y1: 2.35, glassMat: windowGlassMat }, // 1F Dining side window
-        { u0: -3.5, u1: -1.5, y0: 4.10, y1: 5.50, glassMat: windowGlassMat }, // 2F Small Bedroom side window
+        { u0: -3.2, u1: -1.8, y0: 4.55, y1: 5.45, glassMat: windowGlassMat }, // 2F Bathroom side window
       ]);
 
       // RIGHT WALL (x = +6.0): Tall Stairwell window (spans cleanly across 1F->2F with ZERO slab gap!)
@@ -3850,24 +3850,24 @@
         closedAngle: 0, openAngle: -1.62, floor: 2, axis: "x", startOpen: false,
       });
 
-      // Small Bedroom east wall (x = -1.2, z: -5.5..+0.8) with 1.20m doorway at z: -1.30..-0.10
-      addWallBox(-1.2, FLOOR2_Y + 1.5, -3.40, 0.16, 3.0, 4.20, houseWallMat, 2, true, "wall");
-      addWallBox(-1.2, FLOOR2_Y + 1.5,  0.35, 0.16, 3.0, 0.90, houseWallMat, 2, true, "wall");
-      addWallBox(-1.2, FLOOR2_Y + 2.6, -0.70, 0.16, 0.80, 1.20, houseWallMat, 2, false);
+      // 2F Bathroom (NW room: x:-6.0..-3.2, z:-5.5..+0.8) east wall at x = -3.2 with 1.20m doorway at z: -1.25..-0.05
+      addWallBox(-3.2, FLOOR2_Y + 1.5, -3.375, 0.16, 3.0, 4.25, houseWallMat, 2, true, "wall");
+      addWallBox(-3.2, FLOOR2_Y + 1.5,  0.375, 0.16, 3.0, 0.85, houseWallMat, 2, true, "wall");
+      addWallBox(-3.2, FLOOR2_Y + 2.6, -0.650, 0.16, 0.80, 1.20, houseWallMat, 2, false);
       addInteractiveRoomDoor({
-        id: "small2f", nameTh: "🚪 ประตูห้องนอนเล็ก (2F)", nameEn: "🚪 Small Bedroom Door",
-        hingeX: -1.2, floorY: FLOOR2_Y, hingeZ: -0.10, width: 1.20,
+        id: "bath2f", nameTh: "🚪 ประตูห้องน้ำฝักบัว (2F)", nameEn: "🚪 2F Bathroom Door",
+        hingeX: -3.2, floorY: FLOOR2_Y, hingeZ: -0.05, width: 1.20,
         closedAngle: Math.PI / 2, openAngle: Math.PI / 2 + 1.62, floor: 2, axis: "z", startOpen: false,
       });
 
-      // 2F Bathroom walls (x: -1.2..+1.4, z: -5.5..-1.8) with 1.3m doorway on south at x: -0.5..+0.8
-      addWallBox( 1.4, FLOOR2_Y + 1.5, -3.65, 0.16, 3.0, 3.70, houseWallMat, 2, true, "wall"); // East wall
-      addWallBox(-0.85, FLOOR2_Y + 1.5, -1.8, 0.70, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-left
-      addWallBox( 1.10, FLOOR2_Y + 1.5, -1.8, 0.60, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-right
-      addWallBox( 0.15, FLOOR2_Y + 2.6, -1.8, 1.30, 0.80, 0.16, houseWallMat, 2, false);
+      // Small Bedroom (Middle room: x:-3.2..+1.4, z:-5.5..-1.4) with 1.25m middle doorway on south at x: -1.50..-0.25
+      addWallBox( 1.4, FLOOR2_Y + 1.5, -3.45, 0.16, 3.0, 4.10, houseWallMat, 2, true, "wall"); // East wall
+      addWallBox(-2.35, FLOOR2_Y + 1.5, -1.4, 1.70, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-left
+      addWallBox( 0.575, FLOOR2_Y + 1.5, -1.4, 1.65, 3.0, 0.16, houseWallMat, 2, true, "wall"); // South-right
+      addWallBox(-0.875, FLOOR2_Y + 2.6, -1.4, 1.25, 0.80, 0.16, houseWallMat, 2, false);
       addInteractiveRoomDoor({
-        id: "bath2f", nameTh: "🚪 ประตูห้องน้ำฝักบัว (2F)", nameEn: "🚪 2F Bathroom Door",
-        hingeX: -0.50, floorY: FLOOR2_Y, hingeZ: -1.8, width: 1.30,
+        id: "small2f", nameTh: "🚪 ประตูห้องนอนเล็ก (2F)", nameEn: "🚪 Small Bedroom Door",
+        hingeX: -1.50, floorY: FLOOR2_Y, hingeZ: -1.4, width: 1.25,
         closedAngle: 0, openAngle: 1.62, floor: 2, axis: "x", startOpen: false,
       });
 
@@ -4375,73 +4375,69 @@
         addCollider(3.3, 4.5, 0.88, 0.88, "armchair", 2, true);
       })();
 
-      // ---- 2F SMALL BEDROOM (x:-6.0..-1.2, z:-5.5..+0.8) ----
+      // ---- 2F SMALL BEDROOM (Middle room: x:-3.2..+1.4, z:-5.5..-1.4) ----
       (function buildSmallBedroom() {
         const y0 = FLOOR2_Y;
-        // Single bed against back-left corner (x = -4.9, z = -4.2)
-        addBox(-4.95, y0 + 0.22, -4.15, 1.22, 0.44, 2.10, woodMedMat);
-        addBox(-4.95, y0 + 0.48, -4.15, 1.14, 0.20, 2.00, bedSheet1Mat);
-        addBox(-4.95, y0 + 0.53, -3.85, 1.16, 0.14, 1.38, duvetSmallMat);
-        addBox(-4.95, y0 + 0.64, -4.85, 0.65, 0.15, 0.38, pillowMat, false);
-        addCollider(-4.95, -4.15, 1.28, 2.16, "small_bed", 2, true);
-        addFurnitureShadow(-4.95, -4.15, 1.28, 2.16, 0, 0.48, y0);
+        // Single bed against back-right corner (x = +0.55, z = -4.20)
+        addBox(0.55, y0 + 0.22, -4.20, 1.22, 0.44, 2.10, woodMedMat);
+        addBox(0.55, y0 + 0.48, -4.20, 1.14, 0.20, 2.00, bedSheet1Mat);
+        addBox(0.55, y0 + 0.53, -3.90, 1.16, 0.14, 1.38, duvetSmallMat);
+        addBox(0.55, y0 + 0.64, -4.90, 0.65, 0.15, 0.38, pillowMat, false);
+        addCollider(0.55, -4.20, 1.28, 2.16, "small_bed", 2, true);
+        addFurnitureShadow(0.55, -4.20, 1.28, 2.16, 0, 0.48, y0);
 
-        // Study Desk + Chair against back wall (x = -2.6, z = -5.05)
-        addBox(-2.6, y0 + 0.74, -5.02, 1.48, 0.06, 0.68, woodLightMat);
-        addBox(-3.26, y0 + 0.37, -5.02, 0.08, 0.74, 0.62, woodDarkMat, false);
-        addBox(-1.94, y0 + 0.37, -5.02, 0.08, 0.74, 0.62, woodDarkMat, false);
-        // Closed laptop on desk
-        addBox(-2.85, y0 + 0.79, -5.05, 0.36, 0.03, 0.25, trimDarkMat, false);
-        addCollider(-2.6, -5.02, 1.54, 0.76, "study_desk", 2, true);
-        addFurnitureShadow(-2.6, -5.02, 1.54, 0.76, 0, 0.45, y0);
+        // Study Desk + Chair against back wall under window (x = -1.65, z = -5.02)
+        addBox(-1.65, y0 + 0.74, -5.02, 1.48, 0.06, 0.68, woodLightMat);
+        addBox(-2.31, y0 + 0.37, -5.02, 0.08, 0.74, 0.62, woodDarkMat, false);
+        addBox(-0.99, y0 + 0.37, -5.02, 0.08, 0.74, 0.62, woodDarkMat, false);
+        addBox(-1.90, y0 + 0.79, -5.05, 0.36, 0.03, 0.25, trimDarkMat, false);
+        addCollider(-1.65, -5.02, 1.54, 0.76, "study_desk", 2, true);
+        addFurnitureShadow(-1.65, -5.02, 1.54, 0.76, 0, 0.45, y0);
 
         // Study chair
-        addBox(-2.55, y0 + 0.44, -4.35, 0.44, 0.06, 0.44, trimDarkMat, false);
-        addBox(-2.55, y0 + 0.72, -4.15, 0.44, 0.50, 0.05, trimDarkMat, false);
+        addBox(-1.60, y0 + 0.44, -4.35, 0.44, 0.06, 0.44, trimDarkMat, false);
+        addBox(-1.60, y0 + 0.72, -4.15, 0.44, 0.50, 0.05, trimDarkMat, false);
 
-        // Wardrobe & Bookshelf against south wall of small bedroom (z = +0.35)
-        addBox(-4.8, y0 + 1.05, 0.35, 1.45, 2.10, 0.58, woodDarkMat);
-        addCollider(-4.8, 0.35, 1.50, 0.64, "wardrobe_small", 2, false);
-        addBox(-3.1, y0 + 0.90, 0.42, 1.05, 1.80, 0.42, woodMedMat);
-        addCollider(-3.1, 0.42, 1.10, 0.48, "bookshelf", 2, false);
+        // Wardrobe & Bookshelf against west wall of small bedroom (x = -2.82)
+        addBox(-2.82, y0 + 1.05, -3.55, 0.58, 2.10, 1.45, woodDarkMat);
+        addCollider(-2.82, -3.55, 0.64, 1.50, "wardrobe_small", 2, false);
+        addBox(-2.88, y0 + 0.90, -2.10, 0.42, 1.80, 1.05, woodMedMat);
+        addCollider(-2.88, -2.10, 0.48, 1.10, "bookshelf", 2, false);
       })();
 
-      // ---- 2F BATHROOM WITH TOILET & SHOWER (x:-1.2..+1.4, z:-5.5..-1.8) ----
+      // ---- 2F BATHROOM WITH TOILET & SHOWER (NW room: x:-6.0..-3.2, z:-5.5..+0.8) ----
       (function buildBathroom2F() {
         const y0 = FLOOR2_Y;
-        // Walk-in Glass Shower Stall in back-left corner (x: -1.12..+0.05, z: -5.38..-4.10)
-        // Low shower curb
-        addBox(-0.52, y0 + 0.05, -4.10, 1.18, 0.10, 0.08, porcelainMat, false);
-        addBox( 0.05, y0 + 0.05, -4.74, 0.08, 0.10, 1.28, porcelainMat, false);
-        // Tempered glass shower partition panel (leaves open walk-in entry on east/south)
-        const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.05, 1.24), windowGlassMat);
-        showerGlass.position.set(0.05, y0 + 1.05, -4.74);
+        // Walk-in Glass Shower Stall in back-left corner (x: -5.92..-4.55, z: -5.38..-3.90)
+        addBox(-5.24, y0 + 0.05, -3.90, 1.38, 0.10, 0.08, porcelainMat, false);
+        addBox(-4.55, y0 + 0.05, -4.64, 0.08, 0.10, 1.48, porcelainMat, false);
+        const showerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.05, 1.44), windowGlassMat);
+        showerGlass.position.set(-4.55, y0 + 1.05, -4.64);
         scene.add(showerGlass);
-        addBox(0.05, y0 + 2.08, -4.74, 0.05, 0.05, 1.26, chromeMat, false);
-        addCollider(0.05, -4.74, 0.12, 1.26, "shower_glass", 2, false);
+        addBox(-4.55, y0 + 2.08, -4.64, 0.05, 0.05, 1.46, chromeMat, false);
+        addCollider(-4.55, -4.64, 0.12, 1.46, "shower_glass", 2, false);
 
         // Chrome Shower Column + Rain Showerhead + Faucet Mixer (on back wall z = -5.35)
-        addBox(-0.55, y0 + 1.45, -5.32, 0.04, 1.35, 0.04, chromeMat, false); // Vertical riser pipe
-        addBox(-0.55, y0 + 2.12, -5.16, 0.04, 0.04, 0.34, chromeMat, false); // Shower arm
+        addBox(-5.25, y0 + 1.45, -5.32, 0.04, 1.35, 0.04, chromeMat, false);
+        addBox(-5.25, y0 + 2.12, -5.16, 0.04, 0.04, 0.34, chromeMat, false);
         const showerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 14), chromeMat);
-        showerHead.position.set(-0.55, y0 + 2.08, -5.00); scene.add(showerHead);
-        addBox(-0.55, y0 + 1.05, -5.30, 0.22, 0.08, 0.08, chromeMat, false); // Mixer valve
-        // Floor drain
+        showerHead.position.set(-5.25, y0 + 2.08, -5.00); scene.add(showerHead);
+        addBox(-5.25, y0 + 1.05, -5.30, 0.22, 0.08, 0.08, chromeMat, false);
         const drain = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 0.14), chromeMat);
-        drain.position.set(-0.55, y0 + 0.015, -4.85); scene.add(drain);
+        drain.position.set(-5.25, y0 + 0.015, -4.75); scene.add(drain);
 
-        // 2F Western Toilet (x = +0.85, z = -4.95)
-        addBox(0.85, y0 + 0.22, -4.82, 0.42, 0.44, 0.52, porcelainMat);
-        addBox(0.85, y0 + 0.62, -5.20, 0.44, 0.44, 0.22, porcelainMat);
+        // 2F Western Toilet (x = -3.85, z = -4.95)
+        addBox(-3.85, y0 + 0.22, -4.82, 0.42, 0.44, 0.52, porcelainMat);
+        addBox(-3.85, y0 + 0.62, -5.20, 0.44, 0.44, 0.22, porcelainMat);
         const seat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.06, 12), porcelainMat);
-        seat2.position.set(0.85, y0 + 0.45, -4.80); scene.add(seat2);
-        addCollider(0.85, -4.95, 0.52, 0.76, "toilet2f", 2, true);
+        seat2.position.set(-3.85, y0 + 0.45, -4.80); scene.add(seat2);
+        addCollider(-3.85, -4.95, 0.52, 0.76, "toilet2f", 2, true);
 
-        // 2F Vanity Sink Counter + Mirror (against east wall x = +1.05, z = -3.15)
-        addBox(1.02, y0 + 0.42, -3.15, 0.52, 0.84, 1.10, woodLightMat);
-        addBox(1.02, y0 + 0.86, -3.15, 0.55, 0.05, 1.14, porcelainMat);
-        addBox(1.26, y0 + 1.50, -3.15, 0.03, 0.82, 0.90, new THREE.MeshPhongMaterial({ color: 0xb4cad8, shininess: 95 }), false);
-        addCollider(1.02, -3.15, 0.58, 1.16, "vanity2f", 2, true);
+        // 2F Vanity Sink Counter + Mirror (against west wall x = -5.55, z = -1.55)
+        addBox(-5.55, y0 + 0.42, -1.55, 0.52, 0.84, 1.15, woodLightMat);
+        addBox(-5.55, y0 + 0.86, -1.55, 0.55, 0.05, 1.18, porcelainMat);
+        addBox(-5.84, y0 + 1.50, -1.55, 0.03, 0.82, 0.90, new THREE.MeshPhongMaterial({ color: 0xb4cad8, shininess: 95 }), false);
+        addCollider(-5.55, -1.55, 0.58, 1.20, "vanity2f", 2, true);
       })();
 
       // =========================================================================
@@ -4452,7 +4448,7 @@
         [-5.35, 0.0,  4.85, 0.55, 0.42, 0.48,  0.18, 1],
         [-4.55, 0.0,  4.95, 0.46, 0.34, 0.42, -0.26, 1],
         [ 1.85, FLOOR2_Y, -5.15, 0.50, 0.38, 0.44, 0.22, 2],
-        [-5.35, FLOOR2_Y, -1.20, 0.46, 0.38, 0.44, -0.15, 2],
+        [-5.45, FLOOR2_Y,  0.30, 0.44, 0.36, 0.42, -0.15, 2],
       ];
       debrisBoxSpots.forEach(([x, fy, z, w, h, d, ry]) => {
         const m = new THREE.Mesh(unitBoxGeo, cardboardMat);
@@ -4479,10 +4475,10 @@
         // 2F Master Bedroom
         { id: "medkit",   name: "ชุดปฐมพยาบาล (Medkit)",            nameTh: "ชุดปฐมพยาบาล",      nameEn: "First-Aid Kit",  loc: "โต๊ะข้างเตียงห้องนอนใหญ่ (2F)", locTh: "โต๊ะข้างเตียงห้องนอนใหญ่ (2F)", locEn: "2F Master Nightstand", pos: [-1.05, FLOOR2_Y + 0.56, 1.28], rotY: 0.25, color: 0xef4444, shape: "box", support: "none" },
         { id: "radio",    name: "วิทยุสื่อสาร (Walkie-Talkie)",     nameTh: "วิทยุสื่อสาร",      nameEn: "Walkie-Talkie",  loc: "โต๊ะเครื่องแป้งห้องนอนใหญ่ (2F)", locTh: "โต๊ะเครื่องแป้งห้องนอนใหญ่ (2F)", locEn: "2F Master Dresser", pos: [ 5.50, FLOOR2_Y + 0.84, 3.35], rotY: 0.45, color: 0x3ddc84, shape: "pack", support: "none" },
-        // 2F Small Bedroom
-        { id: "energy",   name: "เครื่องดื่มชูกำลัง (Energy Drink)", nameTh: "เครื่องดื่มชูกำลัง", nameEn: "Energy Drink",   loc: "โต๊ะทำงานห้องนอนเล็ก (2F)", locTh: "โต๊ะทำงานห้องนอนเล็ก (2F)", locEn: "2F Small Bed Desk",    pos: [-2.35, FLOOR2_Y + 0.77, -5.00], rotY: -0.22, color: 0x22c55e, shape: "bottle", support: "none" },
-        // 2F Bathroom (Toilet & Shower)
-        { id: "ammo",     name: "กล่องเสบียงฉุกเฉิน (Supply Case)",  nameTh: "กล่องเสบียงฉุกเฉิน", nameEn: "Supply Case",    loc: "เคาน์เตอร์ห้องน้ำฝักบัว (2F)", locTh: "เคาน์เตอร์ห้องน้ำฝักบัว (2F)", locEn: "2F Shower Bath Vanity", pos: [ 1.00, FLOOR2_Y + 0.89, -3.15], rotY: -0.30, color: 0xa78bfa, shape: "box", support: "none" },
+        // 2F Small Bedroom (Middle room)
+        { id: "energy",   name: "เครื่องดื่มชูกำลัง (Energy Drink)", nameTh: "เครื่องดื่มชูกำลัง", nameEn: "Energy Drink",   loc: "โต๊ะทำงานห้องนอนเล็ก (2F)", locTh: "โต๊ะทำงานห้องนอนเล็ก (2F)", locEn: "2F Small Bed Desk",    pos: [-1.40, FLOOR2_Y + 0.77, -5.00], rotY: -0.22, color: 0x22c55e, shape: "bottle", support: "none" },
+        // 2F Bathroom (NW room, Toilet & Shower)
+        { id: "ammo",     name: "กล่องเสบียงฉุกเฉิน (Supply Case)",  nameTh: "กล่องเสบียงฉุกเฉิน", nameEn: "Supply Case",    loc: "เคาน์เตอร์ห้องน้ำฝักบัว (2F)", locTh: "เคาน์เตอร์ห้องน้ำฝักบัว (2F)", locEn: "2F Shower Bath Vanity", pos: [-5.50, FLOOR2_Y + 0.89, -1.55], rotY: -0.30, color: 0xa78bfa, shape: "box", support: "none" },
       ];
 
       const lootGeos = {
@@ -5022,10 +5018,10 @@
         { x: -2.10, y: 0.0,      z: -2.90, axis: "z", range: 1.0, variant: 2, label: "1F Kitchen (East)" },
         { x:  2.75, y: 0.0,      z: -3.55, axis: "z", range: 0.8, variant: 0, label: "1F Restroom" },
         // 2F (4 spots): Hallway far inner end (1), Master bedroom (2), Small bedroom (1)
-        { x: -0.45, y: FLOOR2_Y, z: -0.55, axis: "x", range: 1.0, variant: 1, label: "2F Hallway (inner end)" },
+        { x: -2.25, y: FLOOR2_Y, z: -0.35, axis: "x", range: 1.0, variant: 1, label: "2F Hallway (inner end)" },
         { x: -2.40, y: FLOOR2_Y, z:  4.35, axis: "x", range: 1.4, variant: 2, label: "2F Master Bedroom (West)" },
         { x:  3.40, y: FLOOR2_Y, z:  2.35, axis: "z", range: 1.4, variant: 0, label: "2F Master Bedroom (East)" },
-        { x: -3.15, y: FLOOR2_Y, z: -2.55, axis: "z", range: 1.2, variant: 1, label: "2F Small Bedroom" },
+        { x: -0.90, y: FLOOR2_Y, z: -3.15, axis: "z", range: 1.2, variant: 1, label: "2F Small Bedroom" },
       ];
       // Pre-allocated Object Pool (zero GC/GLB re-cloning on restart); `zombies` holds ONLY active spawned zombies!
       const zombiePool = ZOMBIE_SPAWN_POINTS.map((sp) => {
