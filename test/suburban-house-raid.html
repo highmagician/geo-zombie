@@ -3162,11 +3162,11 @@
           color: 0xe6f4ff, onIntensity: 0.68, dist: 4.8, floor: 1, enclosed: true,
           bulbs: [[ 2.7, FLOOR1_H - 0.04, -3.8]] },
         { id: "stairwell",  nameTh: "💡 ไฟโถงบันได (2 ทาง)",      nameEn: "💡 Stairwell Light (2-Way)",
-          color: 0xffdfb0, onIntensity: 0.72, dist: 10.5, floor: 0, enclosed: false,
-          bulbs: [[ 5.0, CEIL2_Y - 0.04, -1.6]] },
+          color: 0xffdfb0, onIntensity: 0.74, dist: 11.8, floor: 0, enclosed: false,
+          bulbs: [[ 4.8, CEIL2_Y - 0.04, -4.4]] },
         { id: "hall2f",     nameTh: "💡 ไฟโถงชั้น 2 (2F)",        nameEn: "💡 2F Hallway Light",
-          color: 0xffe8c2, onIntensity: 0.72, dist: 9.0, floor: 2, enclosed: false,
-          bulbs: [[ 0.8, CEIL2_Y - 0.04, -0.3]] },
+          color: 0xffe8c2, onIntensity: 0.74, dist: 10.0, floor: 2, enclosed: false,
+          bulbs: [[ 2.35, CEIL2_Y - 0.04, -0.3]] },
         { id: "master2f",   nameTh: "💡 ไฟห้องนอนใหญ่ (2F)",      nameEn: "💡 Master Bedroom Light",
           color: 0xffe6bd, onIntensity: 0.76, dist: 8.8, floor: 2, enclosed: true,
           bulbs: [[ 0.0, CEIL2_Y - 0.04,  3.2]] },
@@ -4065,6 +4065,15 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           };
         });
 
+        // Exact 2D line segments for open door leaves at openAngle so open doors cast realistic shadows in the Open lightmap!
+        const openDoorSegs = roomDoors.map((d) => ({
+          ax: d.hingeX,
+          az: d.hingeZ,
+          bx: d.hingeX + Math.cos(d.openAngle) * d.width,
+          bz: d.hingeZ - Math.sin(d.openAngle) * d.width,
+          floor: d.floor,
+        }));
+
         function rayBlocked2D(x0, z0, x1, z1, walls) {
           const dx = x1 - x0;
           const dz = z1 - z0;
@@ -4092,10 +4101,31 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           return false;
         }
 
+        function segBlocked2D(x0, z0, x1, z1, segs) {
+          const rx = x1 - x0;
+          const rz = z1 - z0;
+          for (let i = 0; i < segs.length; i++) {
+            const s = segs[i];
+            const sx = s.bx - s.ax;
+            const sz = s.bz - s.az;
+            const denom = rx * sz - rz * sx;
+            if (Math.abs(denom) < 1e-7) continue;
+            const qx = s.ax - x0;
+            const qz = s.az - z0;
+            const t = (qx * sz - qz * sx) / denom;
+            if (t < 0 || t > 1) continue;
+            const u = (qx * rz - qz * rx) / denom;
+            if (u >= 0 && u <= 1) return true;
+          }
+          return false;
+        }
+
         const walls1FOpen = wallPlanes.filter((w) => w.floor === 1 || w.floor === 0);
         const walls2FOpen = wallPlanes.filter((w) => w.floor === 2 || w.floor === 0);
         const walls1FClosed = walls1FOpen.concat(doorPlanes.filter((d) => d.floor === 1));
         const walls2FClosed = walls2FOpen.concat(doorPlanes.filter((d) => d.floor === 2));
+        const openSegs1F = openDoorSegs.filter((s) => s.floor === 1);
+        const openSegs2F = openDoorSegs.filter((s) => s.floor === 2);
 
         isWallBlocking2D = (x0, z0, x1, z1, floor) => {
           const walls = floor === 2 ? walls2FOpen : (floor === 1 ? walls1FOpen : wallPlanes);
@@ -4138,6 +4168,7 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
           const use2F = bl.floor === 2 || bl.roomClip === "stairwell";
           const wallsClosed = use2F ? walls2FClosed : walls1FClosed;
           const wallsOpen   = use2F ? walls2FOpen   : walls1FOpen;
+          const openSegs    = use2F ? openSegs2F    : openSegs1F;
           const isEnclosed  = !!enclosedRooms[bl.roomClip];
 
           for (let gz = 0; gz < LMAP_RES; gz++) {
@@ -4153,7 +4184,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
                   dataO[off] = 255;
                 } else {
                   dataC[off] = 0;
-                  dataO[off] = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) ? 0 : 170;
+                  const blockedO = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) || segBlocked2D(bl.x, bl.z, wx, wz, openSegs);
+                  dataO[off] = blockedO ? 0 : 170;
                 }
               } else {
                 if (sameRoom) {
@@ -4162,7 +4194,8 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
                   dataO[off] = v;
                 } else {
                   dataC[off] = 0;
-                  dataO[off] = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) ? 0 : 170;
+                  const blockedO = rayBlocked2D(bl.x, bl.z, wx, wz, wallsOpen) || segBlocked2D(bl.x, bl.z, wx, wz, openSegs);
+                  dataO[off] = blockedO ? 0 : 170;
                 }
               }
             }
