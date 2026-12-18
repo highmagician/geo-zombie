@@ -2326,14 +2326,44 @@
         }
 
         const sortedLocations = Array.from(locationMap.values()).sort((a, b) => a.distance - b.distance);
-        let unnamedResComCount = 0;
-        const filteredLocations = sortedLocations.filter(loc => {
-          if (loc.isUnnamedResOrCom) {
-            unnamedResComCount++;
-            return unnamedResComCount <= 5;
+        const unnamedPool = sortedLocations.filter(loc => loc.isUnnamedResOrCom);
+        const keepUnnamedIds = new Set();
+
+        if (unnamedPool.length <= 5) {
+          unnamedPool.forEach(loc => keepUnnamedIds.add(loc.id));
+        } else {
+          // Greedy Farthest-Point Sampling so the 5 buildings spread evenly across the 200m radar
+          const pts = unnamedPool.map(loc => {
+            const m = latLngToMeters(loc.lat, loc.lng, originLat, originLng);
+            return { loc, x: m.x, z: m.z, hash: fnv1a32(loc.id) };
+          });
+          // Deterministic initial pick biased toward mid-range so we don't always clump at center
+          pts.sort((a, b) => (a.hash % 997) - (b.hash % 997));
+          const chosen = [pts[0]];
+          keepUnnamedIds.add(pts[0].loc.id);
+
+          while (chosen.length < 5) {
+            let bestItem = null;
+            let bestMinDistSq = -1;
+            for (const cand of pts) {
+              if (keepUnnamedIds.has(cand.loc.id)) continue;
+              let minDistSq = Infinity;
+              for (const s of chosen) {
+                const dSq = (cand.x - s.x) ** 2 + (cand.z - s.z) ** 2;
+                if (dSq < minDistSq) minDistSq = dSq;
+              }
+              if (minDistSq > bestMinDistSq) {
+                bestMinDistSq = minDistSq;
+                bestItem = cand;
+              }
+            }
+            if (!bestItem) break;
+            chosen.push(bestItem);
+            keepUnnamedIds.add(bestItem.loc.id);
           }
-          return true;
-        });
+        }
+
+        const filteredLocations = sortedLocations.filter(loc => !loc.isUnnamedResOrCom || keepUnnamedIds.has(loc.id));
 
         return {
           source: sourceLabel,
