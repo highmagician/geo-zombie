@@ -1395,9 +1395,16 @@
           riskScore = 68 + (h % 28);
           height = 12 + (h % 10);
           iconType = "med";
-        } else if (t.shop === "convenience" || t.shop === "supermarket" || t.shop === "bakery" || t.amenity === "restaurant" || t.amenity === "cafe") {
-          category = "ร้านค้า / เสบียงอาหาร";
-          displayName = rawName || "ร้านสะดวกซื้อ / ร้านอาหาร";
+        } else if (t.amenity === "restaurant" || t.amenity === "cafe" || t.amenity === "fast_food" || t.amenity === "food_court") {
+          category = "ร้านอาหาร / เครื่องดื่ม";
+          displayName = rawName || "ร้านอาหาร / คาเฟ่";
+          baseLoot = { water: 70, food: 84, meds: 15, tools: 15, fuel: 0 };
+          riskScore = 52 + (h % 35);
+          height = 8 + (h % 6);
+          iconType = "restaurant";
+        } else if (t.shop === "convenience" || t.shop === "supermarket" || t.shop === "bakery") {
+          category = "ร้านสะดวกซื้อ / เสบียงอาหาร";
+          displayName = rawName || "ร้านสะดวกซื้อ / เบเกอรี่";
           baseLoot = { water: 72, food: 80, meds: 25, tools: 20, fuel: 0 };
           riskScore = 58 + (h % 35);
           height = 8 + (h % 6);
@@ -1939,6 +1946,7 @@
         const POI_EMOJI_MAP = {
           water:      "💧",
           med:        "💊",
+          restaurant: "🍛",
           food:       "🏪",
           fuel:       "⛽",
           shop:       "🛍️",
@@ -2013,7 +2021,7 @@
             const marker = new THREE.Sprite(getEmojiSpriteMaterial(loc.iconType));
             const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 6.5;
             marker.position.set(pos.x, baseY, pos.z);
-            marker.scale.set(0.056, 0.056, 1); // Constant ~5.6% screen height regardless of zoom
+            marker.scale.set(0.036, 0.036, 1); // Compact constant ~3.6% screen height regardless of zoom
             marker.renderOrder = 2;
             marker.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
             mapContentGroup.add(marker);
