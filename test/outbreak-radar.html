@@ -2631,13 +2631,11 @@
 
       /* Scavenge Modal */
       let activeModalLoc = null;
-      let modalOpenedAt = 0;
       const modalBackdrop = document.getElementById("scavenge-modal");
       const modalLog = document.getElementById("modal-scavenge-log");
 
       function openScavengeModal(loc) {
         activeModalLoc = loc;
-        modalOpenedAt = Date.now();
         modalLog.classList.remove("show");
         modalLog.innerHTML = "";
         updateModalContent();
@@ -2710,7 +2708,6 @@
 
       document.getElementById("btn-modal-close").addEventListener("click", () => modalBackdrop.classList.remove("open"));
       modalBackdrop.addEventListener("click", (e) => {
-        if (Date.now() - modalOpenedAt < 400) return;
         if (e.target === modalBackdrop) modalBackdrop.classList.remove("open");
       });
 
@@ -3123,6 +3120,8 @@
         }
       });
 
+      let pendingTap = null;
+
       function onPointerEnd(e) {
         const isTap = tapCandidate &&
           tapCandidate.id === e.pointerId &&
@@ -3140,13 +3139,17 @@
         } else if (activePointers.size === 0) {
           dragAnchorAngleDeg = null;
           tapCandidate = null;
-          if (isTap) {
-            handleMapTap(e.clientX, e.clientY);
-          }
+          pendingTap = isTap ? { x: e.clientX, y: e.clientY } : null;
         }
       }
       canvas.addEventListener("pointerup", onPointerEnd);
       canvas.addEventListener("pointercancel", onPointerEnd);
+      canvas.addEventListener("click", (e) => {
+        if (!pendingTap) return;
+        const pt = pendingTap;
+        pendingTap = null;
+        handleMapTap(pt.x, pt.y);
+      });
 
       // Location List Slide-Up Menu Controls
       const listSectionEl = document.getElementById("list-section");
