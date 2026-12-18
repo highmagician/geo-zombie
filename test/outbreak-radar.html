@@ -1379,6 +1379,7 @@
         let height = 7 + (h % 8);
         let isWater = false;
         let isUnnamedResOrCom = false;
+        let iconType = "service";
 
         if (t.waterway || t.natural === "water" || t.amenity === "water_point" || t.amenity === "drinking_water") {
           category = "คลอง / แหล่งน้ำ";
@@ -1386,36 +1387,42 @@
           baseLoot = { water: 82, food: 10, meds: 0, tools: 0, fuel: 0 };
           riskScore = 20 + (h % 25);
           isWater = true;
+          iconType = "water";
         } else if (t.amenity === "pharmacy" || t.amenity === "clinic" || t.amenity === "hospital" || t.healthcare) {
           category = "สถานพยาบาล / ร้านยา";
           displayName = rawName || "คลินิก / ร้านขายยา";
           baseLoot = { water: 45, food: 15, meds: 85, tools: 15, fuel: 0 };
           riskScore = 68 + (h % 28);
           height = 12 + (h % 10);
+          iconType = "med";
         } else if (t.shop === "convenience" || t.shop === "supermarket" || t.shop === "bakery" || t.amenity === "restaurant" || t.amenity === "cafe") {
           category = "ร้านค้า / เสบียงอาหาร";
           displayName = rawName || "ร้านสะดวกซื้อ / ร้านอาหาร";
           baseLoot = { water: 72, food: 80, meds: 25, tools: 20, fuel: 0 };
           riskScore = 58 + (h % 35);
           height = 8 + (h % 6);
+          iconType = "food";
         } else if (t.amenity === "fuel" || t.amenity === "taxi" || t.amenity === "parking" || t.shop === "car_repair" || t.shop === "hardware") {
           category = t.amenity === "taxi" ? "จุดจอดรถ / วินรับจ้าง" : "จุดเชื้อเพลิง / ช่างซ่อม";
           displayName = rawName || (t.amenity === "taxi" ? "จุดจอดวิน / รถรับจ้าง" : "อู่ซ่อม / ปั๊มน้ำมัน");
           baseLoot = { water: 20, food: 0, meds: 0, tools: 76, fuel: 74 };
           riskScore = 48 + (h % 38);
           height = 6 + (h % 5);
+          iconType = "fuel";
         } else if (t.shop) {
           category = `ร้านค้า (${t.shop})`;
           displayName = rawName || "ร้านค้า / จุดบริการ";
           baseLoot = { water: 50, food: 55, meds: 20, tools: 45, fuel: 0 };
           riskScore = 45 + (h % 40);
           height = 8 + (h % 7);
-        } else if (t.amenity === "school" || t.amenity === "place_of_worship" || t.amenity === "community_centre") {
+          iconType = "shop";
+        } else if (t.amenity === "school" || t.amenity === "kindergarten" || t.amenity === "place_of_worship" || t.amenity === "community_centre") {
           category = "สถานที่ชุมชน / ศาสนสถาน";
           displayName = rawName || "อาคารชุมชน";
           baseLoot = { water: 60, food: 45, meds: 40, tools: 25, fuel: 0 };
           riskScore = 52 + (h % 36);
           height = 11 + (h % 8);
+          iconType = "community";
         } else if (
           t.building === "apartments" || t.building === "commercial" || t.building === "retail" ||
           t.building === "shophouse" || t.building === "dormitory"
@@ -1428,6 +1435,7 @@
           riskScore = 60 + (h % 35);
           height = 14 + (h % 14);
           if (!rawName) isUnnamedResOrCom = true;
+          iconType = "commercial";
         } else if (
           t.building === "house" || t.building === "residential" || t.building === "detached" ||
           t.building === "terrace" || t.building === "semidetached_house" || t.building === "bungalow"
@@ -1439,6 +1447,7 @@
           riskScore = 22 + (h % 45);
           height = 6 + (h % 5);
           if (!rawName) isUnnamedResOrCom = true;
+          iconType = "house";
         } else if (t.building) {
           category = "สิ่งปลูกสร้าง / อาคารทั่วไป";
           displayName = rawName || `อาคารทั่วไป #${(h % 90) + 10}`;
@@ -1446,11 +1455,13 @@
           riskScore = 28 + (h % 58);
           height = 7 + (h % 10);
           if (!rawName) isUnnamedResOrCom = true;
+          iconType = "building";
         } else if (t.amenity) {
           category = `จุดบริการ (${t.amenity})`;
           displayName = rawName || `จุดบริการ: ${t.amenity}`;
           baseLoot = { water: 35, food: 25, meds: 15, tools: 30, fuel: 0 };
           riskScore = 30 + (h % 45);
+          iconType = "service";
         }
 
         if (t["building:levels"]) {
@@ -1484,7 +1495,8 @@
           riskText,
           height,
           isWater,
-          isUnnamedResOrCom
+          isUnnamedResOrCom,
+          iconType
         };
       }
 
@@ -1706,8 +1718,11 @@
           obj.traverse(ch => {
             if (ch.geometry) ch.geometry.dispose();
             if (ch.material) {
-              if (Array.isArray(ch.material)) ch.material.forEach(m => m.dispose());
-              else ch.material.dispose();
+              if (Array.isArray(ch.material)) {
+                ch.material.forEach(m => { if (!m.userData || !m.userData.shared) m.dispose(); });
+              } else if (!ch.material.userData || !ch.material.userData.shared) {
+                ch.material.dispose();
+              }
             }
           });
         }
@@ -1918,15 +1933,69 @@
           mapContentGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat));
         });
 
-        // 4. Floating Orange Supply Crates, POI Tap Hitboxes & Red Zombie Danger Markers
-        const crateGeo = new THREE.BoxGeometry(4.2, 4.2, 4.2);
-        const crateMat = new THREE.MeshStandardMaterial({
-          color: 0xf97316,
-          emissive: 0xea580c,
-          emissiveIntensity: 0.75,
-          roughness: 0.35
-        });
-        const crateEdgeMat = new THREE.LineBasicMaterial({ color: 0xffedd5 });
+        // 4. Floating Category-Specific POI Icons, Tap Hitboxes & Red Zombie Danger Markers
+        const POI_ICON_META = {
+          water:      { emoji: "💧", color: "#0ea5e9", glow: "rgba(14, 165, 233, 0.55)" },
+          med:        { emoji: "💊", color: "#f43f5e", glow: "rgba(244, 63, 94, 0.55)" },
+          food:       { emoji: "🏪", color: "#f97316", glow: "rgba(249, 115, 22, 0.55)" },
+          fuel:       { emoji: "⛽", color: "#eab308", glow: "rgba(234, 179, 8, 0.55)" },
+          shop:       { emoji: "🛍️", color: "#a855f7", glow: "rgba(168, 85, 247, 0.55)" },
+          community:  { emoji: "🏫", color: "#14b8a6", glow: "rgba(20, 184, 166, 0.55)" },
+          commercial: { emoji: "🏢", color: "#f59e0b", glow: "rgba(245, 158, 11, 0.55)" },
+          house:      { emoji: "🏠", color: "#22c55e", glow: "rgba(34, 197, 94, 0.55)" },
+          building:   { emoji: "📦", color: "#fb923c", glow: "rgba(251, 146, 60, 0.55)" },
+          service:    { emoji: "📍", color: "#38bdf8", glow: "rgba(56, 189, 248, 0.55)" }
+        };
+
+        if (!window.__poiMatCache) window.__poiMatCache = {};
+        function getPoiSpriteMaterial(iconType) {
+          const key = POI_ICON_META[iconType] ? iconType : "service";
+          if (window.__poiMatCache[key]) return window.__poiMatCache[key];
+
+          const meta = POI_ICON_META[key];
+          const cv = document.createElement("canvas");
+          cv.width = 128;
+          cv.height = 128;
+          const ctx = cv.getContext("2d");
+
+          // Outer glow halo
+          const grad = ctx.createRadialGradient(64, 56, 14, 64, 56, 56);
+          grad.addColorStop(0, meta.glow);
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+
+          // Pin pointer triangle
+          ctx.beginPath();
+          ctx.moveTo(52, 86);
+          ctx.lineTo(76, 86);
+          ctx.lineTo(64, 114);
+          ctx.closePath();
+          ctx.fillStyle = meta.color;
+          ctx.fill();
+
+          // Dark badge circle + colored tactical ring
+          ctx.beginPath();
+          ctx.arc(64, 56, 38, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(8, 14, 22, 0.94)";
+          ctx.fill();
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = meta.color;
+          ctx.stroke();
+
+          // Category emoji icon
+          ctx.font = "44px system-ui, Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(meta.emoji, 64, 58);
+
+          const tex = new THREE.CanvasTexture(cv);
+          const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
+          mat.userData = { shared: true };
+          window.__poiMatCache[key] = mat;
+          return mat;
+        }
+
         const hitboxGeo = new THREE.CylinderGeometry(7, 7, 16, 8);
         const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
@@ -1952,14 +2021,14 @@
           clickableTargets.push(hitbox);
 
           if (loc.hasResources) {
-            const crate = new THREE.Mesh(crateGeo, crateMat);
-            const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 5.5;
-            crate.position.set(pos.x, baseY, pos.z);
-            crate.add(new THREE.LineSegments(new THREE.EdgesGeometry(crateGeo), crateEdgeMat));
-            crate.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
-            mapContentGroup.add(crate);
-            animatedCrates.push(crate);
-            clickableTargets.push(crate);
+            const marker = new THREE.Sprite(getPoiSpriteMaterial(loc.iconType));
+            const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 7.5;
+            marker.position.set(pos.x, baseY, pos.z);
+            marker.scale.set(10.5, 10.5, 1);
+            marker.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
+            mapContentGroup.add(marker);
+            animatedCrates.push(marker);
+            clickableTargets.push(marker);
           }
 
           if (loc.riskLevel === "high" || (loc.riskLevel === "med" && (fnv1a32(loc.id) % 2 === 0))) {
@@ -2109,11 +2178,10 @@
         const pScale = 1 + Math.sin(t * 3.5) * 0.14;
         beaconHalo.scale.set(pScale, pScale, 1);
 
-        // Bobbing supply crates
+        // Bobbing category POI markers
         for (let i = 0; i < animatedCrates.length; i++) {
           const c = animatedCrates[i];
-          c.position.y = c.userData.baseY + Math.sin(t * 2.6 + c.userData.phase) * 1.3;
-          c.rotation.y = t * 1.1 + c.userData.phase;
+          c.position.y = c.userData.baseY + Math.sin(t * 2.6 + c.userData.phase) * 1.1;
         }
 
         // Pulsing zombie markers
