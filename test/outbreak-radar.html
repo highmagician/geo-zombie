@@ -1378,6 +1378,7 @@
         let riskScore = 35 + (h % 45);
         let height = 7 + (h % 8);
         let isWater = false;
+        let isUnnamedResOrCom = false;
 
         if (t.waterway || t.natural === "water" || t.amenity === "water_point" || t.amenity === "drinking_water") {
           category = "คลอง / แหล่งน้ำ";
@@ -1424,6 +1425,7 @@
           baseLoot = { water: 58, food: 62, meds: 38, tools: 38, fuel: 22 };
           riskScore = 60 + (h % 35);
           height = 14 + (h % 14);
+          if (!rawName) isUnnamedResOrCom = true;
         } else if (
           t.building === "house" || t.building === "residential" || t.building === "detached" ||
           t.building === "terrace" || t.building === "semidetached_house" || t.building === "bungalow"
@@ -1433,6 +1435,7 @@
           baseLoot = { water: 52, food: 56, meds: 32, tools: 34, fuel: 18 };
           riskScore = 22 + (h % 45);
           height = 6 + (h % 5);
+          if (!rawName) isUnnamedResOrCom = true;
         } else if (t.building) {
           category = "สิ่งปลูกสร้าง / อาคารทั่วไป";
           displayName = rawName || `อาคารทั่วไป #${(h % 90) + 10}`;
@@ -1476,7 +1479,8 @@
           riskLevel,
           riskText,
           height,
-          isWater
+          isWater,
+          isUnnamedResOrCom
         };
       }
 
@@ -2321,12 +2325,22 @@
           return generateMistyVoidMap();
         }
 
+        const sortedLocations = Array.from(locationMap.values()).sort((a, b) => a.distance - b.distance);
+        let unnamedResComCount = 0;
+        const filteredLocations = sortedLocations.filter(loc => {
+          if (loc.isUnnamedResOrCom) {
+            unnamedResComCount++;
+            return unnamedResComCount <= 5;
+          }
+          return true;
+        });
+
         return {
           source: sourceLabel,
           buildings,
           roads,
           waterways,
-          locations: Array.from(locationMap.values()).sort((a, b) => a.distance - b.distance)
+          locations: filteredLocations
         };
       }
 
