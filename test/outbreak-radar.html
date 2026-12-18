@@ -1420,8 +1420,10 @@
           t.building === "apartments" || t.building === "commercial" || t.building === "retail" ||
           t.building === "shophouse" || t.building === "dormitory"
         ) {
-          category = (t.building === "apartments" || t.building === "dormitory") ? "อาคารพักอาศัยสูง" : "อาคารพาณิชย์";
-          displayName = rawName || ((t.building === "apartments" || t.building === "dormitory") ? "หอพัก / อพาร์ตเมนต์" : "ตึกแถว / อาคารพาณิชย์");
+          const isApt = (t.building === "apartments" || t.building === "dormitory");
+          const tagNum = (h % 90) + 10;
+          category = isApt ? "อาคารพักอาศัยสูง" : "อาคารพาณิชย์";
+          displayName = rawName || (isApt ? `หอพัก / อพาร์ตเมนต์ #${tagNum}` : `ตึกแถว / อาคารพาณิชย์ #${tagNum}`);
           baseLoot = { water: 58, food: 62, meds: 38, tools: 38, fuel: 22 };
           riskScore = 60 + (h % 35);
           height = 14 + (h % 14);
@@ -1430,8 +1432,9 @@
           t.building === "house" || t.building === "residential" || t.building === "detached" ||
           t.building === "terrace" || t.building === "semidetached_house" || t.building === "bungalow"
         ) {
+          const tagNum = (h % 90) + 10;
           category = "บ้านพักอาศัย";
-          displayName = rawName || "บ้านพักอาศัย";
+          displayName = rawName || `บ้านพักอาศัย #${tagNum}`;
           baseLoot = { water: 52, food: 56, meds: 32, tools: 34, fuel: 18 };
           riskScore = 22 + (h % 45);
           height = 6 + (h % 5);
@@ -1442,6 +1445,7 @@
           baseLoot = { water: 72, food: 78, meds: 22, tools: 32, fuel: (h % 3 === 0 ? 22 : 12) };
           riskScore = 28 + (h % 58);
           height = 7 + (h % 10);
+          if (!rawName) isUnnamedResOrCom = true;
         } else if (t.amenity) {
           category = `จุดบริการ (${t.amenity})`;
           displayName = rawName || `จุดบริการ: ${t.amenity}`;
