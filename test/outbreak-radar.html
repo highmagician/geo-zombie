@@ -1716,7 +1716,9 @@
         while (mapContentGroup.children.length > 0) {
           const obj = mapContentGroup.children.pop();
           obj.traverse(ch => {
-            if (ch.geometry) ch.geometry.dispose();
+            if (ch.geometry && (!ch.geometry.userData || !ch.geometry.userData.shared)) {
+              ch.geometry.dispose();
+            }
             if (ch.material) {
               if (Array.isArray(ch.material)) {
                 ch.material.forEach(m => { if (!m.userData || !m.userData.shared) m.dispose(); });
@@ -1933,67 +1935,161 @@
           mapContentGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat));
         });
 
-        // 4. Floating Category-Specific POI Icons, Tap Hitboxes & Red Zombie Danger Markers
-        const POI_ICON_META = {
-          water:      { emoji: "💧", color: "#0ea5e9", glow: "rgba(14, 165, 233, 0.55)" },
-          med:        { emoji: "💊", color: "#f43f5e", glow: "rgba(244, 63, 94, 0.55)" },
-          food:       { emoji: "🏪", color: "#f97316", glow: "rgba(249, 115, 22, 0.55)" },
-          fuel:       { emoji: "⛽", color: "#eab308", glow: "rgba(234, 179, 8, 0.55)" },
-          shop:       { emoji: "🛍️", color: "#a855f7", glow: "rgba(168, 85, 247, 0.55)" },
-          community:  { emoji: "🏫", color: "#14b8a6", glow: "rgba(20, 184, 166, 0.55)" },
-          commercial: { emoji: "🏢", color: "#f59e0b", glow: "rgba(245, 158, 11, 0.55)" },
-          house:      { emoji: "🏠", color: "#22c55e", glow: "rgba(34, 197, 94, 0.55)" },
-          building:   { emoji: "📦", color: "#fb923c", glow: "rgba(251, 146, 60, 0.55)" },
-          service:    { emoji: "📍", color: "#38bdf8", glow: "rgba(56, 189, 248, 0.55)" }
-        };
+        // 4. Floating Low-Poly 3D Models Representing Category Emojis + Tap Hitboxes + Red Zombie Markers
+        function getPoi3DAssets() {
+          if (window.__poi3dAssets) return window.__poi3dAssets;
+          const sg = (g) => { g.userData = { shared: true }; return g; };
+          const sm = (opts) => {
+            const m = new THREE.MeshStandardMaterial(opts);
+            m.userData = { shared: true };
+            return m;
+          };
 
-        if (!window.__poiMatCache) window.__poiMatCache = {};
-        function getPoiSpriteMaterial(iconType) {
-          const key = POI_ICON_META[iconType] ? iconType : "service";
-          if (window.__poiMatCache[key]) return window.__poiMatCache[key];
+          const mats = {
+            water:    sm({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.25 }),
+            red:      sm({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.4, roughness: 0.35 }),
+            white:    sm({ color: 0xf1f5f9, emissive: 0x64748b, emissiveIntensity: 0.25, roughness: 0.4 }),
+            orange:   sm({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.45, roughness: 0.4 }),
+            cream:    sm({ color: 0xfef3c7, emissive: 0x78350f, emissiveIntensity: 0.2, roughness: 0.55 }),
+            amber:    sm({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.45, roughness: 0.35 }),
+            dark:     sm({ color: 0x1e293b, emissive: 0x0f172a, emissiveIntensity: 0.2, roughness: 0.6 }),
+            purple:   sm({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.4, roughness: 0.35 }),
+            teal:     sm({ color: 0x14b8a6, emissive: 0x0f766e, emissiveIntensity: 0.35, roughness: 0.45 }),
+            green:    sm({ color: 0x22c55e, emissive: 0x15803d, emissiveIntensity: 0.35, roughness: 0.45 }),
+            roofRed:  sm({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.35, roughness: 0.5 }),
+            crate:    sm({ color: 0xd97706, emissive: 0x92400e, emissiveIntensity: 0.4, roughness: 0.5 }),
+            cyanGlow: sm({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 0.65, roughness: 0.2 })
+          };
 
-          const meta = POI_ICON_META[key];
-          const cv = document.createElement("canvas");
-          cv.width = 128;
-          cv.height = 128;
-          const ctx = cv.getContext("2d");
+          const geos = {
+            dropSphere: sg(new THREE.SphereGeometry(2.1, 12, 10)),
+            dropCone:   sg(new THREE.ConeGeometry(2.05, 3.6, 12)),
+            pillCyl:    sg(new THREE.CylinderGeometry(1.4, 1.4, 2.4, 12)),
+            pillCap:    sg(new THREE.SphereGeometry(1.4, 12, 8)),
+            shopBase:   sg(new THREE.BoxGeometry(4.6, 3.2, 3.8)),
+            shopRoof:   sg(new THREE.BoxGeometry(5.2, 0.9, 4.4)),
+            shopAwning: sg(new THREE.BoxGeometry(5.0, 0.7, 1.6)),
+            shopWin:    sg(new THREE.BoxGeometry(3.2, 1.4, 0.3)),
+            pumpBody:   sg(new THREE.BoxGeometry(3.0, 4.8, 2.2)),
+            pumpScreen: sg(new THREE.BoxGeometry(2.0, 1.4, 0.3)),
+            pumpHose:   sg(new THREE.BoxGeometry(0.6, 3.0, 0.8)),
+            bagBody:    sg(new THREE.BoxGeometry(3.8, 3.8, 2.2)),
+            bagHandle:  sg(new THREE.TorusGeometry(1.1, 0.26, 8, 16, Math.PI)),
+            schoolBody: sg(new THREE.BoxGeometry(5.2, 2.8, 3.6)),
+            schoolRoof: sg(new THREE.ConeGeometry(4.2, 2.2, 4)),
+            schoolBell: sg(new THREE.BoxGeometry(1.4, 1.8, 1.4)),
+            towerBase:  sg(new THREE.BoxGeometry(3.8, 5.8, 3.8)),
+            towerTop:   sg(new THREE.BoxGeometry(2.6, 1.6, 2.6)),
+            towerWin:   sg(new THREE.BoxGeometry(4.0, 0.55, 4.0)),
+            houseBody:  sg(new THREE.BoxGeometry(4.0, 2.8, 3.6)),
+            houseRoof:  sg(new THREE.ConeGeometry(3.5, 2.4, 4)),
+            crateBox:   sg(new THREE.BoxGeometry(4.0, 3.6, 4.0)),
+            crateTape:  sg(new THREE.BoxGeometry(4.1, 0.45, 1.1)),
+            pinHead:    sg(new THREE.SphereGeometry(1.9, 12, 10)),
+            pinTip:     sg(new THREE.ConeGeometry(1.6, 3.4, 12))
+          };
 
-          // Outer glow halo
-          const grad = ctx.createRadialGradient(64, 56, 14, 64, 56, 56);
-          grad.addColorStop(0, meta.glow);
-          grad.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, 128, 128);
+          window.__poi3dAssets = { mats, geos };
+          return window.__poi3dAssets;
+        }
 
-          // Pin pointer triangle
-          ctx.beginPath();
-          ctx.moveTo(52, 86);
-          ctx.lineTo(76, 86);
-          ctx.lineTo(64, 114);
-          ctx.closePath();
-          ctx.fillStyle = meta.color;
-          ctx.fill();
+        function createPoi3DModel(iconType, locId) {
+          const { mats, geos } = getPoi3DAssets();
+          const group = new THREE.Group();
 
-          // Dark badge circle + colored tactical ring
-          ctx.beginPath();
-          ctx.arc(64, 56, 38, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(8, 14, 22, 0.94)";
-          ctx.fill();
-          ctx.lineWidth = 5;
-          ctx.strokeStyle = meta.color;
-          ctx.stroke();
+          if (iconType === "water") {
+            // 💧 3D Teardrop
+            const bot = new THREE.Mesh(geos.dropSphere, mats.water);
+            bot.position.y = -0.7;
+            const top = new THREE.Mesh(geos.dropCone, mats.water);
+            top.position.y = 1.3;
+            group.add(bot, top);
+          } else if (iconType === "med") {
+            // 💊 3D Two-Tone Capsule Pill
+            const tilt = new THREE.Group();
+            tilt.rotation.z = Math.PI / 4;
+            const c1 = new THREE.Mesh(geos.pillCyl, mats.red);
+            c1.position.y = 1.2;
+            const s1 = new THREE.Mesh(geos.pillCap, mats.red);
+            s1.position.y = 2.4;
+            const c2 = new THREE.Mesh(geos.pillCyl, mats.white);
+            c2.position.y = -1.2;
+            const s2 = new THREE.Mesh(geos.pillCap, mats.white);
+            s2.position.y = -2.4;
+            tilt.add(c1, s1, c2, s2);
+            group.add(tilt);
+          } else if (iconType === "food") {
+            // 🏪 3D Mini Convenience Store
+            const body = new THREE.Mesh(geos.shopBase, mats.cream);
+            const roof = new THREE.Mesh(geos.shopRoof, mats.orange);
+            roof.position.y = 1.9;
+            const awning = new THREE.Mesh(geos.shopAwning, mats.red);
+            awning.position.set(0, 1.0, 2.1);
+            awning.rotation.x = 0.25;
+            const win = new THREE.Mesh(geos.shopWin, mats.cyanGlow);
+            win.position.set(0, -0.3, 1.9);
+            group.add(body, roof, awning, win);
+          } else if (iconType === "fuel") {
+            // ⛽ 3D Fuel Pump
+            const body = new THREE.Mesh(geos.pumpBody, mats.amber);
+            const screen = new THREE.Mesh(geos.pumpScreen, mats.dark);
+            screen.position.set(0, 1.1, 1.05);
+            const hose = new THREE.Mesh(geos.pumpHose, mats.dark);
+            hose.position.set(1.8, -0.2, 0);
+            group.add(body, screen, hose);
+          } else if (iconType === "shop") {
+            // 🛍️ 3D Shopping Bag
+            const bag = new THREE.Mesh(geos.bagBody, mats.purple);
+            bag.position.y = -0.4;
+            const handle = new THREE.Mesh(geos.bagHandle, mats.cream);
+            handle.position.y = 1.5;
+            group.add(bag, handle);
+          } else if (iconType === "community") {
+            // 🏫 3D Community / School Hall
+            const body = new THREE.Mesh(geos.schoolBody, mats.cream);
+            body.position.y = -0.6;
+            const roof = new THREE.Mesh(geos.schoolRoof, mats.teal);
+            roof.position.y = 1.8;
+            roof.rotation.y = Math.PI / 4;
+            const bell = new THREE.Mesh(geos.schoolBell, mats.amber);
+            bell.position.y = 2.9;
+            group.add(body, roof, bell);
+          } else if (iconType === "commercial") {
+            // 🏢 3D Mini Commercial Tower
+            const base = new THREE.Mesh(geos.towerBase, mats.amber);
+            const top = new THREE.Mesh(geos.towerTop, mats.cream);
+            top.position.y = 3.5;
+            const w1 = new THREE.Mesh(geos.towerWin, mats.cyanGlow);
+            w1.position.y = 1.2;
+            const w2 = new THREE.Mesh(geos.towerWin, mats.cyanGlow);
+            w2.position.y = -0.8;
+            group.add(base, top, w1, w2);
+          } else if (iconType === "house") {
+            // 🏠 3D Mini House
+            const body = new THREE.Mesh(geos.houseBody, mats.cream);
+            body.position.y = -0.8;
+            const roof = new THREE.Mesh(geos.houseRoof, mats.roofRed);
+            roof.position.y = 1.7;
+            roof.rotation.y = Math.PI / 4;
+            group.add(body, roof);
+          } else if (iconType === "building") {
+            // 📦 3D Supply Parcel Box
+            const box = new THREE.Mesh(geos.crateBox, mats.crate);
+            const tape = new THREE.Mesh(geos.crateTape, mats.cream);
+            tape.position.y = 1.75;
+            group.add(box, tape);
+          } else {
+            // 📍 3D Map Pin
+            const head = new THREE.Mesh(geos.pinHead, mats.red);
+            head.position.y = 1.2;
+            const tip = new THREE.Mesh(geos.pinTip, mats.red);
+            tip.position.y = -1.2;
+            tip.rotation.x = Math.PI;
+            group.add(head, tip);
+          }
 
-          // Category emoji icon
-          ctx.font = "44px system-ui, Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(meta.emoji, 64, 58);
-
-          const tex = new THREE.CanvasTexture(cv);
-          const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
-          mat.userData = { shared: true };
-          window.__poiMatCache[key] = mat;
-          return mat;
+          group.traverse(ch => { ch.userData.locId = locId; });
+          return group;
         }
 
         const hitboxGeo = new THREE.CylinderGeometry(7, 7, 16, 8);
@@ -2021,10 +2117,9 @@
           clickableTargets.push(hitbox);
 
           if (loc.hasResources) {
-            const marker = new THREE.Sprite(getPoiSpriteMaterial(loc.iconType));
-            const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 7.5;
+            const marker = createPoi3DModel(loc.iconType, loc.id);
+            const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 6.5;
             marker.position.set(pos.x, baseY, pos.z);
-            marker.scale.set(10.5, 10.5, 1);
             marker.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
             mapContentGroup.add(marker);
             animatedCrates.push(marker);
@@ -2178,10 +2273,11 @@
         const pScale = 1 + Math.sin(t * 3.5) * 0.14;
         beaconHalo.scale.set(pScale, pScale, 1);
 
-        // Bobbing category POI markers
+        // Bobbing & rotating 3D category models
         for (let i = 0; i < animatedCrates.length; i++) {
           const c = animatedCrates[i];
           c.position.y = c.userData.baseY + Math.sin(t * 2.6 + c.userData.phase) * 1.1;
+          c.rotation.y = t * 1.1 + c.userData.phase;
         }
 
         // Pulsing zombie markers
@@ -3017,9 +3113,9 @@
 
         let matchedLoc = null;
 
-        // 1. Direct 3D raycast against buildings, supply crates, and POI hitboxes
+        // 1. Direct 3D raycast against buildings, 3D POI models, and POI hitboxes
         if (clickableTargets.length > 0) {
-          const hits = dragRaycaster.intersectObjects(clickableTargets, false);
+          const hits = dragRaycaster.intersectObjects(clickableTargets, true);
           for (const h of hits) {
             const locId = h.object.userData && h.object.userData.locId;
             if (locId) {
