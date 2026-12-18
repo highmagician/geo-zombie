@@ -1935,7 +1935,7 @@
           mapContentGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(extrudeGeo, 25), bldgEdgeMat));
         });
 
-        // 4. Floating Rotating 3D Emoji Plaques + Tap Hitboxes + Red Zombie Markers
+        // 4. Floating Constant-Size 2D Emoji Sprites + Tap Hitboxes + Red Zombie Markers
         const POI_EMOJI_MAP = {
           water:      "💧",
           med:        "💊",
@@ -1949,28 +1949,10 @@
           service:    "📍"
         };
 
-        function getPoiPlaqueAssets() {
-          if (window.__poiPlaqueAssets) return window.__poiPlaqueAssets;
-          const slabGeo = new THREE.BoxGeometry(6.6, 6.6, 0.65);
-          slabGeo.userData = { shared: true };
-
-          const rimMat = new THREE.MeshStandardMaterial({
-            color: 0x334155,
-            emissive: 0x1e293b,
-            emissiveIntensity: 0.45,
-            roughness: 0.35,
-            metalness: 0.5
-          });
-          rimMat.userData = { shared: true };
-
-          window.__poiPlaqueAssets = { slabGeo, rimMat, faceMats: {} };
-          return window.__poiPlaqueAssets;
-        }
-
-        function getEmojiPlaqueMaterials(iconType) {
-          const assets = getPoiPlaqueAssets();
+        if (!window.__emojiSpriteCache) window.__emojiSpriteCache = {};
+        function getEmojiSpriteMaterial(iconType) {
           const key = POI_EMOJI_MAP[iconType] ? iconType : "service";
-          if (assets.faceMats[key]) return assets.faceMats[key];
+          if (window.__emojiSpriteCache[key]) return window.__emojiSpriteCache[key];
 
           const emoji = POI_EMOJI_MAP[key];
           const cv = document.createElement("canvas");
@@ -1978,41 +1960,29 @@
           cv.height = 128;
           const ctx = cv.getContext("2d");
 
-          // Subtle dark tactical card background with soft center glow
-          ctx.fillStyle = "#0b131e";
-          ctx.fillRect(0, 0, 128, 128);
-
-          const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 58);
-          grad.addColorStop(0, "rgba(148, 197, 235, 0.22)");
-          grad.addColorStop(1, "rgba(11, 19, 30, 0)");
+          // Soft dark radial backdrop so the emoji stands out cleanly against any building/road
+          const grad = ctx.createRadialGradient(64, 64, 12, 64, 64, 58);
+          grad.addColorStop(0, "rgba(6, 11, 18, 0.78)");
+          grad.addColorStop(0.65, "rgba(6, 11, 18, 0.42)");
+          grad.addColorStop(1, "rgba(6, 11, 18, 0)");
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, 128, 128);
 
-          ctx.strokeStyle = "rgba(100, 145, 185, 0.55)";
-          ctx.lineWidth = 4;
-          ctx.strokeRect(4, 4, 120, 120);
-
-          // Draw crisp emoji centered on the 3D plaque face
-          ctx.font = "74px system-ui, Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif";
+          ctx.font = "76px system-ui, Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(emoji, 64, 68);
 
           const tex = new THREE.CanvasTexture(cv);
-          const faceMat = new THREE.MeshBasicMaterial({ map: tex });
-          faceMat.userData = { shared: true };
-
-          // BoxGeometry material order: +X, -X, +Y, -Y, +Z (front), -Z (back)
-          const mats = [assets.rimMat, assets.rimMat, assets.rimMat, assets.rimMat, faceMat, faceMat];
-          assets.faceMats[key] = mats;
-          return mats;
-        }
-
-        function createPoi3DModel(iconType, locId) {
-          const { slabGeo } = getPoiPlaqueAssets();
-          const mesh = new THREE.Mesh(slabGeo, getEmojiPlaqueMaterials(iconType));
-          mesh.userData.locId = locId;
-          return mesh;
+          const mat = new THREE.SpriteMaterial({
+            map: tex,
+            transparent: true,
+            sizeAttenuation: false,
+            depthTest: true
+          });
+          mat.userData = { shared: true };
+          window.__emojiSpriteCache[key] = mat;
+          return mat;
         }
 
         const hitboxGeo = new THREE.CylinderGeometry(7, 7, 16, 8);
@@ -2040,9 +2010,11 @@
           clickableTargets.push(hitbox);
 
           if (loc.hasResources) {
-            const marker = createPoi3DModel(loc.iconType, loc.id);
+            const marker = new THREE.Sprite(getEmojiSpriteMaterial(loc.iconType));
             const baseY = (loc.isWater ? 4 : (loc.height || 8)) + 6.5;
             marker.position.set(pos.x, baseY, pos.z);
+            marker.scale.set(0.056, 0.056, 1); // Constant ~5.6% screen height regardless of zoom
+            marker.renderOrder = 2;
             marker.userData = { baseY, phase: (fnv1a32(loc.id) % 100) * 0.06, locId: loc.id };
             mapContentGroup.add(marker);
             animatedCrates.push(marker);
@@ -2196,11 +2168,10 @@
         const pScale = 1 + Math.sin(t * 3.5) * 0.14;
         beaconHalo.scale.set(pScale, pScale, 1);
 
-        // Bobbing & rotating 3D category models
+        // Gently bobbing constant-size 2D emoji sprites
         for (let i = 0; i < animatedCrates.length; i++) {
           const c = animatedCrates[i];
-          c.position.y = c.userData.baseY + Math.sin(t * 2.6 + c.userData.phase) * 1.1;
-          c.rotation.y = t * 1.1 + c.userData.phase;
+          c.position.y = c.userData.baseY + Math.sin(t * 2.4 + c.userData.phase) * 1.1;
         }
 
         // Pulsing zombie markers
