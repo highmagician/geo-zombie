@@ -41,11 +41,11 @@
     .app-shell {
       display: flex;
       flex-direction: column;
+      position: fixed;
+      inset: 0;
       width: 100%;
-      height: 100dvh;
-      width: 100%;
+      height: 100%;
       background: var(--bg-0);
-      position: relative;
       overflow: hidden;
     }
 
@@ -86,7 +86,7 @@
     /* Top Telemetry Bar */
     .hud-top-bar {
       position: absolute;
-      top: 8px;
+      top: 10px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 10;
@@ -99,11 +99,11 @@
       border-radius: 999px;
       backdrop-filter: blur(6px);
       font-family: var(--mono);
-      font-size: 10px;
-      letter-spacing: 0.05em;
+      font-size: 9.5px;
+      letter-spacing: 0.04em;
       color: var(--cyan);
       white-space: nowrap;
-      max-width: calc(100% - 128px);
+      max-width: calc(100% - 148px);
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -131,11 +131,10 @@
       to { opacity: 1; transform: scale(1.2); }
     }
 
-    /* Top-Left Zoom & Compass Permission Controls */
     /* Bottom-Left Action Stack (GPS Quick Button + Compass Button) */
     .hud-bottom-left-actions {
       position: absolute;
-      bottom: 10px;
+      bottom: max(16px, calc(12px + env(safe-area-inset-bottom, 0px)));
       left: 10px;
       z-index: 10;
       display: flex;
@@ -235,7 +234,7 @@
     /* Bottom-Right Actions (200m Radar Badge + Location Menu Button) */
     .hud-bottom-right-actions {
       position: absolute;
-      bottom: 10px;
+      bottom: max(16px, calc(12px + env(safe-area-inset-bottom, 0px)));
       right: 10px;
       z-index: 10;
       display: flex;
@@ -1416,27 +1415,29 @@
           baseLoot = { water: 60, food: 45, meds: 40, tools: 25, fuel: 0 };
           riskScore = 52 + (h % 36);
           height = 11 + (h % 8);
-        } else if (t.building === "apartments" || t.building === "commercial" || t.building === "retail") {
-          category = t.building === "apartments" ? "อาคารพักอาศัยสูง" : "อาคารพาณิชย์";
-          displayName = rawName || (t.building === "apartments" ? "หอพัก / อพาร์ตเมนต์" : "ตึกแถว / อาคารพาณิชย์");
-          baseLoot = { water: 55, food: 60, meds: 35, tools: 35, fuel: 15 };
+        } else if (
+          t.building === "apartments" || t.building === "commercial" || t.building === "retail" ||
+          t.building === "shophouse" || t.building === "dormitory"
+        ) {
+          category = (t.building === "apartments" || t.building === "dormitory") ? "อาคารพักอาศัยสูง" : "อาคารพาณิชย์";
+          displayName = rawName || ((t.building === "apartments" || t.building === "dormitory") ? "หอพัก / อพาร์ตเมนต์" : "ตึกแถว / อาคารพาณิชย์");
+          baseLoot = { water: 58, food: 62, meds: 38, tools: 38, fuel: 22 };
           riskScore = 60 + (h % 35);
           height = 14 + (h % 14);
-        } else if (t.building === "house" || t.building === "residential" || t.building === "detached") {
+        } else if (
+          t.building === "house" || t.building === "residential" || t.building === "detached" ||
+          t.building === "terrace" || t.building === "semidetached_house" || t.building === "bungalow"
+        ) {
           category = "บ้านพักอาศัย";
           displayName = rawName || "บ้านพักอาศัย";
-          baseLoot = { water: 48, food: 52, meds: 28, tools: 30, fuel: 0 };
+          baseLoot = { water: 52, food: 56, meds: 32, tools: 34, fuel: 18 };
           riskScore = 22 + (h % 45);
           height = 6 + (h % 5);
         } else if (t.building) {
-          // Some empty ruins have no resources so checkbox filter is meaningful
-          const hasSupplies = (h % 5) !== 0;
           category = "สิ่งปลูกสร้าง / อาคารทั่วไป";
-          displayName = rawName || `อาคารร้าง #${(h % 90) + 10}`;
-          baseLoot = hasSupplies
-            ? { water: 30, food: 35, meds: 15, tools: 40, fuel: (h % 3 === 0 ? 25 : 0) }
-            : { water: 0, food: 0, meds: 0, tools: 0, fuel: 0 };
-          riskScore = 25 + (h % 65);
+          displayName = rawName || `อาคารทั่วไป #${(h % 90) + 10}`;
+          baseLoot = { water: 72, food: 78, meds: 22, tools: 32, fuel: (h % 3 === 0 ? 22 : 12) };
+          riskScore = 28 + (h % 58);
           height = 7 + (h % 10);
         } else if (t.amenity) {
           category = `จุดบริการ (${t.amenity})`;
@@ -2256,6 +2257,8 @@
         const waterways = [];
         const locationMap = new Map();
 
+        let osmBuildingCount = 0;
+
         elements.forEach(el => {
           const tags = el.tags || {};
           const osmId = `${el.type}/${el.id}`;
@@ -2297,6 +2300,7 @@
               }
               if (loc.distance <= RADAR_RADIUS_M) {
                 locationMap.set(osmId, loc);
+                if (tags.building) osmBuildingCount++;
               }
             }
           } else if (el.type === "node" && typeof el.lat === "number" && typeof el.lon === "number") {
@@ -2306,6 +2310,11 @@
             }
           }
         });
+
+        // If OSM has roads nearby but zero buildings in 200m, add deterministic roadside buildings by road type
+        if (osmBuildingCount === 0 && roads.length > 0) {
+          generateRoadsideFallbackBuildings(roads, originLat, originLng, buildings, locationMap);
+        }
 
         // Only return empty misty void if BOTH roads and locations are empty
         if (locationMap.size === 0 && roads.length === 0) {
@@ -2319,6 +2328,83 @@
           waterways,
           locations: Array.from(locationMap.values()).sort((a, b) => a.distance - b.distance)
         };
+      }
+
+      function generateRoadsideFallbackBuildings(roads, originLat, originLng, buildings, locationMap) {
+        const majorSet = new Set(["motorway", "trunk", "primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"]);
+        const resSet = new Set(["residential", "living_street", "unclassified"]);
+        const footSet = new Set(["footway", "path", "cycleway", "steps", "pedestrian"]);
+
+        const driveRoads = roads.filter(r => !footSet.has(r.highway));
+        const candidateRoads = driveRoads.length > 0 ? driveRoads : roads;
+        const placedCenters = [];
+        const maxFallback = 12;
+
+        for (let rIdx = 0; rIdx < candidateRoads.length && placedCenters.length < maxFallback; rIdx++) {
+          const r = candidateRoads[rIdx];
+          if (!r.points || r.points.length < 2) continue;
+
+          for (let sIdx = 0; sIdx < r.points.length - 1 && placedCenters.length < maxFallback; sIdx++) {
+            const a = r.points[sIdx];
+            const b = r.points[sIdx + 1];
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const segLen = Math.hypot(dx, dz);
+            if (segLen < 14) continue;
+
+            const mx = (a.x + b.x) * 0.5;
+            const mz = (a.z + b.z) * 0.5;
+            if (Math.hypot(mx, mz) > RADAR_RADIUS_M - 15) continue;
+
+            const seedStr = `road-bldg:${Math.round(originLat * 2000)}:${Math.round(originLng * 2000)}:${rIdx}:${sIdx}`;
+            const h = fnv1a32(seedStr);
+            const side = (h % 2 === 0) ? 1 : -1;
+            const nx = -dz / segLen;
+            const nz = dx / segLen;
+            const offsetDist = (r.width || 5) * 0.5 + 8.5;
+
+            const cx = mx + nx * side * offsetDist;
+            const cz = mz + nz * side * offsetDist;
+            if (Math.hypot(cx, cz) > RADAR_RADIUS_M - 8) continue;
+
+            // Keep minimum 24m spacing between generated roadside buildings
+            if (placedCenters.some(p => Math.hypot(p.x - cx, p.z - cz) < 24)) continue;
+
+            let tags;
+            let bw = 11, bd = 10;
+            if (majorSet.has(r.highway)) {
+              tags = { building: "commercial", name: r.name ? `อาคารพาณิชย์ (${r.name})` : "ตึกแถว / อาคารพาณิชย์ริมถนน" };
+              bw = 14; bd = 11;
+            } else if (resSet.has(r.highway)) {
+              tags = { building: "house", name: r.name ? `บ้านพักอาศัย (${r.name})` : "บ้านพักอาศัยริมซอย" };
+              bw = 11; bd = 9.5;
+            } else {
+              tags = { building: "yes", name: r.name ? `อาคารทั่วไป (${r.name})` : `อาคารทั่วไปริมทาง #${(h % 89) + 10}` };
+              bw = 12; bd = 10;
+            }
+
+            const ll = metersToLatLng(cx, cz, originLat, originLng);
+            const id = `road-fallback/${h}`;
+            const loc = classifyLocation(id, tags, ll.lat, ll.lng);
+            if (loc.distance > RADAR_RADIUS_M) continue;
+
+            // Orient footprint aligned with the road segment
+            const ux = dx / segLen;
+            const uz = dz / segLen;
+            const hw = bw * 0.5;
+            const hd = bd * 0.5;
+            const footprint = [
+              { x: cx - ux * hw - nx * hd, z: cz - uz * hw - nz * hd },
+              { x: cx + ux * hw - nx * hd, z: cz + uz * hw - nz * hd },
+              { x: cx + ux * hw + nx * hd, z: cz + uz * hw + nz * hd },
+              { x: cx - ux * hw + nx * hd, z: cz - uz * hw + nz * hd }
+            ];
+
+            buildings.push({ id, footprint, height: loc.height });
+            locationMap.set(id, loc);
+            placedCenters.push({ x: cx, z: cz });
+          }
+        }
       }
 
       function generateMistyVoidMap() {
