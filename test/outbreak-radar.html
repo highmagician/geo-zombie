@@ -2210,15 +2210,18 @@
       animate();
 
       /* =====================================================================
-       * 5. OVERPASS API FETCHER (MULTI-ENDPOINT) + AUTOMATIC FALLBACK MOCK
+       * 5. OSM VECTOR TILE FETCHER (OPENFREEMAP Z14 .PBF) + OVERPASS FALLBACK
        * ===================================================================== */
       const OSM_CACHE_KEY = "outbreak_realm_osm_cache_v1";
       const OSM_CACHE_FRESH_MS = 15 * 60 * 1000; // 15 minutes fresh cache reuse
+      const VECTOR_TILE_Z = 14;
+      const VECTOR_TILE_URL = "https://tiles.openfreemap.org/planet/latest";
+      const vectorTileCache = new Map(); // "z/x/y" -> decoded layers
+
       const OVERPASS_ENDPOINTS = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter",
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+        "https://overpass.kumi.systems/api/interpreter"
       ];
 
       const CACHE_KEEP_TAGS = [
@@ -2226,10 +2229,330 @@
         "waterway", "natural", "amenity", "shop", "oneway", "lanes"
       ];
 
+      // --- Pure-JS Mapbox Vector Tile (.pbf) Decoder ---
+      function mvtReadVarint(pos) {
+        let res = 0, shift = 0;
+        while (pos.p < pos.buf.length) {
+          const b = pos.buf[pos.p++];
+          res |= (b & 0x7f) << shift;
+          if ((b & 0x80) === 0) return res >>> 0;
+          shift += 7;
+        }
+        return res >>> 0;
+      }
+      function mvtReadSVarint(pos) {
+        const v = mvtReadVarint(pos);
+        return (v & 1) ? -((v >>> 1) + 1) : (v >>> 1);
+      }
+      function mvtSkipField(pos, wt) {
+        if (wt === 0) mvtReadVarint(pos);
+        else if (wt === 1) pos.p += 8;
+        else if (wt === 2) { const l = mvtReadVarint(pos); pos.p += l; }
+        else if (wt === 5) pos.p += 4;
+      }
+      function mvtDecodeValue(buf, pos, end, td) {
+        let val = null;
+        while (pos.p < end) {
+          const tag = mvtReadVarint(pos), f = tag >>> 3, wt = tag & 7;
+          if (f === 1 && wt === 2) { const l = mvtReadVarint(pos); val = td.decode(buf.subarray(pos.p, pos.p + l)); pos.p += l; }
+          else if (f === 2 && wt === 5) { val = new DataView(buf.buffer, buf.byteOffset + pos.p, 4).getFloat32(0, true); pos.p += 4; }
+          else if (f === 3 && wt === 1) { val = new DataView(buf.buffer, buf.byteOffset + pos.p, 8).getFloat64(0, true); pos.p += 8; }
+          else if (f === 4 && wt === 0) { val = mvtReadVarint(pos); }
+          else if (f === 5 && wt === 0) { val = mvtReadVarint(pos); }
+          else if (f === 6 && wt === 0) { val = mvtReadSVarint(pos); }
+          else if (f === 7 && wt === 0) { val = mvtReadVarint(pos) !== 0; }
+          else mvtSkipField(pos, wt);
+        }
+        return val;
+      }
+      function mvtDecodeFeature(buf, pos, end) {
+        let id = 0, type = 0;
+        const tags = [], geom = [];
+        while (pos.p < end) {
+          const tag = mvtReadVarint(pos), f = tag >>> 3, wt = tag & 7;
+          if (f === 1 && wt === 0) { id = mvtReadVarint(pos); }
+          else if (f === 2 && wt === 2) { const l = mvtReadVarint(pos); const gend = pos.p + l; while (pos.p < gend) tags.push(mvtReadVarint(pos)); }
+          else if (f === 3 && wt === 0) { type = mvtReadVarint(pos); }
+          else if (f === 4 && wt === 2) { const l = mvtReadVarint(pos); const gend = pos.p + l; while (pos.p < gend) geom.push(mvtReadVarint(pos)); }
+          else mvtSkipField(pos, wt);
+        }
+        return { id, type, tags, geom };
+      }
+      function mvtDecodeLayer(buf, pos, end, td) {
+        let name = "", extent = 4096;
+        const keys = [], values = [], rawFeatures = [];
+        while (pos.p < end) {
+          const tag = mvtReadVarint(pos), f = tag >>> 3, wt = tag & 7;
+          if (f === 1 && wt === 2) { const l = mvtReadVarint(pos); name = td.decode(buf.subarray(pos.p, pos.p + l)); pos.p += l; }
+          else if (f === 2 && wt === 2) { const l = mvtReadVarint(pos); const fend = pos.p + l; rawFeatures.push(mvtDecodeFeature(buf, pos, fend)); pos.p = fend; }
+          else if (f === 3 && wt === 2) { const l = mvtReadVarint(pos); keys.push(td.decode(buf.subarray(pos.p, pos.p + l))); pos.p += l; }
+          else if (f === 4 && wt === 2) { const l = mvtReadVarint(pos); const vend = pos.p + l; values.push(mvtDecodeValue(buf, pos, vend, td)); pos.p = vend; }
+          else if (f === 5 && wt === 0) { extent = mvtReadVarint(pos); }
+          else mvtSkipField(pos, wt);
+        }
+        const features = rawFeatures.map(rf => {
+          const props = {};
+          for (let i = 0; i + 1 < rf.tags.length; i += 2) {
+            props[keys[rf.tags[i]]] = values[rf.tags[i + 1]];
+          }
+          return { id: rf.id, type: rf.type, props, geom: rf.geom };
+        });
+        return { name, extent, features };
+      }
+      function decodeMVT(arrayBuffer) {
+        const buf = new Uint8Array(arrayBuffer);
+        const pos = { buf, p: 0 };
+        const td = new TextDecoder();
+        const layers = {};
+        while (pos.p < buf.length) {
+          const tag = mvtReadVarint(pos), field = tag >>> 3, wt = tag & 7;
+          if (field === 3 && wt === 2) {
+            const len = mvtReadVarint(pos);
+            const end = pos.p + len;
+            const layer = mvtDecodeLayer(buf, pos, end, td);
+            if (layer.name) layers[layer.name] = layer;
+            pos.p = end;
+          } else mvtSkipField(pos, wt);
+        }
+        return layers;
+      }
+      function mvtDecodeGeom(geom) {
+        let x = 0, y = 0, i = 0;
+        const rings = [];
+        let cur = [];
+        while (i < geom.length) {
+          const cmdInt = geom[i++];
+          const cmd = cmdInt & 0x7, count = cmdInt >>> 3;
+          if (cmd === 1 || cmd === 2) {
+            for (let k = 0; k < count; k++) {
+              const dx = geom[i++], dy = geom[i++];
+              x += (dx & 1) ? -((dx >>> 1) + 1) : (dx >>> 1);
+              y += (dy & 1) ? -((dy >>> 1) + 1) : (dy >>> 1);
+              if (cmd === 1) {
+                if (cur.length) rings.push(cur);
+                cur = [[x, y]];
+              } else {
+                cur.push([x, y]);
+              }
+            }
+          } else if (cmd === 7) {
+            if (cur.length) { rings.push(cur); cur = []; }
+          }
+        }
+        if (cur.length) rings.push(cur);
+        return rings;
+      }
+      function mvtRingArea(ring) {
+        let a = 0;
+        for (let i = 0, n = ring.length; i < n; i++) {
+          const [x1, y1] = ring[i], [x2, y2] = ring[(i + 1) % n];
+          a += x1 * y2 - x2 * y1;
+        }
+        return a / 2;
+      }
+
+      function latLngToTileFrac(lat, lng, z) {
+        const n = 1 << z;
+        const tx = ((lng + 180) / 360) * n;
+        const latRad = lat * Math.PI / 180;
+        const ty = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+        return { tx, ty, n };
+      }
+      function tilePixelToLatLng(tileX, tileY, px, py, extent, z) {
+        const n = 1 << z;
+        const lng = ((tileX + px / extent) / n) * 360 - 180;
+        const fracY = (tileY + py / extent) / n;
+        const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * fracY))) * 180 / Math.PI;
+        return { lat, lon: lng };
+      }
+
+      async function fetchDecodedVectorTile(tx, ty, z = VECTOR_TILE_Z) {
+        const key = `${z}/${tx}/${ty}`;
+        if (vectorTileCache.has(key)) return vectorTileCache.get(key);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        try {
+          const res = await fetch(`${VECTOR_TILE_URL}/${key}.pbf`, { signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`Vector tile HTTP ${res.status}`);
+          const buf = await res.arrayBuffer();
+          const layers = decodeMVT(buf);
+          vectorTileCache.set(key, layers);
+          return layers;
+        } catch (err) {
+          clearTimeout(timer);
+          throw err;
+        }
+      }
+
+      function mapVectorRoadClass(cls, sub) {
+        if (!cls || cls === "rail" || cls === "transit" || cls === "ferry") return null;
+        if (cls === "minor") return "residential";
+        if (cls === "path") return sub || "footway";
+        if (cls === "bridge") return sub || "secondary";
+        return cls;
+      }
+
+      function mapVectorPoiTags(props) {
+        const tags = {};
+        if (props.name) tags.name = props.name;
+        if (props["name:th"]) tags["name:th"] = props["name:th"];
+        if (props["name:en"]) tags["name:en"] = props["name:en"];
+        const cls = props.class || "";
+        const sub = props.subclass || "";
+        const val = sub || cls;
+        const shopSet = new Set(["grocery", "supermarket", "convenience", "bakery", "clothing", "hardware", "electronics", "department_store", "mall", "kiosk", "shop", "chemist", "butcher", "beverages"]);
+        if (shopSet.has(cls) || shopSet.has(sub)) {
+          tags.shop = val;
+        } else {
+          tags.amenity = val || "yes";
+        }
+        return tags;
+      }
+
+      function vectorTilesToElements(tileEntries, originLat, originLng) {
+        const elements = [];
+        const maxRange = RADAR_RADIUS_M + 120; // 320m
+        let uid = 1;
+
+        for (const { tx, ty, layers } of tileEntries) {
+          if (!layers) continue;
+
+          // 1. Transportation (roads)
+          const trLayer = layers.transportation;
+          if (trLayer) {
+            const ext = trLayer.extent || 4096;
+            for (const f of trLayer.features) {
+              const highway = mapVectorRoadClass(f.props.class, f.props.subclass);
+              if (!highway) continue;
+              const rings = mvtDecodeGeom(f.geom);
+              for (const rg of rings) {
+                if (rg.length < 2) continue;
+                const geom = [];
+                let near = false;
+                for (const [px, py] of rg) {
+                  const pt = tilePixelToLatLng(tx, ty, px, py, ext, VECTOR_TILE_Z);
+                  geom.push(pt);
+                  if (!near) {
+                    const m = latLngToMeters(pt.lat, pt.lon, originLat, originLng);
+                    if (Math.abs(m.x) <= maxRange + 80 && Math.abs(m.z) <= maxRange + 80) near = true;
+                  }
+                }
+                if (!near) continue;
+                const tags = { highway };
+                if (f.props.oneway === 1) tags.oneway = "yes";
+                if (f.props.name) tags.name = f.props.name;
+                elements.push({ type: "way", id: `vr_${tx}_${ty}_${f.id || uid++}`, tags, geometry: geom });
+              }
+            }
+          }
+
+          // 2. Buildings (MultiPolygon outer rings)
+          const bLayer = layers.building;
+          if (bLayer) {
+            const ext = bLayer.extent || 4096;
+            for (const f of bLayer.features) {
+              if (f.props.hide_3d) continue;
+              const rings = mvtDecodeGeom(f.geom);
+              const levels = f.props.render_height > 0 ? String(Math.max(1, Math.round(f.props.render_height / 3.5))) : undefined;
+              let rIdx = 0;
+              for (const rg of rings) {
+                rIdx++;
+                if (rg.length < 3) continue;
+                if (mvtRingArea(rg) <= 0) continue; // skip inner holes
+                let sumX = 0, sumY = 0;
+                for (const [px, py] of rg) { sumX += px; sumY += py; }
+                const cPt = tilePixelToLatLng(tx, ty, sumX / rg.length, sumY / rg.length, ext, VECTOR_TILE_Z);
+                const cm = latLngToMeters(cPt.lat, cPt.lon, originLat, originLng);
+                if (Math.abs(cm.x) > maxRange || Math.abs(cm.z) > maxRange) continue;
+
+                const geom = rg.map(([px, py]) => tilePixelToLatLng(tx, ty, px, py, ext, VECTOR_TILE_Z));
+                const tags = { building: "yes" };
+                if (levels) tags["building:levels"] = levels;
+                elements.push({ type: "way", id: `vb_${tx}_${ty}_${f.id || 0}_${rIdx}`, tags, geometry: geom });
+              }
+            }
+          }
+
+          // 3. Water & Waterways
+          const wLayer = layers.water;
+          if (wLayer) {
+            const ext = wLayer.extent || 4096;
+            for (const f of wLayer.features) {
+              const rings = mvtDecodeGeom(f.geom);
+              for (const rg of rings) {
+                if (rg.length < 3 || mvtRingArea(rg) <= 0) continue;
+                let near = false;
+                const geom = rg.map(([px, py]) => {
+                  const pt = tilePixelToLatLng(tx, ty, px, py, ext, VECTOR_TILE_Z);
+                  if (!near) {
+                    const m = latLngToMeters(pt.lat, pt.lon, originLat, originLng);
+                    if (Math.abs(m.x) <= maxRange + 80 && Math.abs(m.z) <= maxRange + 80) near = true;
+                  }
+                  return pt;
+                });
+                if (!near) continue;
+                const tags = { natural: "water" };
+                if (f.props.name) tags.name = f.props.name;
+                elements.push({ type: "way", id: `vw_${tx}_${ty}_${f.id || uid++}`, tags, geometry: geom });
+              }
+            }
+          }
+          const wwLayer = layers.waterway;
+          if (wwLayer) {
+            const ext = wwLayer.extent || 4096;
+            for (const f of wwLayer.features) {
+              const rings = mvtDecodeGeom(f.geom);
+              for (const rg of rings) {
+                if (rg.length < 2) continue;
+                let near = false;
+                const geom = rg.map(([px, py]) => {
+                  const pt = tilePixelToLatLng(tx, ty, px, py, ext, VECTOR_TILE_Z);
+                  if (!near) {
+                    const m = latLngToMeters(pt.lat, pt.lon, originLat, originLng);
+                    if (Math.abs(m.x) <= maxRange + 80 && Math.abs(m.z) <= maxRange + 80) near = true;
+                  }
+                  return pt;
+                });
+                if (!near) continue;
+                const tags = { waterway: f.props.class || "canal" };
+                if (f.props.name) tags.name = f.props.name;
+                if (f.props["name:th"]) tags["name:th"] = f.props["name:th"];
+                elements.push({ type: "way", id: `vww_${tx}_${ty}_${f.id || uid++}`, tags, geometry: geom });
+              }
+            }
+          }
+
+          // 4. POIs
+          const poiLayer = layers.poi;
+          if (poiLayer) {
+            const ext = poiLayer.extent || 4096;
+            for (const f of poiLayer.features) {
+              const rings = mvtDecodeGeom(f.geom);
+              for (const rg of rings) {
+                for (const [px, py] of rg) {
+                  const pt = tilePixelToLatLng(tx, ty, px, py, ext, VECTOR_TILE_Z);
+                  const m = latLngToMeters(pt.lat, pt.lon, originLat, originLng);
+                  if (Math.hypot(m.x, m.z) > RADAR_RADIUS_M + 20) continue;
+                  elements.push({
+                    type: "node",
+                    id: `vp_${tx}_${ty}_${f.id || uid++}`,
+                    lat: pt.lat,
+                    lon: pt.lon,
+                    tags: mapVectorPoiTags(f.props)
+                  });
+                }
+              }
+            }
+          }
+        }
+        return elements;
+      }
+
       function saveOsmCache(lat, lng, elements) {
         try {
           const hasRoads = elements.some(el => el.tags && el.tags.highway);
-          if (!hasRoads) return; // Never overwrite cache with roadless/partial Overpass responses
+          if (!hasRoads) return; // Never overwrite cache with roadless/partial responses
           const slim = elements.map(el => {
             const tags = {};
             if (el.tags) {
@@ -2272,50 +2595,68 @@
         }
       }
 
-      async function fetchOverpassMap(lat, lng) {
-        // Fetch 320m bbox tile so player can walk ~120m without re-querying Overpass
+      async function fetchOverpassFallback(lat, lng) {
         const mapRadius = RADAR_RADIUS_M + 120;
         const dLat = mapRadius / 110540;
         const dLng = mapRadius / (111320 * Math.cos(lat * Math.PI / 180));
-        const s = (lat - dLat).toFixed(5);
-        const n = (lat + dLat).toFixed(5);
-        const w = (lng - dLng).toFixed(5);
-        const e = (lng + dLng).toFixed(5);
-
-        // Global [bbox] + `out geom qt` is 5-10x faster on Overpass than multiple `around:` scans
+        const s = (lat - dLat).toFixed(5), n = (lat + dLat).toFixed(5);
+        const w = (lng - dLng).toFixed(5), e = (lng + dLng).toFixed(5);
         const query = `[out:json][timeout:10][bbox:${s},${w},${n},${e}];(way["highway"];way["building"];way["waterway"];way["natural"="water"];node["amenity"];node["shop"];);out geom qt;`;
 
         const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
         const attempts = OVERPASS_ENDPOINTS.map((endpoint, idx) => {
           const controller = controllers[idx];
-          const timer = setTimeout(() => controller.abort(), 11000);
+          const timer = setTimeout(() => controller.abort(), 10000);
           return fetch(endpoint, {
             method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
-            },
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
             body: "data=" + encodeURIComponent(query),
             signal: controller.signal
-          })
-            .then(async (res) => {
-              clearTimeout(timer);
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              const text = await res.text();
-              if (!text.trim().startsWith("{")) throw new Error("Non-JSON response");
-              const data = JSON.parse(text);
-              if (!Array.isArray(data.elements) || data.elements.length === 0) throw new Error("Empty OSM response");
-              // Abort remaining slower mirrors once we have a winner
-              controllers.forEach((c, j) => { if (j !== idx) c.abort(); });
-              return data.elements;
-            })
-            .catch((err) => {
-              clearTimeout(timer);
-              throw err;
-            });
+          }).then(async (res) => {
+            clearTimeout(timer);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!Array.isArray(data.elements) || data.elements.length === 0) throw new Error("Empty OSM response");
+            controllers.forEach((c, j) => { if (j !== idx) c.abort(); });
+            return data.elements;
+          }).catch((err) => { clearTimeout(timer); throw err; });
         });
+        return Promise.any(attempts);
+      }
 
+      async function fetchOverpassMap(lat, lng) {
+        // 1. Primary: OpenFreeMap OSM Vector Tiles (z14 .pbf) - ~300ms, no rate limit
         try {
-          const elements = await Promise.any(attempts);
+          const { tx, ty } = latLngToTileFrac(lat, lng, VECTOR_TILE_Z);
+          const baseX = Math.floor(tx), baseY = Math.floor(ty);
+          const fx = tx - baseX, fy = ty - baseY;
+          const dxList = [0];
+          if (fx < 0.16) dxList.push(-1); else if (fx > 0.84) dxList.push(1);
+          const dyList = [0];
+          if (fy < 0.16) dyList.push(-1); else if (fy > 0.84) dyList.push(1);
+
+          const coords = [];
+          for (const dx of dxList) {
+            for (const dy of dyList) {
+              coords.push({ tx: baseX + dx, ty: baseY + dy });
+            }
+          }
+
+          const tileEntries = await Promise.all(
+            coords.map(async (c) => ({ tx: c.tx, ty: c.ty, layers: await fetchDecodedVectorTile(c.tx, c.ty, VECTOR_TILE_Z) }))
+          );
+          const elements = vectorTilesToElements(tileEntries, lat, lng);
+          if (elements.length > 0) {
+            saveOsmCache(lat, lng, elements);
+            return parseOverpassElements(elements, lat, lng, "LIVE OSM");
+          }
+        } catch (vecErr) {
+          console.warn("Vector tile fetch failed, trying Overpass fallback:", vecErr);
+        }
+
+        // 2. Secondary Fallback: Overpass API mirrors
+        try {
+          const elements = await fetchOverpassFallback(lat, lng);
           saveOsmCache(lat, lng, elements);
           return parseOverpassElements(elements, lat, lng, "LIVE OSM");
         } catch (err) {
