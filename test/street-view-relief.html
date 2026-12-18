@@ -349,6 +349,12 @@
     <canvas id="radar" width="256" height="256"></canvas>
   </div>
 
+  <div style="position:fixed;right:12px;bottom:4px;z-index:15;font-size:10px;color:rgba(203,213,225,0.65);pointer-events:auto;text-shadow:0 1px 3px rgba(0,0,0,0.8);">
+    <a href="https://openfreemap.org" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">OpenFreeMap</a> ·
+    <a href="https://openmaptiles.org" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">© OpenMapTiles</a> ·
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">© OSM</a>
+  </div>
+
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script>
     // =========================================================
@@ -360,13 +366,16 @@
       label: 'ซอยอิสรภาพ 33 (ตัวอย่าง)'
     };
 
+    const VECTOR_TILE_ZOOM = 14;
+    const VECTOR_TILE_URL_TEMPLATE = 'https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf';
+
     const OVERPASS_ENDPOINTS = [
       'https://overpass-api.de/api/interpreter',
       'https://overpass.kumi.systems/api/interpreter',
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ];
 
-    const CACHE_KEY = 'geo_zombie_osm_cache_v3';
+    const CACHE_KEY = 'geo_zombie_osm_vector_cache_v1';
     const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
     const LAST_LOCATION_KEY = 'geo_zombie_last_location_v1';
 
@@ -2674,6 +2683,583 @@
           localStorage.setItem(CACHE_KEY, JSON.stringify(entries.slice(0, 2)));
         } catch (__) {}
       }
+    }
+
+    // =========================================================
+    // 4b. OSM Vector Tiles (OpenFreeMap MVT .pbf z14) + Built-in Protobuf Decoder
+    // =========================================================
+    const vectorTileCache = new Map(); // "z/x/y" -> decoded layers
+    const utf8Decoder = new TextDecoder('utf-8');
+
+    function decodeMVT(buf) {
+      const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const len = bytes.length;
+
+      function readVarint(state) {
+        let val = 0;
+        let shift = 0;
+        let mult = 1;
+        while (state.p < state.end) {
+          const b = bytes[state.p++];
+          if (shift < 28) {
+            val |= (b & 0x7f) << shift;
+            shift += 7;
+            mult *= 128;
+          } else {
+            val += (b & 0x7f) * mult;
+            mult *= 128;
+          }
+          if (b < 0x80) break;
+        }
+        return val >>> 0 === val ? val : val;
+      }
+
+      function readVarint64Signed(state) {
+        let lo = 0;
+        let hi = 0;
+        let i = 0;
+        while (state.p < state.end) {
+          const b = bytes[state.p++];
+          const low7 = b & 0x7f;
+          if (i < 4) {
+            lo |= low7 << (i * 7);
+          } else if (i === 4) {
+            lo |= (low7 & 0x0f) << 28;
+            hi |= low7 >>> 4;
+          } else if (i < 9) {
+            hi |= low7 << ((i - 4) * 7 - 4);
+          }
+          i++;
+          if (b < 0x80) break;
+        }
+        return hi * 4294967296 + (lo >>> 0);
+      }
+
+      function zigzag32(n) {
+        return (n >>> 1) ^ -(n & 1);
+      }
+
+      function skipField(state, wireType) {
+        if (wireType === 0) readVarint(state);
+        else if (wireType === 1) state.p += 8;
+        else if (wireType === 2) {
+          const l = readVarint(state);
+          state.p += l;
+        } else if (wireType === 5) state.p += 4;
+        else state.p = state.end;
+      }
+
+      function readPackedUint32(endPos, state) {
+        const out = [];
+        while (state.p < endPos) out.push(readVarint(state) >>> 0);
+        return out;
+      }
+
+      function readValue(start, end) {
+        const st = { p: start, end };
+        let val = null;
+        while (st.p < st.end) {
+          const tag = readVarint(st);
+          const field = tag >>> 3;
+          const wt = tag & 7;
+          if (field === 1 && wt === 2) {
+            const l = readVarint(st);
+            val = utf8Decoder.decode(bytes.subarray(st.p, st.p + l));
+            st.p += l;
+          } else if (field === 2 && wt === 5) {
+            val = dv.getFloat32(st.p, true);
+            st.p += 4;
+          } else if (field === 3 && wt === 1) {
+            val = dv.getFloat64(st.p, true);
+            st.p += 8;
+          } else if (field === 4 && wt === 0) {
+            val = readVarint64Signed(st);
+          } else if (field === 5 && wt === 0) {
+            val = readVarint(st);
+          } else if (field === 6 && wt === 0) {
+            const v = readVarint(st);
+            val = (v % 2 === 0) ? (v / 2) : -((v + 1) / 2);
+          } else if (field === 7 && wt === 0) {
+            val = readVarint(st) !== 0;
+          } else {
+            skipField(st, wt);
+          }
+        }
+        return val;
+      }
+
+      function decodeGeom(geomInts, type) {
+        const rings = [];
+        let ring = null;
+        let x = 0;
+        let y = 0;
+        let i = 0;
+        const n = geomInts.length;
+        while (i < n) {
+          const cmdInt = geomInts[i++];
+          const cmd = cmdInt & 0x7;
+          const count = cmdInt >>> 3;
+          if (cmd === 1) {
+            for (let c = 0; c < count && i + 1 < n; c++) {
+              x += zigzag32(geomInts[i++]);
+              y += zigzag32(geomInts[i++]);
+              if (type === 1) {
+                rings.push([[x, y]]);
+              } else {
+                ring = [[x, y]];
+                rings.push(ring);
+              }
+            }
+          } else if (cmd === 2) {
+            for (let c = 0; c < count && i + 1 < n; c++) {
+              x += zigzag32(geomInts[i++]);
+              y += zigzag32(geomInts[i++]);
+              if (ring) ring.push([x, y]);
+            }
+          } else if (cmd === 7) {
+            if (ring && ring.length > 0) {
+              const f = ring[0];
+              const l = ring[ring.length - 1];
+              if (f[0] !== l[0] || f[1] !== l[1]) ring.push([f[0], f[1]]);
+            }
+          }
+        }
+        return rings;
+      }
+
+      function readFeature(start, end) {
+        const st = { p: start, end };
+        let id = 0;
+        let type = 0;
+        let tagInts = null;
+        let geomInts = null;
+        while (st.p < st.end) {
+          const tag = readVarint(st);
+          const field = tag >>> 3;
+          const wt = tag & 7;
+          if (field === 1 && wt === 0) {
+            id = readVarint(st);
+          } else if (field === 2 && wt === 2) {
+            const l = readVarint(st);
+            tagInts = readPackedUint32(st.p + l, st);
+          } else if (field === 3 && wt === 0) {
+            type = readVarint(st);
+          } else if (field === 4 && wt === 2) {
+            const l = readVarint(st);
+            geomInts = readPackedUint32(st.p + l, st);
+          } else {
+            skipField(st, wt);
+          }
+        }
+        return { id, type, tagInts, geomInts };
+      }
+
+      function readLayer(start, end) {
+        const st = { p: start, end };
+        let name = '';
+        let extent = 4096;
+        const keys = [];
+        const values = [];
+        const rawFeatures = [];
+        while (st.p < st.end) {
+          const tag = readVarint(st);
+          const field = tag >>> 3;
+          const wt = tag & 7;
+          if (field === 1 && wt === 2) {
+            const l = readVarint(st);
+            name = utf8Decoder.decode(bytes.subarray(st.p, st.p + l));
+            st.p += l;
+          } else if (field === 2 && wt === 2) {
+            const l = readVarint(st);
+            rawFeatures.push(readFeature(st.p, st.p + l));
+            st.p += l;
+          } else if (field === 3 && wt === 2) {
+            const l = readVarint(st);
+            keys.push(utf8Decoder.decode(bytes.subarray(st.p, st.p + l)));
+            st.p += l;
+          } else if (field === 4 && wt === 2) {
+            const l = readVarint(st);
+            values.push(readValue(st.p, st.p + l));
+            st.p += l;
+          } else if (field === 5 && wt === 0) {
+            extent = readVarint(st) || 4096;
+          } else {
+            skipField(st, wt);
+          }
+        }
+        const features = [];
+        for (const rf of rawFeatures) {
+          if (!rf.geomInts || rf.geomInts.length === 0) continue;
+          const props = {};
+          if (rf.tagInts) {
+            for (let i = 0; i + 1 < rf.tagInts.length; i += 2) {
+              const k = keys[rf.tagInts[i]];
+              if (k !== undefined) props[k] = values[rf.tagInts[i + 1]];
+            }
+          }
+          features.push({
+            id: rf.id,
+            type: rf.type,
+            props,
+            rings: decodeGeom(rf.geomInts, rf.type)
+          });
+        }
+        return { name, extent, features };
+      }
+
+      const layers = {};
+      const root = { p: 0, end: len };
+      while (root.p < root.end) {
+        const tag = readVarint(root);
+        const field = tag >>> 3;
+        const wt = tag & 7;
+        if (field === 3 && wt === 2) {
+          const l = readVarint(root);
+          const layer = readLayer(root.p, root.p + l);
+          if (layer.name) layers[layer.name] = layer;
+          root.p += l;
+        } else {
+          skipField(root, wt);
+        }
+      }
+      return layers;
+    }
+
+    function lonLatToTileXY(lon, lat, z) {
+      const n = 1 << z;
+      const tx = Math.floor(((lon + 180) / 360) * n);
+      const latRad = (lat * Math.PI) / 180;
+      const ty = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+      return { tx, ty };
+    }
+
+    function tilePxToLatLon(tx, ty, z, px, py, extent) {
+      const n = 1 << z;
+      const lon = ((tx + px / extent) / n) * 360 - 180;
+      const mercY = Math.PI * (1 - (2 * (ty + py / extent)) / n);
+      const lat = (180 / Math.PI) * Math.atan(Math.sinh(mercY));
+      return { lat, lon };
+    }
+
+    async function maybeGunzipBytes(bytes) {
+      if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        const ab = await new Response(stream).arrayBuffer();
+        return new Uint8Array(ab);
+      }
+      return bytes;
+    }
+
+    async function fetchVectorTile(z, tx, ty) {
+      const key = `${z}/${tx}/${ty}`;
+      if (vectorTileCache.has(key)) return vectorTileCache.get(key);
+
+      const url = VECTOR_TILE_URL_TEMPLATE
+        .replace('{z}', z)
+        .replace('{x}', tx)
+        .replace('{y}', ty);
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (res.status === 204 || res.status === 404) {
+          const empty = {};
+          vectorTileCache.set(key, empty);
+          return empty;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rawBytes = new Uint8Array(await res.arrayBuffer());
+        const pbfBytes = await maybeGunzipBytes(rawBytes);
+        const layers = decodeMVT(pbfBytes);
+        // Keep up to 16 decoded z14 tiles in memory (~40 km² cached!)
+        if (vectorTileCache.size >= 16) {
+          const oldestKey = vectorTileCache.keys().next().value;
+          vectorTileCache.delete(oldestKey);
+        }
+        vectorTileCache.set(key, layers);
+        return layers;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function ringSignedArea(ring) {
+      let a = 0;
+      for (let i = 0; i < ring.length - 1; i++) {
+        a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+      }
+      return a * 0.5;
+    }
+
+    function mapOpenMapTilesPoiTags(props) {
+      const name = props['name:th'] || props.name || props['name:latin'] || props['name:en'] || '';
+      const cls = String(props.class || '').toLowerCase();
+      const sub = String(props.subclass || cls).toLowerCase();
+      const tags = {};
+      if (name) tags.name = name;
+
+      if (sub === 'bus_stop' || cls === 'bus') {
+        tags.highway = 'bus_stop';
+      } else if (sub === 'place_of_worship' || cls === 'place_of_worship') {
+        tags.amenity = 'place_of_worship';
+      } else if (['hospital', 'clinic', 'doctors', 'dentist', 'pharmacy'].includes(sub) || cls === 'hospital') {
+        tags.amenity = sub === 'hospital' || cls === 'hospital' ? 'hospital' : sub;
+      } else if (['school', 'university', 'college', 'kindergarten'].includes(sub) || cls === 'school' || cls === 'college') {
+        tags.amenity = ['school', 'university', 'college', 'kindergarten'].includes(sub) ? sub : cls;
+      } else if (['cafe', 'restaurant', 'fast_food', 'food_court', 'bar', 'pub', 'bank', 'atm', 'fuel', 'police', 'post_office', 'marketplace', 'parking', 'toilets', 'library', 'cinema', 'theatre'].includes(sub)) {
+        tags.amenity = sub;
+      } else if (cls === 'lodging' || ['hotel', 'hostel', 'motel', 'guest_house', 'museum', 'attraction'].includes(sub)) {
+        tags.tourism = ['hotel', 'hostel', 'motel', 'guest_house', 'museum', 'attraction'].includes(sub) ? sub : 'hotel';
+      } else if (cls === 'park' || ['park', 'garden', 'playground', 'stadium', 'sports_centre'].includes(sub)) {
+        tags.leisure = sub || 'park';
+      } else if (cls === 'shop' || cls === 'grocery' || cls === 'clothing_store' || cls === 'alcohol_shop' || cls === 'laundry' || ['convenience', 'supermarket', 'mall', 'department_store', 'bakery', 'clothes', 'beauty', 'hairdresser', 'electronics', 'mobile_phone', 'hardware', 'books', 'kiosk'].includes(sub)) {
+        tags.shop = sub || 'convenience';
+      } else if (sub) {
+        tags.amenity = sub;
+      }
+      return tags;
+    }
+
+    async function fetchOsmVectorArea(lat, lon, radius = 240) {
+      const z = VECTOR_TILE_ZOOM;
+      const marginMeters = radius + 48;
+      const dLat = marginMeters / 110540;
+      const dLon = marginMeters / (111320 * Math.cos((lat * Math.PI) / 180) || 1);
+      const minLat = lat - dLat;
+      const maxLat = lat + dLat;
+      const minLon = lon - dLon;
+      const maxLon = lon + dLon;
+
+      const tMin = lonLatToTileXY(minLon, maxLat, z);
+      const tMax = lonLatToTileXY(maxLon, minLat, z);
+      const tileCoords = [];
+      for (let tx = tMin.tx; tx <= tMax.tx; tx++) {
+        for (let ty = tMin.ty; ty <= tMax.ty; ty++) {
+          tileCoords.push({ tx, ty });
+        }
+      }
+
+      const decodedTiles = await Promise.all(
+        tileCoords.map(async ({ tx, ty }) => ({ tx, ty, layers: await fetchVectorTile(z, tx, ty) }))
+      );
+
+      const elements = [];
+      let synthId = 1;
+      const seenBuildingKeys = new Set();
+      const roadNameLines = [];
+      const roadElements = [];
+
+      const inBbox = (pt) => pt.lat >= minLat && pt.lat <= maxLat && pt.lon >= minLon && pt.lon <= maxLon;
+      const ringTouchesBbox = (geom) => {
+        let gMinLat = Infinity, gMaxLat = -Infinity, gMinLon = Infinity, gMaxLon = -Infinity;
+        for (const p of geom) {
+          if (p.lat < gMinLat) gMinLat = p.lat;
+          if (p.lat > gMaxLat) gMaxLat = p.lat;
+          if (p.lon < gMinLon) gMinLon = p.lon;
+          if (p.lon > gMaxLon) gMaxLon = p.lon;
+        }
+        return !(gMaxLat < minLat || gMinLat > maxLat || gMaxLon < minLon || gMinLon > maxLon);
+      };
+
+      const projectRing = (ring, tx, ty, extent) =>
+        ring.map(([px, py]) => tilePxToLatLon(tx, ty, z, px, py, extent));
+
+      // Pass A: Collect road names from transportation_name first so we can label transportation ways
+      for (const { tx, ty, layers } of decodedTiles) {
+        const tn = layers.transportation_name;
+        if (!tn) continue;
+        for (const feat of tn.features) {
+          const name = feat.props['name:th'] || feat.props.name || feat.props['name:latin'] || feat.props['name:en'];
+          if (!name) continue;
+          for (const ring of feat.rings) {
+            if (ring.length < 2) continue;
+            const geom = projectRing(ring, tx, ty, tn.extent);
+            if (!ringTouchesBbox(geom)) continue;
+            const mid = geom[Math.floor(geom.length / 2)];
+            roadNameLines.push({ name: String(name), cls: feat.props.class || '', mid, geom });
+          }
+        }
+      }
+
+      // Pass B: Convert all relevant OpenMapTiles layers to Overpass-compatible elements
+      for (const { tx, ty, layers } of decodedTiles) {
+        // 1. Buildings
+        const bLayer = layers.building;
+        if (bLayer) {
+          for (const feat of bLayer.features) {
+            if (feat.type !== 3 || feat.props.hide_3d) continue;
+            const outerRings = [];
+            for (const r of feat.rings) {
+              if (r.length >= 4 && ringSignedArea(r) > 0) outerRings.push(r);
+            }
+            if (outerRings.length === 0 && feat.rings.length > 0) {
+              // Fallback if encoder didn't follow CW winding
+              let bestR = feat.rings[0], bestA = Math.abs(ringSignedArea(bestR));
+              for (let i = 1; i < feat.rings.length; i++) {
+                const a = Math.abs(ringSignedArea(feat.rings[i]));
+                if (a > bestA) { bestA = a; bestR = feat.rings[i]; }
+              }
+              if (bestR.length >= 4) outerRings.push(bestR);
+            }
+            for (const r of outerRings) {
+              const geom = projectRing(r, tx, ty, bLayer.extent);
+              if (!ringTouchesBbox(geom)) continue;
+              let cLat = 0, cLon = 0;
+              const cnt = geom.length - 1;
+              for (let i = 0; i < cnt; i++) { cLat += geom[i].lat; cLon += geom[i].lon; }
+              cLat /= cnt; cLon /= cnt;
+              const bKey = `${Math.round(cLat * 50000)},${Math.round(cLon * 50000)}`;
+              if (seenBuildingKeys.has(bKey)) continue;
+              seenBuildingKeys.add(bKey);
+
+              const tags = { building: feat.props.class || 'yes' };
+              if (typeof feat.props.render_height === 'number' && feat.props.render_height > 0) {
+                tags.height = String(feat.props.render_height);
+              }
+              elements.push({ type: 'way', id: feat.id || synthId++, tags, geometry: geom });
+            }
+          }
+        }
+
+        // 2. Transportation (Roads, Alleys, Bridges, Footpaths)
+        const tLayer = layers.transportation;
+        if (tLayer) {
+          for (const feat of tLayer.features) {
+            if (feat.type !== 2) continue;
+            const cls = String(feat.props.class || '').toLowerCase();
+            if (['rail', 'transit', 'ferry', 'aerialway', 'raceway'].includes(cls)) continue;
+            const sub = String(feat.props.subclass || '').toLowerCase();
+            let highway = cls;
+            if (cls === 'minor' || cls === 'track') highway = 'residential';
+            else if (cls === 'busway') highway = 'secondary';
+            else if (cls === 'path') {
+              if (sub === 'steps') highway = 'steps';
+              else if (sub === 'cycleway') highway = 'cycleway';
+              else highway = 'footway';
+            }
+            if (!highway) continue;
+
+            for (const r of feat.rings) {
+              if (r.length < 2) continue;
+              const geom = projectRing(r, tx, ty, tLayer.extent);
+              if (!ringTouchesBbox(geom)) continue;
+              const tags = { highway };
+              if (feat.props.brunnel === 'bridge') tags.bridge = 'yes';
+              if (feat.props.layer !== undefined) tags.layer = String(feat.props.layer);
+              if (feat.props.oneway === 1 || feat.props.oneway === -1) tags.oneway = 'yes';
+              const roadEl = { type: 'way', id: feat.id || synthId++, tags, geometry: geom };
+              roadElements.push(roadEl);
+              elements.push(roadEl);
+            }
+          }
+        }
+
+        // 3. Water polygons (rivers, ponds, canals)
+        const wLayer = layers.water;
+        if (wLayer) {
+          for (const feat of wLayer.features) {
+            if (feat.type !== 3) continue;
+            for (const r of feat.rings) {
+              if (r.length < 4 || ringSignedArea(r) <= 0) continue;
+              const geom = projectRing(r, tx, ty, wLayer.extent);
+              if (!ringTouchesBbox(geom)) continue;
+              elements.push({
+                type: 'way',
+                id: feat.id || synthId++,
+                tags: { natural: 'water', water: feat.props.class || 'river' },
+                geometry: geom
+              });
+            }
+          }
+        }
+
+        // 4. Waterways (canals, streams, khlongs)
+        const wwLayer = layers.waterway;
+        if (wwLayer) {
+          for (const feat of wwLayer.features) {
+            if (feat.type !== 2) continue;
+            for (const r of feat.rings) {
+              if (r.length < 2) continue;
+              const geom = projectRing(r, tx, ty, wwLayer.extent);
+              if (!ringTouchesBbox(geom)) continue;
+              const tags = { waterway: feat.props.class || 'canal' };
+              const wName = feat.props['name:th'] || feat.props.name;
+              if (wName) tags.name = String(wName);
+              elements.push({ type: 'way', id: feat.id || synthId++, tags, geometry: geom });
+            }
+          }
+        }
+
+        // 5. Parks, Landcover & Landuse
+        for (const lname of ['park', 'landcover', 'landuse']) {
+          const lLayer = layers[lname];
+          if (!lLayer) continue;
+          for (const feat of lLayer.features) {
+            if (feat.type !== 3) continue;
+            const cls = String(feat.props.class || '').toLowerCase();
+            let tags = null;
+            if (lname === 'park') tags = { leisure: 'park' };
+            else if (lname === 'landcover' && ['grass', 'wood', 'wetland'].includes(cls)) {
+              tags = cls === 'wood' ? { natural: 'wood' } : { landuse: 'grass' };
+            } else if (lname === 'landuse' && ['park', 'cemetery', 'stadium', 'pitch', 'playground', 'school', 'university', 'hospital', 'residential', 'commercial', 'retail', 'industrial'].includes(cls)) {
+              tags = { landuse: cls };
+            }
+            if (!tags) continue;
+            for (const r of feat.rings) {
+              if (r.length < 4 || ringSignedArea(r) <= 0) continue;
+              const geom = projectRing(r, tx, ty, lLayer.extent);
+              if (!ringTouchesBbox(geom)) continue;
+              elements.push({ type: 'way', id: feat.id || synthId++, tags, geometry: geom });
+            }
+          }
+        }
+
+        // 6. POIs (Shops, 7-Eleven, Cafés, Temples, Schools, Hospitals, Bus Stops)
+        const pLayer = layers.poi;
+        if (pLayer) {
+          for (const feat of pLayer.features) {
+            if (feat.type !== 1) continue;
+            for (const r of feat.rings) {
+              if (!r[0]) continue;
+              const pt = tilePxToLatLon(tx, ty, z, r[0][0], r[0][1], pLayer.extent);
+              if (!inBbox(pt)) continue;
+              const tags = mapOpenMapTilesPoiTags(feat.props);
+              if (Object.keys(tags).length > 0) {
+                elements.push({ type: 'node', id: feat.id || synthId++, lat: pt.lat, lon: pt.lon, tags });
+              }
+            }
+          }
+        }
+      }
+
+      // Pass C: Attach Thai/English road names from transportation_name to matching road segments
+      if (roadNameLines.length > 0 && roadElements.length > 0) {
+        const cosLat = Math.cos((lat * Math.PI) / 180) || 1;
+        for (const rEl of roadElements) {
+          if (rEl.tags.name) continue;
+          const mid = rEl.geometry[Math.floor(rEl.geometry.length / 2)];
+          let bestName = null;
+          let bestDistSq = 24 * 24; // within 24m
+          for (const rn of roadNameLines) {
+            for (let i = 0; i < rn.geom.length; i++) {
+              const p = rn.geom[i];
+              const dy = (p.lat - mid.lat) * 110540;
+              const dx = (p.lon - mid.lon) * 111320 * cosLat;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestName = rn.name;
+              }
+            }
+          }
+          if (bestName) rEl.tags.name = bestName;
+        }
+      }
+
+      return { elements, source: 'osm-vector' };
     }
 
     async function fetchOverpass(lat, lon, radius = 240) {
@@ -5020,12 +5606,24 @@ out geom;`;
       }
 
       state.isFetching = true;
-      setStatus(`กำลังโหลดข้อมูล 3D: ${label}...`, 'warn');
+      setStatus(`กำลังโหลด OSM Vector: ${label}...`, 'warn');
 
       try {
-        const data = await fetchOverpass(lat, lon, 240);
+        let data;
+        let sourceTag = 'OSM Vector';
+        try {
+          data = await fetchOsmVectorArea(lat, lon, 240);
+          if (!data || !data.elements || data.elements.length === 0) {
+            throw new Error('Vector tile empty');
+          }
+        } catch (vecErr) {
+          console.warn('OSM Vector failed, falling back to Overpass:', vecErr);
+          setStatus(`กำลังโหลด Overpass (สำรอง): ${label}...`, 'warn');
+          data = await fetchOverpass(lat, lon, 240);
+          sourceTag = 'Overpass';
+        }
         saveCachedOSM(lat, lon, data);
-        applyLoadedData(data, `${label} • พร้อมสำรวจ (Cached)`);
+        applyLoadedData(data, `${label} • ${sourceTag}`);
       } catch (err) {
         setStatus(`โหลดไม่สำเร็จ (${err.message}) — ใช้ข้อมูลเดิม`, 'warn');
       } finally {
