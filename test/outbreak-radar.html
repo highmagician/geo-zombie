@@ -2138,6 +2138,7 @@
        * 5. OVERPASS API FETCHER (MULTI-ENDPOINT) + AUTOMATIC FALLBACK MOCK
        * ===================================================================== */
       const OSM_CACHE_KEY = "outbreak_realm_osm_cache_v1";
+      const OSM_CACHE_FRESH_MS = 15 * 60 * 1000; // 15 minutes fresh cache reuse
       const OVERPASS_ENDPOINTS = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
@@ -2177,14 +2178,16 @@
         }
       }
 
-      function loadOsmCache(lat, lng) {
+      function loadOsmCache(lat, lng, maxDist = 450) {
         try {
           const raw = localStorage.getItem(OSM_CACHE_KEY);
           if (!raw) return null;
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.elements) || parsed.elements.length === 0) return null;
           const dist = haversineMeters(lat, lng, parsed.lat, parsed.lng);
-          if (dist > 450) return null;
+          if (dist > maxDist) return null;
+          parsed.dist = dist;
+          parsed.isFresh = (Date.now() - (parsed.ts || 0)) < OSM_CACHE_FRESH_MS;
           return parsed;
         } catch (_) {
           return null;
@@ -2192,19 +2195,26 @@
       }
 
       async function fetchOverpassMap(lat, lng) {
-        const mapRadius = RADAR_RADIUS_M + 60;
-        // Use fast way/node selectors (avoid nwr relations with `out geom;` which cause Overpass timeouts)
-        const query = `[out:json][timeout:18];(way["highway"](around:${mapRadius},${lat},${lng});way["building"](around:${mapRadius},${lat},${lng});way["waterway"](around:${mapRadius},${lat},${lng});way["natural"="water"](around:${mapRadius},${lat},${lng});node["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});node["shop"](around:${RADAR_RADIUS_M},${lat},${lng});way["amenity"](around:${RADAR_RADIUS_M},${lat},${lng});way["shop"](around:${RADAR_RADIUS_M},${lat},${lng}););out geom;`;
+        // Fetch 320m bbox tile so player can walk ~120m without re-querying Overpass
+        const mapRadius = RADAR_RADIUS_M + 120;
+        const dLat = mapRadius / 110540;
+        const dLng = mapRadius / (111320 * Math.cos(lat * Math.PI / 180));
+        const s = (lat - dLat).toFixed(5);
+        const n = (lat + dLat).toFixed(5);
+        const w = (lng - dLng).toFixed(5);
+        const e = (lng + dLng).toFixed(5);
+
+        // Global [bbox] + `out geom qt` is 5-10x faster on Overpass than multiple `around:` scans
+        const query = `[out:json][timeout:10][bbox:${s},${w},${n},${e}];(way["highway"];way["building"];way["waterway"];way["natural"="water"];node["amenity"];node["shop"];);out geom qt;`;
 
         const controllers = OVERPASS_ENDPOINTS.map(() => new AbortController());
         const attempts = OVERPASS_ENDPOINTS.map((endpoint, idx) => {
           const controller = controllers[idx];
-          const timer = setTimeout(() => controller.abort(), 14000);
+          const timer = setTimeout(() => controller.abort(), 11000);
           return fetch(endpoint, {
             method: "POST",
             headers: {
-              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-              "Accept": "application/json"
+              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
             },
             body: "data=" + encodeURIComponent(query),
             signal: controller.signal
@@ -2506,27 +2516,44 @@
        * ===================================================================== */
       let pendingRescan = false;
 
-      async function scanAroundPlayer() {
+      async function scanAroundPlayer(forceRefresh = false) {
         if (state.isScanning) {
           pendingRescan = true;
           return;
         }
+
+        // Fast path: if we have a fresh cached 320m tile within 110m of center, reuse it immediately (0ms, no Overpass wait!)
+        const cached = loadOsmCache(state.lat, state.lng);
+        if (cached && (!forceRefresh && cached.isFresh && cached.dist <= 110)) {
+          const cachedData = parseOverpassElements(cached.elements, state.lat, state.lng, "CACHED OSM");
+          state.locations = cachedData.locations;
+          state.lastSource = cachedData.source;
+          state.lastScannedCoords = { lat: state.lat, lng: state.lng };
+          if (!state.lastScanTime) {
+            state.lastScanTime = new Date(cached.ts || Date.now()).toLocaleTimeString("th-TH", { hour12: false });
+          }
+          renderWorld3D(cachedData);
+          updateMapContentOffset(true);
+          renderLocationCards();
+          document.getElementById("scan-time-text").textContent =
+            `อัปเดต ${state.lastScanTime} · CACHED OSM (${cachedData.roads.length} ถนน, ${cachedData.buildings.length} อาคาร)`;
+          updateHudStatus("CACHED OSM");
+          return;
+        }
+
         state.isScanning = true;
         pendingRescan = false;
 
-        // Instant cache-first render on page load/refresh so the map is never blank while Overpass loads
-        if (state.locations.length === 0) {
-          const cached = loadOsmCache(state.lat, state.lng);
-          if (cached) {
-            const cachedData = parseOverpassElements(cached.elements, state.lat, state.lng, "CACHED OSM");
-            state.locations = cachedData.locations;
-            state.lastSource = cachedData.source;
-            state.lastScannedCoords = { lat: state.lat, lng: state.lng };
-            renderWorld3D(cachedData);
-            renderLocationCards();
-            document.getElementById("scan-time-text").textContent =
-              `แสดงจาก Cache (${cachedData.roads.length} ถนน, ${cachedData.buildings.length} อาคาร) · กำลังอัปเดต...`;
-          }
+        // Instant cache-first render on page load/refresh while fresh Overpass loads in background
+        if (state.locations.length === 0 && cached) {
+          const cachedData = parseOverpassElements(cached.elements, state.lat, state.lng, "CACHED OSM");
+          state.locations = cachedData.locations;
+          state.lastSource = cachedData.source;
+          state.lastScannedCoords = { lat: state.lat, lng: state.lng };
+          renderWorld3D(cachedData);
+          renderLocationCards();
+          document.getElementById("scan-time-text").textContent =
+            `แสดงจาก Cache (${cachedData.roads.length} ถนน, ${cachedData.buildings.length} อาคาร) · กำลังอัปเดต...`;
         }
 
         const btn = document.getElementById("btn-scan");
@@ -2560,7 +2587,7 @@
 
         if (pendingRescan) {
           pendingRescan = false;
-          scanAroundPlayer();
+          scanAroundPlayer(false);
         }
       }
 
@@ -2946,7 +2973,7 @@
         state.resourceOnly = e.target.checked;
         renderLocationCards();
       });
-      document.getElementById("btn-scan").addEventListener("click", scanAroundPlayer);
+      document.getElementById("btn-scan").addEventListener("click", () => scanAroundPlayer(true));
 
       // Debug Drawer & GPS Mode Switch
       const debugDrawer = document.getElementById("debug-drawer");
