@@ -2631,11 +2631,13 @@
 
       /* Scavenge Modal */
       let activeModalLoc = null;
+      let modalOpenedAt = 0;
       const modalBackdrop = document.getElementById("scavenge-modal");
       const modalLog = document.getElementById("modal-scavenge-log");
 
       function openScavengeModal(loc) {
         activeModalLoc = loc;
+        modalOpenedAt = Date.now();
         modalLog.classList.remove("show");
         modalLog.innerHTML = "";
         updateModalContent();
@@ -2708,6 +2710,7 @@
 
       document.getElementById("btn-modal-close").addEventListener("click", () => modalBackdrop.classList.remove("open"));
       modalBackdrop.addEventListener("click", (e) => {
+        if (Date.now() - modalOpenedAt < 400) return;
         if (e.target === modalBackdrop) modalBackdrop.classList.remove("open");
       });
 
