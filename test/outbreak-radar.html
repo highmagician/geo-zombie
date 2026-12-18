@@ -2228,6 +2228,8 @@
 
       function saveOsmCache(lat, lng, elements) {
         try {
+          const hasRoads = elements.some(el => el.tags && el.tags.highway);
+          if (!hasRoads) return; // Never overwrite cache with roadless/partial Overpass responses
           const slim = elements.map(el => {
             const tags = {};
             if (el.tags) {
@@ -2247,18 +2249,19 @@
             }
             return out;
           });
-          localStorage.setItem(OSM_CACHE_KEY, JSON.stringify({ lat, lng, ts: Date.now(), elements: slim }));
+          localStorage.setItem(OSM_CACHE_KEY, JSON.stringify({ lat, lng, ts: Date.now(), hasRoads: true, elements: slim }));
         } catch (e) {
           console.warn("OSM cache save failed:", e);
         }
       }
 
-      function loadOsmCache(lat, lng, maxDist = 450) {
+      function loadOsmCache(lat, lng, maxDist = 180) {
         try {
           const raw = localStorage.getItem(OSM_CACHE_KEY);
           if (!raw) return null;
           const parsed = JSON.parse(raw);
           if (!parsed || !Array.isArray(parsed.elements) || parsed.elements.length === 0) return null;
+          if (parsed.hasRoads === false) return null;
           const dist = haversineMeters(lat, lng, parsed.lat, parsed.lng);
           if (dist > maxDist) return null;
           parsed.dist = dist;
@@ -3427,6 +3430,8 @@
       // Reset localStorage
       document.getElementById("btn-reset-storage").addEventListener("click", () => {
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(OSM_CACHE_KEY);
+        localStorage.removeItem(GPS_SNAPSHOT_KEY);
         state.visitCounts = {};
         state.lat = DEFAULT_COORDS.lat;
         state.lng = DEFAULT_COORDS.lng;
@@ -3435,7 +3440,7 @@
         stopCompass();
         setHeading(0, true);
         syncModeUI();
-        scanAroundPlayer();
+        scanAroundPlayer(true);
       });
 
       /* =====================================================================
