@@ -1,20 +1,65 @@
-# Geo-Radar 3D Library (`lib/`)
+# Geo-Zombie Map & GPS Utility Library (`lib/`)
 
-Modular ES-Module library extracted from `test/outbreak-radar.html` for building real-world GPS + Compass/Gyro + OpenStreetMap 3D tactical radar apps (zero bundler required, works directly in browser & GitHub Pages).
+Modular ES-Module library (zero bundler, zero external dependencies for GPS & OpenFreeMap) for real-world GPS tracking, **OpenFreeMap Vector Tiles (`z14 .pbf`)**, multi-layer caching, range-based auto-refresh, spatial place queries, and optional Three.js 3D radar rendering.
 
 ## Modules
 
 | File | Responsibility |
 | :--- | :--- |
-| [`geo.js`](./geo.js) | Local-tangent coordinate math (`latLngToMeters`, `metersToLatLng`), `haversineMeters`, `shortestAngleDiff`, `normalizeAngleDeg`, `fnv1a32` |
-| [`gps.js`](./gps.js) | `GpsCalibrator` (2D Kalman filter + multipath spike outlier rejection + stationary anti-jitter lock), `GpsSnapshotCache` (5-min `localStorage` cache), `GpsTracker` (real/mock modes + silent background recorder) |
-| [`compass.js`](./compass.js) | `CompassTracker` with 4-tier sensor priority (`AbsoluteOrientationSensor` > `deviceorientationabsolute` > `webkitCompassHeading` > relative `deviceorientation`), quaternion heading extraction (with flat-phone fallback), `slerp` + deadband + adaptive gain anti-shake |
-| [`osm.js`](./osm.js) | `OsmClient` (multi-mirror Overpass API racing via `Promise.any` + `AbortController`), `OsmCache` (slimmed `localStorage` cache with 450m invalidation), `getRoadWidth`, `parseElements` with customizable `classifyPoi` hook |
-| [`radar-renderer.js`](./radar-renderer.js) | `RadarRenderer` (Three.js scene, 50° bird's-eye camera, mist void mode, radar rings/sweep, player beacon, seamless ribbon roads with round corner caps, extruded buildings, smooth GPS offset interpolation, custom 3D layer API) |
-| [`radar-controls.js`](./radar-controls.js) | `RadarControls` (single-pointer snap-to-finger ground-plane rotation, two-finger pinch-zoom, mouse wheel zoom, tap detection with 3D raycast + 15m ground fallback) |
-| [`index.js`](./index.js) | Re-exports all modules + `GeoRadarEngine` high-level facade integrating everything |
+| [`geo.js`](./geo.js) | Coordinate projection (`latLngToMeters`, `metersToLatLng`), `haversineMeters`, `bearingDeg`, `cardinalDirection`, `destinationPoint`, `getBoundingBox`, Web Mercator tile math (`lonLatToTileXY`, `latLonToTilePx`, `tilePxToLatLon`), 2D geometry (`closestPointOnSegment`, `pointInPolygon`, `polygonCentroid`, `polygonAreaMeters`), `formatDistance`, `fnv1a32` |
+| [`gps.js`](./gps.js) | `GpsCalibrator` (2D Kalman filter + multipath outlier rejection + stationary anti-jitter lock), `GpsSnapshotCache` (5-min `localStorage` cache), `GpsTracker` (real/mock modes + silent background recorder) |
+| [`osm.js`](./osm.js) | `decodeMVT` (zero-dependency Mapbox Vector Tile protobuf decoder), `OpenFreeMapClient` (z14 `.pbf` with LRU tile cache & pixel-space culling), `OsmCache` (slimmed `localStorage` cache with TTL & road validation), `OsmClient` (OpenFreeMap primary + Overpass `Promise.any` fallback), place & spatial helpers (`classifyPlaceCategory`, `snapToNearestRoad`, `isPointInWater`, `findBuildingAtPoint`, `findPoisWithinRadius`, `findNearestPoi`, `filterPoisByCategory`, `getRoadWidth`) |
+| [`map-service.js`](./map-service.js) | **`GeoMapService`** — headless, renderer-agnostic facade combining GPS + OpenFreeMap + multi-layer cache + `autoRefreshDistanceM` + real-world place queries (no Three.js required!) |
+| [`compass.js`](./compass.js) | `CompassTracker` with 4-tier sensor priority, quaternion heading extraction, `slerp` + deadband anti-shake |
+| [`radar-renderer.js`](./radar-renderer.js) | `RadarRenderer` (Three.js 3D tactical radar scene) |
+| [`radar-controls.js`](./radar-controls.js) | `RadarControls` (touch/mouse rotation, pinch-zoom, raycast tap) |
+| [`index.js`](./index.js) | Re-exports all modules + `GeoRadarEngine` (3D Three.js facade) |
 
-## Quick Start
+## Quick Start: Headless GPS + OpenFreeMap (`GeoMapService`)
+
+Works in any page (DOM, 2D Canvas, Three.js, etc.) without requiring Three.js:
+
+```html
+<script type="module">
+  import { GeoMapService, formatDistance } from "./lib/map-service.js";
+
+  const geo = new GeoMapService({
+    mode: "real",              // "real" (GPS) or "mock"
+    radiusM: 220,              // Map & POI radius in meters
+    autoRefreshDistanceM: 80,  // Auto-refresh map when player moves >= 80m
+    cacheReuseDistanceM: 105,  // Reuse fresh cache within 105m
+  });
+
+  geo.on("position", (pos) => {
+    console.log("GPS:", pos.lat, pos.lng, "±" + Math.round(pos.accuracy) + "m");
+  });
+
+  geo.on("map", ({ mapData, isCachePreview }) => {
+    console.log(
+      mapData.source,
+      `roads=${mapData.roads.length}`,
+      `buildings=${mapData.buildings.length}`,
+      `pois=${mapData.pois.length}`,
+      { isCachePreview }
+    );
+
+    const nearest7Eleven = geo.getNearestPoi("convenience");
+    if (nearest7Eleven) {
+      const dir = geo.getBearingTo(nearest7Eleven.lat, nearest7Eleven.lng, "th");
+      console.log(
+        `ใกล้สุด: ${nearest7Eleven.name} (${formatDistance(nearest7Eleven.distance)} ทางทิศ${dir.cardinal})`
+      );
+    }
+
+    const road = geo.getNearestRoad();
+    if (road) console.log("ถนนใกล้สุด:", road.road.name, formatDistance(road.distM));
+  });
+
+  geo.start();
+</script>
+```
+
+## Quick Start: 3D Radar (`GeoRadarEngine`)
 
 ```html
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -25,26 +70,13 @@ Modular ES-Module library extracted from `test/outbreak-radar.html` for building
 
   const radar = new GeoRadarEngine({
     canvas: document.getElementById("radar-canvas"),
-    mode: "real", // or "mock"
+    mode: "real",
     radiusM: 200,
-    classifyPoi: (id, tags, lat, lng, distance) => ({
-      id,
-      name: tags["name:th"] || tags.name || id,
-      tags,
-      lat,
-      lng,
-      distance: Math.round(distance),
-      height: 10,
-      isWater: Boolean(tags.waterway || tags.natural === "water"),
-    }),
+    rescanDistanceM: 45,
   });
 
   radar.on("map", ({ mapData, isCachePreview }) => {
     console.log(mapData.source, mapData.pois.length, isCachePreview);
-  });
-
-  radar.on("tap", ({ poi }) => {
-    if (poi) console.log("Tapped POI:", poi);
   });
 
   radar.start();
