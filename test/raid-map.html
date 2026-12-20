@@ -780,6 +780,7 @@
       getRaidPageUrl,
       latLngToMeters,
     } from "../lib/index.js";
+    import { WORLD_PRESETS, findEmbeddedPresetMap } from "./preset-maps.js";
 
     const canvas = document.getElementById("radar-canvas");
     const statusDot = document.getElementById("status-dot");
@@ -791,27 +792,6 @@
     const btnScan = document.getElementById("btn-scan");
     const mockStrip = document.getElementById("mock-strip");
 
-    // 3 Verified Real-World Coordinates (OpenFreeMap z14 checked within 200m radius)
-    const WORLD_PRESETS = {
-      city: {
-        key: "city",
-        label: "🏙️ กลางเมือง: สามย่าน (ห้าง·ออฟฟิศ·รพ.)",
-        lat: 13.7337,
-        lng: 100.5285,
-      },
-      village: {
-        key: "village",
-        label: "🏡 หมู่บ้านยุโรป: Grindelwald, Switzerland",
-        lat: 46.6242,
-        lng: 8.0413,
-      },
-      suburb: {
-        key: "suburb",
-        label: "🏘️ ชานเมืองแอฟริกา: Swakopmund, Namibia",
-        lat: -22.6783,
-        lng: 14.5283,
-      },
-    };
     const PRESET_STORAGE_KEY = "geo_zombie_gps_preset_v1";
 
     function loadSavedPresetKey() {
@@ -869,6 +849,7 @@
       radiusM: 210,
       rescanDistanceM: 45,
       zoomDist: 155,
+      fallbackMapProvider: (lat, lng) => findEmbeddedPresetMap(lat, lng, 320),
     });
 
     function syncGpsUI() {
@@ -1431,6 +1412,7 @@
       } else {
         const preset = WORLD_PRESETS[sourceKey] || WORLD_PRESETS.city;
         if (radar.gps.mode !== "mock") radar.gps.setMode("mock");
+        radar.lastMapData = null;
         radar.gps.setMockPosition(preset.lat, preset.lng);
         RaidSessionStore.saveMapPosition(preset.lat, preset.lng, "mock");
         radar.scan();
