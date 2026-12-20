@@ -692,12 +692,12 @@
 
     /* Light Mode Theme Overrides */
     body.theme-light {
-      --bg: #dce8f4;
-      --panel: rgba(255, 255, 255, 0.88);
-      --panel-strong: rgba(255, 255, 255, 0.96);
-      --border: rgba(100, 116, 139, 0.34);
-      --text: #0f172a;
-      --muted: #475569;
+      --bg: #e8e2d5;
+      --panel: rgba(255, 252, 246, 0.90);
+      --panel-strong: rgba(255, 252, 246, 0.97);
+      --border: rgba(120, 113, 102, 0.34);
+      --text: #1c1917;
+      --muted: #57534e;
       --accent: #0284c7;
     }
     body.theme-light .status-title { color: #0f172a; }
@@ -1143,14 +1143,16 @@
         btn.classList.toggle("active", btn.getAttribute("data-theme-mode") === themeMode);
       });
       if (themeStatusTextEl) {
-        const modeLabels = {
-          time: "ตามเวลาจริง",
-          system: "ตามการตั้งค่าเครื่อง",
-          light: "โหมดสว่าง",
-          dark: "โหมดมืด",
-        };
-        const activeLabel = activeTheme === "light" ? "☀️ สว่าง (Light)" : "🌙 มืด (Dark)";
-        themeStatusTextEl.textContent = `โหมดที่เลือก: ${modeLabels[themeMode] || themeMode} · กำลังแสดง: ${activeLabel}`;
+        const sunSummary =
+          radar && radar.renderer && typeof radar.renderer.getLightingSummary === "function"
+            ? radar.renderer.getLightingSummary()
+            : "";
+        if (sunSummary) {
+          themeStatusTextEl.textContent = sunSummary;
+        } else {
+          const activeLabel = activeTheme === "light" ? "☀️ สว่าง (Light)" : "🌙 มืด (Dark)";
+          themeStatusTextEl.textContent = `กำลังแสดง: ${activeLabel}`;
+        }
       }
     }
 
@@ -1166,10 +1168,15 @@
       const isLight = activeTheme === "light";
       document.body.classList.toggle("theme-light", isLight);
       if (themeColorMeta) {
-        themeColorMeta.setAttribute("content", isLight ? "#dce8f4" : "#070c14");
+        themeColorMeta.setAttribute("content", isLight ? "#e8e2d5" : "#101622");
       }
       if (radar && radar.renderer && typeof radar.renderer.setTheme === "function") {
-        radar.renderer.setTheme(activeTheme);
+        const lat = radar.lastScannedCoords?.lat ?? defaultCoords.lat;
+        radar.renderer.setTheme(activeTheme, {
+          mode: themeMode,
+          date: new Date(),
+          lat,
+        });
       }
       syncThemeSettingsUI();
       if (changed && raidablePlaces.length > 0) {
@@ -1217,10 +1224,10 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(size / 2, size / 2, 48, 0, Math.PI * 2);
-      ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(11, 18, 30, 0.88)";
+      ctx.fillStyle = isLight ? "rgba(255, 252, 246, 0.94)" : "rgba(15, 23, 38, 0.90)";
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = isLight ? "rgba(51, 65, 85, 0.55)" : "rgba(203, 213, 225, 0.55)";
+      ctx.strokeStyle = isLight ? "rgba(87, 83, 78, 0.55)" : "rgba(203, 213, 225, 0.55)";
       ctx.stroke();
 
       // Place type emoji
@@ -1233,7 +1240,7 @@
       if (isRaided) {
         ctx.beginPath();
         ctx.arc(96, 32, 18, 0, Math.PI * 2);
-        ctx.fillStyle = isLight ? "#475569" : "#334155";
+        ctx.fillStyle = isLight ? "#57534e" : "#334155";
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = isLight ? "#ffffff" : "#cbd5e1";
@@ -1281,15 +1288,17 @@
       const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       const fallbackBoxGeo = new THREE.BoxGeometry(9.5, 7.2, 8.5);
       const fallbackBoxMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xcbd5e1 : 0x1a2a3a,
-        roughness: 0.85,
-        metalness: isLight ? 0.08 : 0.18,
+        color: isLight ? 0xf5efe4 : 0x1e293b,
+        emissive: new THREE.Color(0xffb854),
+        emissiveIntensity: isLight ? 0.0 : 0.16,
+        roughness: 0.92,
+        metalness: 0.0,
       });
       const fallbackEdgeGeo = new THREE.EdgesGeometry(fallbackBoxGeo);
       const fallbackEdgeMat = new THREE.LineBasicMaterial({
-        color: isLight ? 0x475569 : 0x6294c2,
+        color: isLight ? 0x9c9282 : 0x4b6a8f,
         transparent: true,
-        opacity: isLight ? 0.45 : 0.55,
+        opacity: isLight ? 0.58 : 0.45,
       });
 
       // Limit sprites to closest 55 buildings so mobile stays silky 60 FPS
@@ -1298,10 +1307,12 @@
         const isRaided = Boolean(raidedMap[place.id]);
         const p = latLngToMeters(place.lat, place.lng, origin.lat, origin.lng);
 
-        // Draw a subtle 3D house footprint for generated fallback houses
+        // Draw a subtle 3D paper-model house footprint for generated fallback houses
         if (place.isFallback) {
           const bldg = new THREE.Mesh(fallbackBoxGeo, fallbackBoxMat);
           bldg.position.set(p.x, 3.6, p.z);
+          bldg.castShadow = true;
+          bldg.receiveShadow = true;
           bldg.userData = { placeId: place.id, poiId: place.id };
           radar.renderer.addCustomObject(bldg, true);
           const edges = new THREE.LineSegments(fallbackEdgeGeo, fallbackEdgeMat);
@@ -1749,9 +1760,8 @@
       }
     }
     setInterval(() => {
-      if (themeMode === "time") {
-        const next = resolveTheme("time");
-        if (next !== activeTheme) applyTheme("time", { persist: false, silent: true });
+      if (themeMode === "time" || activeTheme === "light") {
+        applyTheme(themeMode, { persist: false, silent: true });
       }
     }, 60 * 1000);
 
