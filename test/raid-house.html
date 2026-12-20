@@ -7216,18 +7216,18 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             const awayX = hitZombie.group.position.x - player.pos.x;
             const awayZ = hitZombie.group.position.z - player.pos.z;
             const len = Math.hypot(awayX, awayZ) || 1;
-            hitZombie.knockVelX = (awayX / len) * 5.2;
-            hitZombie.knockVelZ = (awayZ / len) * 5.2;
+            hitZombie.knockVelX = (awayX / len) * 9.2;
+            hitZombie.knockVelZ = (awayZ / len) * 9.2;
             if (hitZombie.state !== "crawl") {
               hitZombie.state = "shoved";
-              hitZombie.knockTimer = 0.52;
+              hitZombie.knockTimer = 0.72;
             } else {
-              hitZombie.group.position.x += (awayX / len) * 0.75;
-              hitZombie.group.position.z += (awayZ / len) * 0.75;
+              hitZombie.group.position.x += (awayX / len) * 1.65;
+              hitZombie.group.position.z += (awayZ / len) * 1.65;
               hitZombie.groundY = resolveEntityCollisions(hitZombie.group.position, 0.34, hitZombie.groundY);
               hitZombie.group.position.y = hitZombie.groundY;
             }
-            hitZombie.grabCooldown = Math.max(hitZombie.grabCooldown, 1.15);
+            hitZombie.grabCooldown = Math.max(hitZombie.grabCooldown, 1.45);
             emitSoundSource(hitZombie.group.position.x, hitZombie.group.position.z, "soft", {
               y: hitZombie.groundY, strength: 0.42, radius: 6.5, maxAge: 0.55,
             });
@@ -8890,12 +8890,12 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
             z.groundY = resolveEntityCollisions(z.group.position, 0.34, z.groundY);
             z.group.position.y = z.groundY;
 
-            const friction = Math.exp(-5.4 * dt);
+            const friction = Math.exp(-3.6 * dt);
             z.knockVelX *= friction; z.knockVelZ *= friction;
-            const t = THREE.MathUtils.clamp(z.knockTimer / 0.52, 0, 1);
+            const t = THREE.MathUtils.clamp(z.knockTimer / 0.72, 0, 1);
             const recoil = Math.sin(t * Math.PI);
-            z.hips.position.y += (0.76 - 0.03 * recoil - z.hips.position.y) * blend;
-            z.upperBody.rotation.x += (-0.32 * recoil - z.upperBody.rotation.x) * blend;
+            z.hips.position.y += (0.76 - 0.04 * recoil - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (-0.42 * recoil - z.upperBody.rotation.x) * blend;
             z.upperBody.rotation.y += ( 0.14 * recoil - z.upperBody.rotation.y) * blend;
             z.upperBody.rotation.z += (-0.18 * recoil - z.upperBody.rotation.z) * blend;
             z.head.rotation.x += (-0.28 * recoil - z.head.rotation.x) * blend;
