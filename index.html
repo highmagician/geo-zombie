@@ -94,39 +94,126 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.9em;
     }
+
+    .hero-cta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #10b981 0%, #0ea5e9 52%, #f97316 100%);
+      color: #ffffff;
+      box-shadow: 0 12px 30px rgba(16, 185, 129, 0.28), 0 6px 18px rgba(249, 115, 22, 0.25);
+      margin-bottom: 18px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hero-cta:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px rgba(16, 185, 129, 0.36), 0 8px 22px rgba(249, 115, 22, 0.32);
+    }
+    .hero-cta-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+    .hero-cta-sub {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    .legacy-menu {
+      background: rgba(9, 14, 21, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+    .legacy-menu summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .legacy-menu summary::-webkit-details-marker { display: none; }
+    .legacy-menu summary::after {
+      content: "▾";
+      font-size: 14px;
+      transition: transform 0.18s ease;
+    }
+    .legacy-menu[open] summary::after {
+      transform: rotate(180deg);
+    }
+    .legacy-menu[open] summary {
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    .legacy-links {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px 14px;
+    }
+    .legacy-links a {
+      display: block;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      padding: 9px 13px;
+      border-radius: 9px;
+      transition: opacity 0.15s ease;
+    }
+    .legacy-links a:hover { opacity: 0.9; }
   </style>
 </head>
 <body>
   <main class="card">
-    <span class="badge">GitHub Pages Ready</span>
+    <span class="badge">Real-World GPS Survival</span>
     <h1>geo-zombie</h1>
     <p>
-      พื้นที่สำหรับวาง Prototype บน GitHub Pages พร้อมใช้งานแล้ว
-      สามารถแก้ไขไฟล์ <code>index.html</code> หรือเพิ่มไฟล์ HTML/CSS/JS อื่นๆ ใน repository นี้ได้ทันที
+      เกมเอาชีวิตรอดหาของประทังชีวิตบนแผนที่โลกจริง (OpenFreeMap) — เดินเลือกสิ่งก่อสร้างรอบตัว บุกค้นหาเสบียงในฉาก FPS และสะสมไอเท็มในกระเป๋าต่อเนื่องทุกฉาก
     </p>
-    <p style="display:flex;flex-wrap:wrap;gap:10px;">
-      <a href="./test/gps-test.html" style="display:inline-block;background:var(--accent);color:#062112;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด GPS Test Prototype →
-      </a>
-      <a href="./test/compass-gyro-test.html" style="display:inline-block;background:#38bdf8;color:#061a24;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด 3D Gyroscope &amp; Compass →
-      </a>
-      <a href="./test/street-view-3d.html" style="display:inline-block;background:#f59e0b;color:#1f1202;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด 3D First-Person Street View (Low-Poly) →
-      </a>
-      <a href="./test/street-view-relief.html" style="display:inline-block;background:#a78bfa;color:#1a0f2e;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด 3D Bas-Relief Facade Street View (แผ่นนูนต่ำ) →
-      </a>
-      <a href="./test/outbreak-radar.html" style="display:inline-block;background:#f97316;color:#1f0a02;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด OUTBREAK: REALM (3D Tactical Radar &amp; Scavenge) →
-      </a>
-      <a href="./test/convenience-store-raid.html" style="display:inline-block;background:#ef4444;color:#fff;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด Indoor Raid: ร้านสะดวกซื้อร้าง (Joystick + Drag/Gyro) →
-      </a>
-      <a href="./test/suburban-house-raid.html" style="display:inline-block;background:#10b981;color:#052014;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px;">
-        เปิด Indoor Raid: บ้านเดี่ยว 2 ชั้น หมู่บ้านจัดสรร (1F + 2F + บันได) →
-      </a>
-    </p>
+
+    <a href="./test/raid-map.html" class="hero-cta">
+      <span class="hero-cta-title">🗺️ เข้าสู่เกม Geo-Zombie Survival →</span>
+      <span class="hero-cta-sub">แผนที่ OpenFreeMap · เลือกอาคารเข้า Raid (บ้าน / ร้านสะดวกซื้อ) · กระเป๋าต่อเนื่อง</span>
+    </a>
+
+    <details class="legacy-menu">
+      <summary>🧪 Prototype เดิมทั้งหมด (7 รายการ)</summary>
+      <div class="legacy-links">
+        <a href="./test/gps-test.html" style="background:var(--accent);color:#062112;">
+          เปิด GPS Test Prototype →
+        </a>
+        <a href="./test/compass-gyro-test.html" style="background:#38bdf8;color:#061a24;">
+          เปิด 3D Gyroscope &amp; Compass →
+        </a>
+        <a href="./test/street-view-3d.html" style="background:#f59e0b;color:#1f1202;">
+          เปิด 3D First-Person Street View (Low-Poly) →
+        </a>
+        <a href="./test/street-view-relief.html" style="background:#a78bfa;color:#1a0f2e;">
+          เปิด 3D Bas-Relief Facade Street View (แผ่นนูนต่ำ) →
+        </a>
+        <a href="./test/outbreak-radar.html" style="background:#f97316;color:#1f0a02;">
+          เปิด OUTBREAK: REALM (3D Tactical Radar &amp; Scavenge) →
+        </a>
+        <a href="./test/convenience-store-raid.html" style="background:#ef4444;color:#fff;">
+          เปิด Indoor Raid: ร้านสะดวกซื้อร้าง (Joystick + Drag/Gyro) →
+        </a>
+        <a href="./test/suburban-house-raid.html" style="background:#10b981;color:#052014;">
+          เปิด Indoor Raid: บ้านเดี่ยว 2 ชั้น หมู่บ้านจัดสรร (1F + 2F + บันได) →
+        </a>
+      </div>
+    </details>
     <p id="pwa-install-wrap" style="display:none;margin-bottom:18px;">
       <button id="btn-install-pwa" type="button" style="background:rgba(61,220,132,0.16);color:#3ddc84;border:1px solid rgba(61,220,132,0.45);font-weight:700;padding:10px 16px;border-radius:10px;cursor:pointer;font-size:14px;">
         📲 ติดตั้งแอป (PWA)

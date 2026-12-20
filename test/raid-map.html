@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070c14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <title>Geo-Zombie Survival — แผนที่สำรวจ (OpenFreeMap)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #060a10;
+      --panel: rgba(9, 15, 24, 0.90);
+      --panel-strong: rgba(11, 18, 30, 0.96);
+      --border: rgba(71, 108, 148, 0.42);
+      --text: #e6eef7;
+      --muted: #93a7be;
+      --accent: #38bdf8;
+      --house: #10b981;
+      --store: #f97316;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #map-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #radar-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #radar-canvas:active { cursor: grabbing; }
+
+    /* Top HUD Bar */
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-bar > * { pointer-events: auto; }
+
+    .status-pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px 12px;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+      max-width: 420px;
+    }
+
+    .status-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--house);
+      box-shadow: 0 0 8px var(--house);
+      flex-shrink: 0;
+    }
+    .status-dot.scanning { background: var(--store); box-shadow: 0 0 8px var(--store); }
+
+    .status-sub {
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .hud-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .hud-btn:active { transform: scale(0.96); }
+    .hud-btn.active {
+      border-color: var(--house);
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.18);
+    }
+    .hud-btn.bag-btn {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(34, 24, 10, 0.88);
+      color: #fde68a;
+    }
+
+    .badge-count {
+      background: rgba(245, 158, 11, 0.25);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fef3c7;
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    /* Legend chip */
+    .legend-bar {
+      position: absolute;
+      top: 66px;
+      left: 10px;
+      z-index: 15;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .legend-chip {
+      background: rgba(8, 14, 22, 0.78);
+      border: 1px solid rgba(71, 108, 148, 0.32);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(4px);
+    }
+    .swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Bottom Controls Dock */
+    .bottom-dock {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 12px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .bottom-dock > * { pointer-events: auto; }
+
+    /* Selected Place Card */
+    .place-card {
+      background: var(--panel-strong);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(10px);
+      display: none;
+      max-width: 480px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .place-card.open { display: block; animation: slideUp 0.18s ease-out; }
+
+    @keyframes slideUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .place-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .place-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+
+    .place-meta {
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .tag-house {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+    .tag-store {
+      background: rgba(249, 115, 22, 0.16);
+      border-color: rgba(249, 115, 22, 0.45);
+      color: #fdba74;
+    }
+    .tag-raided {
+      background: rgba(148, 163, 184, 0.16);
+      border-color: rgba(148, 163, 184, 0.4);
+      color: #cbd5e1;
+    }
+
+    .place-loot-hint {
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(71, 85, 105, 0.4);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+
+    .place-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-raid {
+      flex: 1;
+      border: none;
+      border-radius: 11px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      box-shadow: 0 6px 18px rgba(239, 68, 68, 0.35);
+    }
+    .btn-raid.house-mode {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+      color: #041d14;
+    }
+    .btn-close-card {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(100, 116, 139, 0.45);
+      color: #cbd5e1;
+      border-radius: 11px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Controls Strip */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .mock-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 8px;
+      backdrop-filter: blur(8px);
+    }
+    .mock-strip.hidden { display: none; }
+    .mock-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-right: 2px;
+    }
+    .mini-btn {
+      background: rgba(20, 32, 48, 0.9);
+      border: 1px solid rgba(71, 108, 148, 0.45);
+      color: #dbeafe;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-btn:hover { border-color: var(--accent); }
+
+    /* Modal Backdrop (Places Drawer & Backpack) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(3, 6, 12, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 82dvh;
+      background: #0c131f;
+      border: 1px solid rgba(71, 108, 148, 0.55);
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(71, 108, 148, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-header h2 {
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .modal-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px 0;
+    }
+    .filter-tab {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(71, 108, 148, 0.4);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .filter-tab.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .modal-body {
+      padding: 12px 16px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .list-row {
+      background: rgba(15, 24, 38, 0.85);
+      border: 1px solid rgba(71, 108, 148, 0.32);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .list-row:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(20, 34, 54, 0.95);
+    }
+
+    .row-main { min-width: 0; flex: 1; }
+    .row-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .row-action {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .row-action.house { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+    .row-action.store { background: rgba(249, 115, 22, 0.22); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.45); }
+
+    .bag-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .stat-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(71, 108, 148, 0.32);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+    .stat-val { font-size: 18px; font-weight: 800; color: #f8fafc; }
+    .stat-lbl { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    .section-hdr {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-top: 6px;
+      text-transform: uppercase;
+    }
+
+    .bag-footer {
+      padding: 10px 16px;
+      border-top: 1px solid rgba(71, 108, 148, 0.3);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-danger-ghost {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 60;
+      background: rgba(10, 18, 30, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #e0f2fe;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div id="map-wrap">
+    <canvas id="radar-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <div class="top-bar">
+      <div class="status-pill">
+        <div class="status-title">
+          <span class="status-dot scanning" id="status-dot"></span>
+          <span>GEO-ZOMBIE · แผนที่เอาชีวิตรอด</span>
+        </div>
+        <div class="status-sub" id="status-bar">กำลังโหลดแผนที่ OpenFreeMap...</div>
+      </div>
+
+      <div class="top-actions">
+        <button class="hud-btn" id="btn-places" type="button">
+          🏢 สถานที่ <span class="badge-count" id="places-count">0</span>
+        </button>
+        <button class="hud-btn bag-btn" id="btn-bag" type="button">
+          🎒 กระเป๋า <span class="badge-count" id="bag-count">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend-bar">
+      <span class="legend-chip">🏠 บ้านพักอาศัย → ฉากบ้าน</span>
+      <span class="legend-chip">🏪 💊 🏥 🍽️ ☕ 🏢 อื่นๆ → ฉากร้านสะดวกซื้อ</span>
+    </div>
+
+    <!-- Bottom Dock -->
+    <div class="bottom-dock">
+      <!-- Selected Place Raid Card -->
+      <div class="place-card" id="place-card">
+        <div class="place-head">
+          <div style="min-width:0;flex:1;">
+            <div class="place-title" id="card-name">ชื่อสถานที่</div>
+            <div class="place-meta" id="card-meta"></div>
+          </div>
+          <button class="btn-close-card" id="btn-close-card" type="button" style="height:30px;">✕</button>
+        </div>
+        <div class="place-loot-hint" id="card-loot-hint"></div>
+        <div class="place-actions">
+          <button class="btn-raid" id="btn-enter-raid" type="button">⚔️ เข้า Raid สถานที่นี้</button>
+        </div>
+      </div>
+
+      <!-- Mock movement & preset bar -->
+      <div class="mock-strip" id="mock-strip">
+        <span class="mock-label">🎮 ทดสอบเดิน:</span>
+        <button class="mini-btn" data-move="0,-30" type="button">▲ เหนือ</button>
+        <button class="mini-btn" data-move="0,30" type="button">▼ ใต้</button>
+        <button class="mini-btn" data-move="-30,0" type="button">◀ ตก</button>
+        <button class="mini-btn" data-move="30,0" type="button">▶ ออก</button>
+        <span class="mock-label" style="margin-left:4px;">วาร์ป:</span>
+        <button class="mini-btn" data-tp="13.6682,100.6345" type="button">🏡 หมู่บ้าน</button>
+        <button class="mini-btn" data-tp="13.7440,100.5340" type="button">🏪 สยาม</button>
+        <button class="mini-btn" data-tp="13.7580,100.4858" type="button">🏥 ศิริราช</button>
+      </div>
+
+      <!-- Main Controls Row -->
+      <div class="controls-row">
+        <div class="btn-group">
+          <button class="hud-btn" id="btn-gps" type="button">📍 GPS: จำลอง</button>
+          <button class="hud-btn" id="btn-compass" type="button">🧭 เข็มทิศ: ปิด</button>
+          <button class="hud-btn" id="btn-scan" type="button">🔄 สแกน</button>
+        </div>
+        <a href="../index.html" class="hud-btn" style="text-decoration:none;">🏠 หน้าหลัก</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nearby Places Modal -->
+  <div class="modal-backdrop" id="places-modal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>🏢 สิ่งก่อสร้างรอบตัว (OpenFreeMap)</h2>
+        <button class="btn-close-card" id="btn-close-places" type="button" style="height:30px;">ปิด ✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="filter-tab active" data-filter="all" type="button">ทั้งหมด</button>
+        <button class="filter-tab" data-filter="house" type="button">🏠 บ้านพักอาศัย</button>
+        <button class="filter-tab" data-filter="store" type="button">🏪 ร้านค้า &amp; อื่นๆ</button>
+      </div>
+      <div class="modal-body" id="places-list"></div>
+    </div>
+  </div>
+
+  <!-- Persistent Backpack Modal -->
+  <div class="modal-backdrop" id="bag-modal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>🎒 กระเป๋าเสบียง (ต่อเนื่องทุกฉาก)</h2>
+        <button class="btn-close-card" id="btn-close-bag" type="button" style="height:30px;">ปิด ✕</button>
+      </div>
+      <div class="modal-body" id="bag-body"></div>
+      <div class="bag-footer">
+        <span style="font-size:11.5px;color:var(--muted);">บันทึกอัตโนมัติในเครื่อง</span>
+        <button class="btn-danger-ghost" id="btn-reset-save" type="button">🗑️ รีเซ็ตกระเป๋า</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import {
+      GeoRadarEngine,
+      RaidSessionStore,
+      buildRaidablePlaces,
+      findBuildingAtPoint,
+      formatDistance,
+      getLootProfile,
+      getRaidPageUrl,
+      latLngToMeters,
+    } from "../lib/index.js";
+
+    const canvas = document.getElementById("radar-canvas");
+    const statusDot = document.getElementById("status-dot");
+    const statusBar = document.getElementById("status-bar");
+    const placesCountEl = document.getElementById("places-count");
+    const bagCountEl = document.getElementById("bag-count");
+    const btnGps = document.getElementById("btn-gps");
+    const btnCompass = document.getElementById("btn-compass");
+    const btnScan = document.getElementById("btn-scan");
+    const mockStrip = document.getElementById("mock-strip");
+
+    const placeCard = document.getElementById("place-card");
+    const cardName = document.getElementById("card-name");
+    const cardMeta = document.getElementById("card-meta");
+    const cardLootHint = document.getElementById("card-loot-hint");
+    const btnEnterRaid = document.getElementById("btn-enter-raid");
+    const btnCloseCard = document.getElementById("btn-close-card");
+
+    const placesModal = document.getElementById("places-modal");
+    const placesListEl = document.getElementById("places-list");
+    const bagModal = document.getElementById("bag-modal");
+    const bagBodyEl = document.getElementById("bag-body");
+    const toastEl = document.getElementById("toast");
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+    }
+
+    // Load saved player map position & mode if returning from a raid
+    const savedPos = RaidSessionStore.loadMapPosition();
+    const initialMode = savedPos?.mode === "real" ? "real" : "mock";
+    const defaultCoords = {
+      lat: savedPos?.lat ?? 13.7440,
+      lng: savedPos?.lng ?? 100.5340,
+    };
+
+    let raidablePlaces = [];
+    let selectedPlace = null;
+    let activeFilter = "all";
+
+    const radar = new GeoRadarEngine({
+      canvas,
+      mode: initialMode,
+      defaultCoords,
+      initialLat: defaultCoords.lat,
+      initialLng: defaultCoords.lng,
+      radiusM: 210,
+      rescanDistanceM: 45,
+      zoomDist: 155,
+    });
+
+    function syncGpsUI() {
+      const isReal = radar.gps.mode === "real";
+      btnGps.classList.toggle("active", isReal);
+      btnGps.textContent = isReal ? "📍 GPS: จริง" : "📍 GPS: จำลอง";
+      mockStrip.classList.toggle("hidden", isReal);
+    }
+    syncGpsUI();
+
+    function updateBagBadge() {
+      const st = RaidSessionStore.loadState();
+      const carried = st.inventory.filter((it) => it.kind === "throwable").length;
+      bagCountEl.textContent = String(carried);
+    }
+    updateBagBadge();
+
+    const emojiTextureCache = new Map();
+
+    function getEmojiPinTexture(emoji, isRaided) {
+      const symbol = emoji || "📍";
+      const key = `${symbol}|${isRaided ? "1" : "0"}`;
+      if (emojiTextureCache.has(key)) return emojiTextureCache.get(key);
+
+      const size = 128;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+
+      // Uniform circular dark badge (no color coding by type)
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, 48, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(11, 18, 30, 0.88)";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(203, 213, 225, 0.55)";
+      ctx.stroke();
+
+      // Place type emoji
+      ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(symbol, size / 2, size / 2 + 3);
+
+      // Subtle raided checkmark badge
+      if (isRaided) {
+        ctx.beginPath();
+        ctx.arc(96, 32, 18, 0, Math.PI * 2);
+        ctx.fillStyle = "#334155";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 22px system-ui, sans-serif";
+        ctx.fillText("✓", 96, 33);
+      }
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      emojiTextureCache.set(key, tex);
+      return tex;
+    }
+
+    function renderPlaceBeacons() {
+      radar.renderer.clearCustomObjects();
+      const origin = radar.lastScannedCoords;
+      if (!origin) return;
+
+      const st = RaidSessionStore.loadState();
+      const raidedMap = st.raidedPlaces || {};
+
+      const hitGeo = new THREE.CylinderGeometry(5.5, 5.5, 16, 8);
+      const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+
+      // Limit sprites to closest 55 buildings so mobile stays silky 60 FPS
+      const visiblePlaces = raidablePlaces.slice(0, 55);
+      for (const place of visiblePlaces) {
+        const isRaided = Boolean(raidedMap[place.id]);
+        const p = latLngToMeters(place.lat, place.lng, origin.lat, origin.lng);
+        const tex = getEmojiPinTexture(place.emoji, isRaided);
+
+        const spriteMat = new THREE.SpriteMaterial({
+          map: tex,
+          transparent: true,
+          opacity: isRaided ? 0.58 : 0.96,
+          depthWrite: false,
+        });
+        const sprite = new THREE.Sprite(spriteMat);
+        sprite.position.set(p.x, (place.height || 8) + 6.5, p.z);
+        sprite.scale.set(9.5, 9.5, 1);
+        sprite.userData = { placeId: place.id, poiId: place.id };
+        radar.renderer.addCustomObject(sprite, true);
+
+        const hit = new THREE.Mesh(hitGeo, hitMat);
+        hit.position.set(p.x, 8, p.z);
+        hit.userData = { placeId: place.id, poiId: place.id };
+        radar.renderer.addCustomObject(hit, true);
+      }
+    }
+
+    function selectPlace(place) {
+      if (!place) return;
+      selectedPlace = place;
+      radar.renderer.focusLocation(place.lat, place.lng);
+
+      const st = RaidSessionStore.loadState();
+      const raidedInfo = st.raidedPlaces?.[place.id];
+      const profile = getLootProfile(place.category);
+      const isHouse = place.targetScene === "house";
+
+      cardName.textContent = `${place.emoji} ${place.name}`;
+      cardMeta.innerHTML = `
+        <span class="tag-pill ${isHouse ? "tag-house" : "tag-store"}">
+          ${isHouse ? "🏠 ฉากบ้านพักอาศัย" : "🏪 ฉากร้านสะดวกซื้อ"}
+        </span>
+        <span class="tag-pill" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.35);color:#bae6fd;">
+          ${place.labelTh}
+        </span>
+        <span>📍 ${formatDistance(place.distance)} · ทิศ${place.cardinalTh}</span>
+        ${raidedInfo ? `<span class="tag-pill tag-raided">✓ เคยเข้าแล้ว (${raidedInfo.collectedCount} ชิ้น)</span>` : ""}
+      `;
+
+      cardLootHint.innerHTML = `
+        <strong>🎲 แนวโน้มไอเท็มในสถานที่นี้ (${profile.minCount}–${profile.maxCount} ชิ้น):</strong><br/>
+        ${profile.hintTh}
+      `;
+
+      btnEnterRaid.className = isHouse ? "btn-raid house-mode" : "btn-raid";
+      btnEnterRaid.textContent = isHouse
+        ? "⚔️ เข้า Raid (ฉากบ้านเดี่ยว 2 ชั้น) →"
+        : "⚔️ เข้า Raid (ฉากร้านสะดวกซื้อ) →";
+
+      placeCard.classList.add("open");
+    }
+
+    function enterRaid(place) {
+      if (!place) return;
+      const pos = radar.gps.getPosition();
+      RaidSessionStore.saveMapPosition(pos.lat, pos.lng, radar.gps.mode);
+      const active = RaidSessionStore.setActiveRaid(place, "./raid-map.html");
+      const url = getRaidPageUrl(active.targetScene);
+      window.location.href = url;
+    }
+
+    function renderPlacesList() {
+      const st = RaidSessionStore.loadState();
+      const raidedMap = st.raidedPlaces || {};
+
+      const filtered = raidablePlaces.filter((p) => {
+        if (activeFilter === "house") return p.targetScene === "house";
+        if (activeFilter === "store") return p.targetScene === "store";
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        placesListEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-size:13px;">ไม่พบสิ่งก่อสร้างในหมวดนี้รอบตัวคุณ ลองเดินหรือวาร์ปไปจุดอื่นแล้วสแกนใหม่</div>`;
+        return;
+      }
+
+      placesListEl.innerHTML = filtered
+        .slice(0, 60)
+        .map((p) => {
+          const isHouse = p.targetScene === "house";
+          const raided = raidedMap[p.id];
+          const profile = getLootProfile(p.category);
+          return `
+            <div class="list-row" data-place-id="${p.id}">
+              <div class="row-main">
+                <div class="row-title">${p.emoji} ${p.name} ${raided ? '<span style="color:#94a3b8;font-size:11px;">(✓ เคยสำรวจ)</span>' : ""}</div>
+                <div class="row-sub">
+                  ${p.labelTh} · ${formatDistance(p.distance)} ทิศ${p.cardinalTh} · สุ่ม ${profile.minCount}–${profile.maxCount} ชิ้น
+                </div>
+              </div>
+              <button class="row-action ${isHouse ? "house" : "store"}" data-raid-id="${p.id}" type="button">
+                ${isHouse ? "🏠 เข้าบ้าน" : "🏪 เข้าร้าน"}
+              </button>
+            </div>
+          `;
+        })
+        .join("");
+
+      placesListEl.querySelectorAll(".list-row").forEach((row) => {
+        row.addEventListener("click", () => {
+          const id = row.getAttribute("data-place-id");
+          const found = raidablePlaces.find((x) => x.id === id);
+          if (found) {
+            placesModal.classList.remove("open");
+            selectPlace(found);
+          }
+        });
+      });
+
+      placesListEl.querySelectorAll("[data-raid-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute("data-raid-id");
+          const found = raidablePlaces.find((x) => x.id === id);
+          if (found) enterRaid(found);
+        });
+      });
+    }
+
+    function renderBagModal() {
+      const st = RaidSessionStore.loadState();
+      const weapons = st.inventory.filter((it) => it.kind === "melee");
+      const supplies = st.inventory.filter((it) => it.kind === "throwable" && it.isSupply);
+      const decoys = st.inventory.filter((it) => it.kind === "throwable" && !it.isSupply);
+      const raidedCount = Object.keys(st.raidedPlaces || {}).length;
+
+      // Group supplies by item id for clean overview
+      const grouped = new Map();
+      for (const it of supplies) {
+        const key = it.typeId || it.id;
+        if (!grouped.has(key)) {
+          grouped.set(key, { item: it, count: 0, sources: new Set() });
+        }
+        const g = grouped.get(key);
+        g.count++;
+        if (it.sourcePlace) g.sources.add(it.sourcePlace);
+      }
+
+      let html = `
+        <div class="bag-stats">
+          <div class="stat-box">
+            <div class="stat-val" style="color:#fde68a;">${supplies.length}</div>
+            <div class="stat-lbl">เสบียงที่เก็บได้</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color:#6ee7b7;">${st.stats.totalRaidsCompleted || 0}</div>
+            <div class="stat-lbl">รอบที่รอดกลับมา</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color:#7dd3fc;">${raidedCount}</div>
+            <div class="stat-lbl">สถานที่ที่สำรวจ</div>
+          </div>
+        </div>
+      `;
+
+      html += `<div class="section-hdr">⚔️ อุปกรณ์ติดตัว</div>`;
+      for (const w of weapons) {
+        html += `
+          <div class="list-row" style="cursor:default;">
+            <div class="row-main">
+              <div class="row-title">${w.icon || "🏏"} ${w.nameTh}</div>
+              <div class="row-sub">อาวุธประชิด — พกติดตัวเข้าทุกฉาก</div>
+            </div>
+            <span class="tag-pill tag-house">พร้อมใช้</span>
+          </div>
+        `;
+      }
+
+      html += `<div class="section-hdr">🥫 ของปาล่อเสียง (${decoys.length} ชิ้น)</div>`;
+      if (decoys.length === 0) {
+        html += `<div style="font-size:12px;color:var(--muted);padding:4px 2px;">ใช้กระป๋องเปล่าหมดแล้ว (สามารถปาเสบียงแทนได้ในฉาก)</div>`;
+      } else {
+        html += `
+          <div class="list-row" style="cursor:default;">
+            <div class="row-main">
+              <div class="row-title">🥫 กระป๋องเปล่า (Empty Can)</div>
+              <div class="row-sub">ใช้ปาล่อซอมบี้ในฉาก FPS Raid</div>
+            </div>
+            <span class="badge-count">x${decoys.length}</span>
+          </div>
+        `;
+      }
+
+      html += `<div class="section-hdr">📦 เสบียงเอาชีวิตรอด (${supplies.length} ชิ้น)</div>`;
+      if (grouped.size === 0) {
+        html += `<div style="font-size:12.5px;color:var(--muted);padding:10px 4px;">ยังไม่มีเสบียงในกระเป๋า — แตะเลือกบ้านหรือร้านค้าบนแผนที่เพื่อเข้าไปหาของ!</div>`;
+      } else {
+        for (const { item, count, sources } of grouped.values()) {
+          const srcArr = Array.from(sources).slice(0, 2);
+          const srcText = srcArr.length ? `จาก: ${srcArr.join(", ")}` : "เสบียงเอาชีวิตรอด";
+          html += `
+            <div class="list-row" style="cursor:default;">
+              <div class="row-main">
+                <div class="row-title">${item.icon || "📦"} ${item.nameTh}</div>
+                <div class="row-sub">${srcText}</div>
+              </div>
+              <span class="badge-count">x${count}</span>
+            </div>
+          `;
+        }
+      }
+
+      bagBodyEl.innerHTML = html;
+    }
+
+    // Engine Events
+    radar.on("status", ({ status, mode }) => {
+      const pos = radar.gps.getPosition();
+      const scanning = status.includes("SCAN");
+      statusDot.classList.toggle("scanning", scanning);
+      statusBar.textContent = `${mode.toUpperCase()} · ${status} · ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+    });
+
+    radar.on("position", (pos) => {
+      RaidSessionStore.saveMapPosition(pos.lat, pos.lng, radar.gps.mode);
+      if (raidablePlaces.length > 0 && radar.lastMapData) {
+        raidablePlaces = buildRaidablePlaces(radar.lastMapData, pos.lat, pos.lng, 210);
+        placesCountEl.textContent = String(raidablePlaces.length);
+      }
+    });
+
+    radar.on("heading", ({ displayHeading }) => {
+      if (radar.compass.active) {
+        btnCompass.textContent = `🧭 ${Math.round(displayHeading)}°`;
+      }
+    });
+
+    radar.on("map", ({ mapData, isCachePreview }) => {
+      const pos = radar.gps.getPosition();
+      raidablePlaces = buildRaidablePlaces(mapData, pos.lat, pos.lng, 210);
+      placesCountEl.textContent = String(raidablePlaces.length);
+      renderPlaceBeacons();
+
+      if (!isCachePreview) {
+        const houses = raidablePlaces.filter((p) => p.targetScene === "house").length;
+        const others = raidablePlaces.length - houses;
+        showToast(`พบสิ่งก่อสร้าง ${raidablePlaces.length} แห่ง (🏠 ${houses} · 🏪 ${others})`);
+      }
+    });
+
+    radar.on("tap", ({ poi, localPoint }) => {
+      let matched = null;
+
+      // 1. Direct match from tapped POI or beacon
+      if (poi) {
+        matched = raidablePlaces.find((p) => p.id === poi.id || p.buildingId === poi.id) || null;
+      }
+
+      // 2. Check if user tapped directly inside an OpenFreeMap building footprint
+      if (!matched && localPoint && radar.lastMapData?.buildings?.length) {
+        const bldg = findBuildingAtPoint(localPoint.x, localPoint.z, radar.lastMapData.buildings);
+        if (bldg) {
+          matched = raidablePlaces.find((p) => p.buildingId === bldg.id || p.id === bldg.id) || null;
+        }
+      }
+
+      // 3. Fallback: nearest raidable place within 18m of tapped ground point
+      if (!matched && localPoint && raidablePlaces.length > 0) {
+        let bestDist = 18;
+        for (const p of raidablePlaces) {
+          const d = Math.hypot(localPoint.x - p.x, localPoint.z - p.z);
+          if (d < bestDist) {
+            bestDist = d;
+            matched = p;
+          }
+        }
+      }
+
+      if (matched) {
+        selectPlace(matched);
+      } else {
+        placeCard.classList.remove("open");
+        radar.renderer.clearFocus();
+        selectedPlace = null;
+      }
+    });
+
+    // UI Listeners
+    btnEnterRaid.addEventListener("click", () => {
+      if (selectedPlace) enterRaid(selectedPlace);
+    });
+    btnCloseCard.addEventListener("click", () => {
+      placeCard.classList.remove("open");
+      radar.renderer.clearFocus();
+      selectedPlace = null;
+    });
+
+    document.getElementById("btn-places").addEventListener("click", () => {
+      renderPlacesList();
+      placesModal.classList.add("open");
+    });
+    document.getElementById("btn-close-places").addEventListener("click", () => {
+      placesModal.classList.remove("open");
+    });
+    placesModal.addEventListener("click", (e) => {
+      if (e.target === placesModal) placesModal.classList.remove("open");
+    });
+
+    document.querySelectorAll(".filter-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".filter-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeFilter = tab.getAttribute("data-filter") || "all";
+        renderPlacesList();
+      });
+    });
+
+    document.getElementById("btn-bag").addEventListener("click", () => {
+      renderBagModal();
+      bagModal.classList.add("open");
+    });
+    document.getElementById("btn-close-bag").addEventListener("click", () => {
+      bagModal.classList.remove("open");
+    });
+    bagModal.addEventListener("click", (e) => {
+      if (e.target === bagModal) bagModal.classList.remove("open");
+    });
+
+    document.getElementById("btn-reset-save").addEventListener("click", () => {
+      if (confirm("ต้องการรีเซ็ตกระเป๋าเสบียงและประวัติการ Raid ทั้งหมดใช่หรือไม่?")) {
+        RaidSessionStore.resetState();
+        updateBagBadge();
+        renderBagModal();
+        renderPlaceBeacons();
+        showToast("รีเซ็ตกระเป๋าเสบียงเรียบร้อยแล้ว");
+      }
+    });
+
+    btnGps.addEventListener("click", () => {
+      if (radar.gps.mode === "real") {
+        radar.gps.setMode("mock");
+        showToast("สลับเป็นโหมดจำลอง (Mock GPS)");
+      } else {
+        radar.gps.setMode("real");
+        showToast("กำลังค้นหาสัญญาณ GPS จริง...");
+      }
+      const pos = radar.gps.getPosition();
+      RaidSessionStore.saveMapPosition(pos.lat, pos.lng, radar.gps.mode);
+      syncGpsUI();
+    });
+
+    btnCompass.addEventListener("click", async () => {
+      if (radar.compass.active) {
+        radar.compass.stop();
+        btnCompass.classList.remove("active");
+        btnCompass.textContent = "🧭 เข็มทิศ: ปิด";
+      } else {
+        try {
+          await radar.compass.start();
+          btnCompass.classList.add("active");
+          btnCompass.textContent = "🧭 เข็มทิศ: เปิด";
+        } catch (err) {
+          showToast("ไม่สามารถเปิดเข็มทิศได้: " + err.message);
+        }
+      }
+    });
+
+    btnScan.addEventListener("click", () => {
+      radar.scan();
+      showToast("กำลังสแกนสิ่งก่อสร้างรอบตัว...");
+    });
+
+    document.querySelectorAll("[data-move]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [dx, dz] = btn.getAttribute("data-move").split(",").map(Number);
+        radar.gps.moveMockMeters(dx, dz);
+        const pos = radar.gps.getPosition();
+        RaidSessionStore.saveMapPosition(pos.lat, pos.lng, "mock");
+        radar.scan();
+      });
+    });
+
+    document.querySelectorAll("[data-tp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [lat, lng] = btn.getAttribute("data-tp").split(",").map(Number);
+        radar.gps.setMockPosition(lat, lng);
+        RaidSessionStore.saveMapPosition(lat, lng, "mock");
+        placeCard.classList.remove("open");
+        selectedPlace = null;
+        radar.scan();
+        showToast(`ย้ายพิกัดไปที่ ${btn.textContent.trim()}`);
+      });
+    });
+
+    // Refresh bag badge if user returns via browser back-forward cache
+    window.addEventListener("pageshow", () => {
+      updateBagBadge();
+      if (raidablePlaces.length > 0) renderPlaceBeacons();
+    });
+
+    radar.start();
+  </script>
+</body>
+</html>
