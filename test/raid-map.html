@@ -640,6 +640,218 @@
       text-align: center;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Settings Modal Theme Options */
+    .theme-option {
+      width: 100%;
+      text-align: left;
+      background: rgba(15, 24, 38, 0.85);
+      border: 1px solid rgba(71, 108, 148, 0.35);
+      border-radius: 12px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      color: var(--text);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .theme-option:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(20, 34, 54, 0.95);
+    }
+    .theme-option.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .theme-opt-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f1f5f9;
+    }
+    .theme-opt-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .theme-opt-check {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--accent);
+      opacity: 0;
+      flex-shrink: 0;
+    }
+    .theme-option.active .theme-opt-check { opacity: 1; }
+
+    .tag-cat {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+    }
+
+    /* Light Mode Theme Overrides */
+    body.theme-light {
+      --bg: #dce8f4;
+      --panel: rgba(255, 255, 255, 0.88);
+      --panel-strong: rgba(255, 255, 255, 0.96);
+      --border: rgba(100, 116, 139, 0.34);
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+    }
+    body.theme-light .status-title { color: #0f172a; }
+    body.theme-light .hud-btn.active {
+      background: rgba(16, 185, 129, 0.16);
+      color: #047857;
+      border-color: #10b981;
+    }
+    body.theme-light .hud-btn.bag-btn {
+      background: rgba(254, 243, 199, 0.94);
+      border-color: rgba(217, 119, 6, 0.55);
+      color: #92400e;
+    }
+    body.theme-light .badge-count {
+      background: rgba(217, 119, 6, 0.18);
+      border-color: rgba(217, 119, 6, 0.45);
+      color: #92400e;
+    }
+    body.theme-light .hud-select { border-color: rgba(2, 132, 199, 0.45); }
+    body.theme-light .hud-select.real-mode {
+      background: rgba(16, 185, 129, 0.16);
+      color: #047857;
+      border-color: #10b981;
+    }
+    body.theme-light .hud-select option {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    body.theme-light .vital-item { color: #1e293b; }
+    body.theme-light .vital-track {
+      background: rgba(203, 213, 225, 0.9);
+      border-color: rgba(148, 163, 184, 0.65);
+    }
+    body.theme-light .regen-tag { color: #15803d; }
+    body.theme-light .btn-use-item {
+      background: rgba(16, 185, 129, 0.15);
+      color: #047857;
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+    body.theme-light .btn-use-item.heal {
+      background: rgba(239, 68, 68, 0.14);
+      color: #b91c1c;
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    body.theme-light .legend-chip {
+      background: rgba(255, 255, 255, 0.84);
+      border-color: rgba(100, 116, 139, 0.3);
+      color: #334155;
+    }
+    body.theme-light .place-card {
+      border-color: rgba(2, 132, 199, 0.38);
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+    }
+    body.theme-light .place-title { color: #0f172a; }
+    body.theme-light .tag-house {
+      background: rgba(16, 185, 129, 0.14);
+      color: #047857;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    body.theme-light .tag-store {
+      background: rgba(249, 115, 22, 0.14);
+      color: #c2410c;
+      border-color: rgba(249, 115, 22, 0.45);
+    }
+    body.theme-light .tag-office {
+      background: rgba(2, 132, 199, 0.14);
+      color: #0369a1;
+      border-color: rgba(2, 132, 199, 0.45);
+    }
+    body.theme-light .tag-cat {
+      background: rgba(2, 132, 199, 0.12);
+      border-color: rgba(2, 132, 199, 0.35);
+      color: #0369a1;
+    }
+    body.theme-light .tag-raided {
+      background: rgba(100, 116, 139, 0.14);
+      color: #475569;
+      border-color: rgba(100, 116, 139, 0.35);
+    }
+    body.theme-light .place-loot-hint {
+      background: rgba(241, 245, 249, 0.92);
+      border-color: rgba(148, 163, 184, 0.45);
+      color: #334155;
+    }
+    body.theme-light .btn-close-card {
+      background: rgba(226, 232, 240, 0.92);
+      border-color: rgba(148, 163, 184, 0.55);
+      color: #334155;
+    }
+    body.theme-light .mini-btn {
+      background: rgba(241, 245, 249, 0.95);
+      border-color: rgba(148, 163, 184, 0.55);
+      color: #0f172a;
+    }
+    body.theme-light .modal-backdrop { background: rgba(15, 23, 42, 0.42); }
+    body.theme-light .modal-sheet {
+      background: #f8fafc;
+      border-color: rgba(100, 116, 139, 0.4);
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+    }
+    body.theme-light .modal-header { border-bottom-color: rgba(148, 163, 184, 0.35); }
+    body.theme-light .modal-header h2 { color: #0f172a; }
+    body.theme-light .filter-tab {
+      background: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.5);
+      color: #475569;
+    }
+    body.theme-light .filter-tab.active {
+      background: rgba(2, 132, 199, 0.16);
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    body.theme-light .list-row {
+      background: #ffffff;
+      border-color: rgba(148, 163, 184, 0.38);
+    }
+    body.theme-light .list-row:hover {
+      background: #f0f9ff;
+      border-color: rgba(2, 132, 199, 0.6);
+    }
+    body.theme-light .row-title { color: #0f172a; }
+    body.theme-light .row-action.house { background: rgba(16, 185, 129, 0.16); color: #047857; }
+    body.theme-light .row-action.office { background: rgba(2, 132, 199, 0.16); color: #0369a1; }
+    body.theme-light .row-action.store { background: rgba(249, 115, 22, 0.16); color: #c2410c; }
+    body.theme-light .stat-box {
+      background: #ffffff;
+      border-color: rgba(148, 163, 184, 0.38);
+    }
+    body.theme-light .stat-val { color: #0f172a; }
+    body.theme-light .bag-footer { border-top-color: rgba(148, 163, 184, 0.35); }
+    body.theme-light .btn-danger-ghost {
+      background: rgba(239, 68, 68, 0.12);
+      color: #b91c1c;
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    body.theme-light .toast {
+      background: rgba(255, 255, 255, 0.96);
+      border-color: rgba(2, 132, 199, 0.45);
+      color: #0f172a;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    }
+    body.theme-light .theme-option {
+      background: #ffffff;
+      border-color: rgba(148, 163, 184, 0.42);
+    }
+    body.theme-light .theme-option:hover {
+      background: #f0f9ff;
+      border-color: rgba(2, 132, 199, 0.55);
+    }
+    body.theme-light .theme-option.active {
+      background: rgba(2, 132, 199, 0.12);
+      border-color: #0284c7;
+    }
+    body.theme-light .theme-opt-title { color: #0f172a; }
   </style>
 </head>
 <body>
@@ -663,6 +875,7 @@
         <button class="hud-btn bag-btn" id="btn-bag" type="button">
           🎒 กระเป๋า <span class="badge-count" id="bag-count">0</span>
         </button>
+        <button class="hud-btn" id="btn-settings" type="button" title="ตั้งค่า" aria-label="ตั้งค่า">⚙️</button>
       </div>
     </div>
 
@@ -766,6 +979,50 @@
     </div>
   </div>
 
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settings-modal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>⚙️ ตั้งค่าการแสดงผล</h2>
+        <button class="btn-close-card" id="btn-close-settings" type="button" style="height:30px;">ปิด ✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-hdr" style="margin-top:0;">โหมดสีแผนที่และหน้าจอ (Light / Dark)</div>
+        <button class="theme-option" data-theme-mode="time" type="button">
+          <div>
+            <div class="theme-opt-title">🕒 ตามเวลาจริง (Real Time)</div>
+            <div class="theme-opt-sub">06:00–17:59 โหมดสว่าง · 18:00–05:59 โหมดมืด</div>
+          </div>
+          <span class="theme-opt-check">✓</span>
+        </button>
+        <button class="theme-option" data-theme-mode="system" type="button">
+          <div>
+            <div class="theme-opt-title">📱 ตามการตั้งค่าเครื่อง (System)</div>
+            <div class="theme-opt-sub">เปลี่ยนอัตโนมัติตาม Light / Dark Mode ของอุปกรณ์</div>
+          </div>
+          <span class="theme-opt-check">✓</span>
+        </button>
+        <button class="theme-option" data-theme-mode="light" type="button">
+          <div>
+            <div class="theme-opt-title">☀️ โหมดสว่าง (Light)</div>
+            <div class="theme-opt-sub">ใช้แผนที่และหน้าจอสว่างตลอดเวลา</div>
+          </div>
+          <span class="theme-opt-check">✓</span>
+        </button>
+        <button class="theme-option" data-theme-mode="dark" type="button">
+          <div>
+            <div class="theme-opt-title">🌙 โหมดมืด (Dark)</div>
+            <div class="theme-opt-sub">ใช้แผนที่และหน้าจอมืดตลอดเวลา</div>
+          </div>
+          <span class="theme-opt-check">✓</span>
+        </button>
+      </div>
+      <div class="bag-footer">
+        <span style="font-size:11.5px;color:var(--muted);" id="theme-status-text">กำลังใช้งาน: —</span>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script type="module">
@@ -816,7 +1073,36 @@
     const placesListEl = document.getElementById("places-list");
     const bagModal = document.getElementById("bag-modal");
     const bagBodyEl = document.getElementById("bag-body");
+    const settingsModal = document.getElementById("settings-modal");
+    const themeStatusTextEl = document.getElementById("theme-status-text");
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     const toastEl = document.getElementById("toast");
+
+    const THEME_STORAGE_KEY = "geo_zombie_theme_mode_v1";
+    const THEME_MODES = ["time", "system", "light", "dark"];
+    const systemDarkMql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+    function loadSavedThemeMode() {
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (THEME_MODES.includes(saved)) return saved;
+      } catch (_) {}
+      return "time";
+    }
+    function saveThemeMode(mode) {
+      try { localStorage.setItem(THEME_STORAGE_KEY, mode); } catch (_) {}
+    }
+    function resolveTheme(mode) {
+      if (mode === "light" || mode === "dark") return mode;
+      if (mode === "system") {
+        return systemDarkMql && systemDarkMql.matches ? "dark" : "light";
+      }
+      const hour = new Date().getHours();
+      return hour >= 6 && hour < 18 ? "light" : "dark";
+    }
+
+    let themeMode = loadSavedThemeMode();
+    let activeTheme = resolveTheme(themeMode);
 
     let toastTimer = null;
     function showToast(msg) {
@@ -852,6 +1138,50 @@
       fallbackMapProvider: (lat, lng) => findEmbeddedPresetMap(lat, lng, 320),
     });
 
+    function syncThemeSettingsUI() {
+      document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-theme-mode") === themeMode);
+      });
+      if (themeStatusTextEl) {
+        const modeLabels = {
+          time: "ตามเวลาจริง",
+          system: "ตามการตั้งค่าเครื่อง",
+          light: "โหมดสว่าง",
+          dark: "โหมดมืด",
+        };
+        const activeLabel = activeTheme === "light" ? "☀️ สว่าง (Light)" : "🌙 มืด (Dark)";
+        themeStatusTextEl.textContent = `โหมดที่เลือก: ${modeLabels[themeMode] || themeMode} · กำลังแสดง: ${activeLabel}`;
+      }
+    }
+
+    function applyTheme(mode, { persist = true, silent = false } = {}) {
+      if (THEME_MODES.includes(mode)) {
+        themeMode = mode;
+        if (persist) saveThemeMode(mode);
+      }
+      const nextTheme = resolveTheme(themeMode);
+      const changed = nextTheme !== activeTheme;
+      activeTheme = nextTheme;
+
+      const isLight = activeTheme === "light";
+      document.body.classList.toggle("theme-light", isLight);
+      if (themeColorMeta) {
+        themeColorMeta.setAttribute("content", isLight ? "#dce8f4" : "#070c14");
+      }
+      if (radar && radar.renderer && typeof radar.renderer.setTheme === "function") {
+        radar.renderer.setTheme(activeTheme);
+      }
+      syncThemeSettingsUI();
+      if (changed && raidablePlaces.length > 0) {
+        renderPlaceBeacons();
+      }
+      if (!silent) {
+        const activeLabel = isLight ? "☀️ โหมดสว่าง" : "🌙 โหมดมืด";
+        showToast(`เปลี่ยนการแสดงผลเป็น ${activeLabel}`);
+      }
+    }
+    applyTheme(themeMode, { persist: false, silent: true });
+
     function syncGpsUI() {
       const isReal = radar.gps.mode === "real";
       if (gpsSelect) {
@@ -873,7 +1203,8 @@
 
     function getEmojiPinTexture(emoji, isRaided) {
       const symbol = emoji || "📍";
-      const key = `${symbol}|${isRaided ? "1" : "0"}`;
+      const isLight = activeTheme === "light";
+      const key = `${symbol}|${isRaided ? "1" : "0"}|${activeTheme}`;
       if (emojiTextureCache.has(key)) return emojiTextureCache.get(key);
 
       const size = 128;
@@ -882,14 +1213,14 @@
       c.height = size;
       const ctx = c.getContext("2d");
 
-      // Uniform circular dark badge (no color coding by type)
+      // Uniform circular badge (no color coding by type)
       ctx.save();
       ctx.beginPath();
       ctx.arc(size / 2, size / 2, 48, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(11, 18, 30, 0.88)";
+      ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.92)" : "rgba(11, 18, 30, 0.88)";
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(203, 213, 225, 0.55)";
+      ctx.strokeStyle = isLight ? "rgba(51, 65, 85, 0.55)" : "rgba(203, 213, 225, 0.55)";
       ctx.stroke();
 
       // Place type emoji
@@ -902,10 +1233,10 @@
       if (isRaided) {
         ctx.beginPath();
         ctx.arc(96, 32, 18, 0, Math.PI * 2);
-        ctx.fillStyle = "#334155";
+        ctx.fillStyle = isLight ? "#475569" : "#334155";
         ctx.fill();
         ctx.lineWidth = 3;
-        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeStyle = isLight ? "#ffffff" : "#cbd5e1";
         ctx.stroke();
         ctx.fillStyle = "#f8fafc";
         ctx.font = "bold 22px system-ui, sans-serif";
@@ -944,20 +1275,21 @@
 
       const st = RaidSessionStore.loadState();
       const raidedMap = st.raidedPlaces || {};
+      const isLight = activeTheme === "light";
 
       const hitGeo = new THREE.CylinderGeometry(5.5, 5.5, 16, 8);
       const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
       const fallbackBoxGeo = new THREE.BoxGeometry(9.5, 7.2, 8.5);
       const fallbackBoxMat = new THREE.MeshStandardMaterial({
-        color: 0x1a2a3a,
+        color: isLight ? 0xcbd5e1 : 0x1a2a3a,
         roughness: 0.85,
-        metalness: 0.18,
+        metalness: isLight ? 0.08 : 0.18,
       });
       const fallbackEdgeGeo = new THREE.EdgesGeometry(fallbackBoxGeo);
       const fallbackEdgeMat = new THREE.LineBasicMaterial({
-        color: 0x6294c2,
+        color: isLight ? 0x475569 : 0x6294c2,
         transparent: true,
-        opacity: 0.55,
+        opacity: isLight ? 0.45 : 0.55,
       });
 
       // Limit sprites to closest 55 buildings so mobile stays silky 60 FPS
@@ -1018,7 +1350,7 @@
         <span class="tag-pill ${tagClass}">
           ${sceneLabel}
         </span>
-        <span class="tag-pill" style="background:rgba(56,189,248,0.14);border-color:rgba(56,189,248,0.35);color:#bae6fd;">
+        <span class="tag-pill tag-cat">
           ${place.labelTh}
         </span>
         <span>📍 ${formatDistance(place.distance)} · ทิศ${place.cardinalTh}</span>
@@ -1387,6 +1719,42 @@
       if (e.target === bagModal) bagModal.classList.remove("open");
     });
 
+    document.getElementById("btn-settings").addEventListener("click", () => {
+      syncThemeSettingsUI();
+      settingsModal.classList.add("open");
+    });
+    document.getElementById("btn-close-settings").addEventListener("click", () => {
+      settingsModal.classList.remove("open");
+    });
+    settingsModal.addEventListener("click", (e) => {
+      if (e.target === settingsModal) settingsModal.classList.remove("open");
+    });
+    document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.getAttribute("data-theme-mode");
+        if (THEME_MODES.includes(mode)) {
+          applyTheme(mode, { persist: true, silent: false });
+        }
+      });
+    });
+
+    if (systemDarkMql) {
+      const onSystemThemeChange = () => {
+        if (themeMode === "system") applyTheme("system", { persist: false, silent: true });
+      };
+      if (typeof systemDarkMql.addEventListener === "function") {
+        systemDarkMql.addEventListener("change", onSystemThemeChange);
+      } else if (typeof systemDarkMql.addListener === "function") {
+        systemDarkMql.addListener(onSystemThemeChange);
+      }
+    }
+    setInterval(() => {
+      if (themeMode === "time") {
+        const next = resolveTheme("time");
+        if (next !== activeTheme) applyTheme("time", { persist: false, silent: true });
+      }
+    }, 60 * 1000);
+
     document.getElementById("btn-reset-save").addEventListener("click", () => {
       if (confirm("ต้องการรีเซ็ตกระเป๋าเสบียงและประวัติการ Raid ทั้งหมดใช่หรือไม่?")) {
         RaidSessionStore.resetState();
@@ -1465,10 +1833,11 @@
       });
     });
 
-    // Refresh bag badge and vitals if user returns via browser back-forward cache
+    // Refresh bag badge, vitals, and theme if user returns via browser back-forward cache
     window.addEventListener("pageshow", () => {
       updateBagBadge();
       updateVitalsHUD();
+      applyTheme(themeMode, { persist: false, silent: true });
       if (raidablePlaces.length > 0) renderPlaceBeacons();
     });
 
