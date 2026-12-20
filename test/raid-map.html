@@ -1220,18 +1220,27 @@
       c.height = size;
       const ctx = c.getContext("2d");
 
-      // Uniform circular badge (no color coding by type)
+      // High-contrast uniform circular badge (inverted against building color so icons pop)
       ctx.save();
+      ctx.shadowColor = isLight ? "rgba(15, 23, 42, 0.38)" : "rgba(0, 0, 0, 0.55)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+
       ctx.beginPath();
-      ctx.arc(size / 2, size / 2, 48, 0, Math.PI * 2);
-      ctx.fillStyle = isLight ? "rgba(255, 252, 246, 0.94)" : "rgba(15, 23, 38, 0.90)";
+      ctx.arc(size / 2, size / 2, 47, 0, Math.PI * 2);
+      ctx.fillStyle = isLight ? "rgba(15, 23, 42, 0.94)" : "rgba(255, 251, 242, 0.96)";
       ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = isLight ? "rgba(87, 83, 78, 0.55)" : "rgba(203, 213, 225, 0.55)";
+
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isLight ? "#ffffff" : "#0f172a";
       ctx.stroke();
 
       // Place type emoji
-      ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.font = '60px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(symbol, size / 2, size / 2 + 3);
@@ -1239,15 +1248,15 @@
       // Subtle raided checkmark badge
       if (isRaided) {
         ctx.beginPath();
-        ctx.arc(96, 32, 18, 0, Math.PI * 2);
-        ctx.fillStyle = isLight ? "#57534e" : "#334155";
+        ctx.arc(98, 30, 18, 0, Math.PI * 2);
+        ctx.fillStyle = isLight ? "#475569" : "#334155";
         ctx.fill();
         ctx.lineWidth = 3;
-        ctx.strokeStyle = isLight ? "#ffffff" : "#cbd5e1";
+        ctx.strokeStyle = "#ffffff";
         ctx.stroke();
         ctx.fillStyle = "#f8fafc";
         ctx.font = "bold 22px system-ui, sans-serif";
-        ctx.fillText("✓", 96, 33);
+        ctx.fillText("✓", 98, 31);
       }
       ctx.restore();
 
@@ -1325,12 +1334,12 @@
         const spriteMat = new THREE.SpriteMaterial({
           map: tex,
           transparent: true,
-          opacity: isRaided ? 0.58 : 0.96,
+          opacity: isRaided ? 0.56 : 0.98,
           depthWrite: false,
         });
         const sprite = new THREE.Sprite(spriteMat);
-        sprite.position.set(p.x, (place.height || 8) + 6.5, p.z);
-        sprite.scale.set(9.5, 9.5, 1);
+        sprite.position.set(p.x, (place.height || 8) + 7.0, p.z);
+        sprite.scale.set(10.8, 10.8, 1);
         sprite.userData = { placeId: place.id, poiId: place.id };
         radar.renderer.addCustomObject(sprite, true);
 
