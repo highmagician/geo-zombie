@@ -6902,6 +6902,31 @@
           }
         }
 
+        function moveZombieSafely(z, totalDx, totalDz) {
+          const totalDist = Math.hypot(totalDx, totalDz);
+          if (totalDist < 1e-4) return false;
+          const dirX = totalDx / totalDist;
+          const dirZ = totalDz / totalDist;
+          const steps = Math.max(1, Math.ceil(totalDist / 0.10));
+          const stepX = totalDx / steps;
+          const stepZ = totalDz / steps;
+          const stepLen = totalDist / steps;
+          let blocked = false;
+          for (let s = 0; s < steps; s++) {
+            const px = z.group.position.x;
+            const pz = z.group.position.z;
+            z.group.position.x += stepX;
+            z.group.position.z += stepZ;
+            resolveEntityCollisions(z.group.position, 0.34);
+            const movedAlong = (z.group.position.x - px) * dirX + (z.group.position.z - pz) * dirZ;
+            if (movedAlong < stepLen * 0.25) {
+              blocked = true;
+              break;
+            }
+          }
+          return blocked;
+        }
+
         // BARE HANDS: Shove zombie back upright WITHOUT knocking them down!
         if (isHands) {
           if (hitZombie) {
@@ -6911,17 +6936,15 @@
             const awayX = hitZombie.group.position.x - player.pos.x;
             const awayZ = hitZombie.group.position.z - player.pos.z;
             const len = Math.hypot(awayX, awayZ) || 1;
-            hitZombie.knockVelX = (awayX / len) * 9.2;
-            hitZombie.knockVelZ = (awayZ / len) * 9.2;
+            hitZombie.knockVelX = (awayX / len) * 7.0;
+            hitZombie.knockVelZ = (awayZ / len) * 7.0;
             if (hitZombie.state !== "crawl") {
               hitZombie.state = "shoved";
-              hitZombie.knockTimer = 0.72;
+              hitZombie.knockTimer = 0.62;
             } else {
-              hitZombie.group.position.x += (awayX / len) * 1.65;
-              hitZombie.group.position.z += (awayZ / len) * 1.65;
-              resolveEntityCollisions(hitZombie.group.position, 0.34);
+              moveZombieSafely(hitZombie, (awayX / len) * 1.15, (awayZ / len) * 1.15);
             }
-            hitZombie.grabCooldown = Math.max(hitZombie.grabCooldown, 1.45);
+            hitZombie.grabCooldown = Math.max(hitZombie.grabCooldown, 1.35);
             emitSoundSource(hitZombie.group.position.x, hitZombie.group.position.z, "soft", {
               strength: 0.42,
               radius: 6.5,
@@ -8385,18 +8408,39 @@
           // --- BARE-HAND SHOVE: Pushed back upright without falling down! ---
           if (z.state === "shoved") {
             z.knockTimer -= dt;
-            z.group.position.x += z.knockVelX * dt;
-            z.group.position.z += z.knockVelZ * dt;
-            resolveEntityCollisions(z.group.position, 0.34);
+            const moveDx = z.knockVelX * dt;
+            const moveDz = z.knockVelZ * dt;
+            const moveDist = Math.hypot(moveDx, moveDz);
+            if (moveDist > 1e-4) {
+              const dirX = moveDx / moveDist;
+              const dirZ = moveDz / moveDist;
+              const subSteps = Math.max(1, Math.ceil(moveDist / 0.10));
+              const sx = moveDx / subSteps;
+              const sz = moveDz / subSteps;
+              const sLen = moveDist / subSteps;
+              for (let ss = 0; ss < subSteps; ss++) {
+                const px = z.group.position.x;
+                const pz = z.group.position.z;
+                z.group.position.x += sx;
+                z.group.position.z += sz;
+                resolveEntityCollisions(z.group.position, 0.34);
+                const progressed = (z.group.position.x - px) * dirX + (z.group.position.z - pz) * dirZ;
+                if (progressed < sLen * 0.25) {
+                  z.knockVelX = 0;
+                  z.knockVelZ = 0;
+                  break;
+                }
+              }
+            }
 
-            const friction = Math.exp(-3.6 * dt);
+            const friction = Math.exp(-4.2 * dt);
             z.knockVelX *= friction;
             z.knockVelZ *= friction;
 
-            const t = THREE.MathUtils.clamp(z.knockTimer / 0.72, 0, 1);
+            const t = THREE.MathUtils.clamp(z.knockTimer / 0.62, 0, 1);
             const recoil = Math.sin(t * Math.PI);
-            z.hips.position.y += (0.76 - 0.04 * recoil - z.hips.position.y) * blend;
-            z.upperBody.rotation.x += (-0.32 * recoil - z.upperBody.rotation.x) * blend;
+            z.hips.position.y += (0.76 - 0.035 * recoil - z.hips.position.y) * blend;
+            z.upperBody.rotation.x += (-0.38 * recoil - z.upperBody.rotation.x) * blend;
             z.upperBody.rotation.y += ( 0.14 * recoil - z.upperBody.rotation.y) * blend;
             z.upperBody.rotation.z += (-0.18 * recoil - z.upperBody.rotation.z) * blend;
             z.head.rotation.x += (-0.28 * recoil - z.head.rotation.x) * blend;
