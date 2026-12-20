@@ -1452,6 +1452,11 @@
           <span class="vital-num" id="hp-val">100%</span>
         </div>
         <div class="vital-row">
+          <span class="vital-lbl">HUNGER</span>
+          <div class="vital-bar-track"><div class="vital-bar-fill" id="hunger-bar-fill" style="background:linear-gradient(90deg,#f59e0b,#facc15);"></div></div>
+          <span class="vital-num" id="hunger-val">100%</span>
+        </div>
+        <div class="vital-row">
           <span class="vital-lbl">STAMINA</span>
           <div class="vital-bar-track"><div class="vital-bar-fill sta" id="stamina-bar-fill"></div></div>
           <span class="vital-num" id="stamina-val">100%</span>
@@ -1804,6 +1809,9 @@
       generateRaidLootForCategory,
       HANDS_ITEM_DEF,
       BATON_ITEM_DEF,
+      VITALS_RATE_PER_SEC,
+      getItemUseEffect,
+      applyConsumableEffect,
     } from "../lib/index.js";
 
     (() => {
@@ -6070,8 +6078,10 @@
       const eventLogEl = document.getElementById("event-log");
       const toggleDebugLogEl = document.getElementById("toggle-debug-log");
       const hpValEl = document.getElementById("hp-val");
+      const hungerValEl = document.getElementById("hunger-val");
       const staminaValEl = document.getElementById("stamina-val");
       const hpBarFillEl = document.getElementById("hp-bar-fill");
+      const hungerBarFillEl = document.getElementById("hunger-bar-fill");
       const staminaBarFillEl = document.getElementById("stamina-bar-fill");
       const noiseBarsEls = Array.from(document.querySelectorAll("#noise-bars span"));
       const vignetteEl = document.getElementById("vignette");
@@ -6567,8 +6577,15 @@
         );
       }
 
+      function saveCurrentVitals() {
+        RaidSessionStore.saveVitals(player.hp, player.hunger);
+      }
+
       function initInventory() {
         const saved = preRaidSnapshot;
+        const freshVitals = RaidSessionStore.loadState().vitals;
+        player.hp = Math.max(1, Math.min(100, freshVitals?.hp ?? 100));
+        player.hunger = Math.max(0, Math.min(100, freshVitals?.hunger ?? 100));
         player.inventory = saved.inventory.map((it) => (it.uid === "baton" ? BATON_ITEM : { ...it }));
         if (!player.inventory.includes(BATON_ITEM)) {
           player.inventory.unshift(BATON_ITEM);
@@ -6988,12 +7005,65 @@
         playMeleeSwingSound();
       }
 
+      function useInventoryItem(item) {
+        if (!item) return;
+        const res = applyConsumableEffect({ hp: player.hp, hunger: player.hunger }, item);
+        if (!res.applied) {
+          if (res.reason === "hp_full") {
+            showToast(currentLang === "en" ? "❤️ Health is already full (100%)" : "❤️ พลังชีวิตเต็ม 100% แล้ว");
+          } else if (res.reason === "hunger_full") {
+            showToast(currentLang === "en" ? "🍖 Hunger is already full (100%)" : "🍖 ความอิ่มเต็ม 100% แล้ว");
+          }
+          return;
+        }
+        ensureAudio();
+        playPickupSound();
+        player.hp = res.hp;
+        player.hunger = res.hunger;
+        if (res.staminaRestore > 0) {
+          player.stamina = Math.min(100, player.stamina + res.staminaRestore);
+          player.exhausted = false;
+        }
+        const idx = player.inventory.indexOf(item);
+        if (idx !== -1) player.inventory.splice(idx, 1);
+        if (player.equippedItem === item) {
+          player.equippedItem = isItemAvailable(BATON_ITEM) ? BATON_ITEM : HANDS_ITEM;
+          updateHeldViewmodel();
+          updateEquippedUI();
+        }
+        if (player.prevEquippedItem === item) {
+          player.prevEquippedItem = HANDS_ITEM;
+        }
+        saveCurrentVitals();
+        updateLootCounter();
+
+        const parts = [];
+        if (res.hpDelta > 0) parts.push(`❤️ +${res.hpDelta}% HP`);
+        if (res.hungerDelta > 0) parts.push(currentLang === "en" ? `🍖 +${res.hungerDelta}% Hunger` : `🍖 +${res.hungerDelta}% อิ่ม`);
+        if (res.staminaRestore > 0) parts.push(currentLang === "en" ? `⚡ +${res.staminaRestore}% Stamina` : `⚡ +${res.staminaRestore}% แรง`);
+        showToast(`${item.icon || "✨"} ${getItemDisplayName(item)} (${parts.join(" · ")})`);
+        renderBagList();
+      }
+
       function renderBagList() {
         const cur = player.equippedItem || HANDS_ITEM;
         const isHandsEq = cur === HANDS_ITEM;
         const th = currentLang !== "en";
+        const hpNum = Math.round(player.hp);
+        const hgNum = Math.round(player.hunger);
 
-        let html = `<div class="bag-section-title">${th ? "✋ อุปกรณ์ &amp; อาวุธ (EQUIPMENT)" : "✋ EQUIPMENT &amp; HANDS"}</div>`;
+        let html = `
+          <div style="display:flex;gap:8px;margin-bottom:10px;font-size:12px;font-weight:700;">
+            <div style="flex:1;background:rgba(15,23,42,0.8);border:1px solid rgba(71,85,105,0.45);border-radius:8px;padding:6px 10px;color:${hpNum <= 25 ? "#f87171" : "#4ade80"};">
+              ❤️ HP: ${hpNum}%
+            </div>
+            <div style="flex:1;background:rgba(15,23,42,0.8);border:1px solid rgba(71,85,105,0.45);border-radius:8px;padding:6px 10px;color:${hgNum <= 20 ? "#fb923c" : "#fde047"};">
+              🍖 ${th ? "อิ่ม" : "Hunger"}: ${hgNum}%
+            </div>
+          </div>
+        `;
+
+        html += `<div class="bag-section-title">${th ? "✋ อุปกรณ์ &amp; อาวุธ (EQUIPMENT)" : "✋ EQUIPMENT &amp; HANDS"}</div>`;
         // Always include Bare Hands option
         html += `
           <div class="loot-row ${isHandsEq ? "found" : ""}">
@@ -7028,22 +7098,40 @@
         } else {
           html += carried.map((it) => {
             const isEq = cur === it;
-            const sub = it.isSupply
-              ? (th ? "เสบียงที่เก็บได้ — สวมใส่เพื่อปาล่อเสียง (แตกหายเมื่อปา)" : "Collected supply — equip to throw as decoy (breaks)")
-              : (th ? "ของปาล่อเสียง — สวมใส่แล้วกดปาเพื่อล่อซอมบี้" : "Throwable decoy — equip & throw to lure infected");
+            const eff = getItemUseEffect(it);
+            const sub = eff.usable
+              ? (th ? `${eff.effectLabelTh} — กดใช้ทันที หรือถือไว้ปาล่อเสียง` : `${eff.effectLabelEn} — Use now or hold to throw`)
+              : (it.isSupply
+                  ? (th ? "เสบียงที่เก็บได้ — สวมใส่เพื่อปาล่อเสียง (แตกหายเมื่อปา)" : "Collected supply — equip to throw as decoy (breaks)")
+                  : (th ? "ของปาล่อเสียง — สวมใส่แล้วกดปาเพื่อล่อซอมบี้" : "Throwable decoy — equip & throw to lure infected"));
+            const useBtnHtml = eff.usable
+              ? `<button class="equip-btn" style="border-color:${eff.healRestore > 0 ? "rgba(239,68,68,0.6)" : "rgba(34,197,94,0.6)"};background:${eff.healRestore > 0 ? "rgba(239,68,68,0.22)" : "rgba(16,185,129,0.22)"};color:${eff.healRestore > 0 ? "#fca5a5" : "#86efac"};" data-use-uid="${it.uid}">${th ? eff.actionLabelTh : eff.actionLabelEn}</button>`
+              : "";
             return `
               <div class="loot-row ${isEq ? "found" : ""}">
                 <div>
                   <div><strong>${it.icon || "📦"} ${getItemDisplayName(it)}</strong></div>
                   <div class="loc">${sub}</div>
                 </div>
-                <button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-uid="${it.uid}">${isEq ? (th ? "ถืออยู่ ✓" : "Equipped ✓") : (th ? "ถือไว้ 🎯" : "Hold 🎯")}</button>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  ${useBtnHtml}
+                  <button class="equip-btn ${isEq ? "is-equipped" : ""}" data-equip-uid="${it.uid}">${isEq ? (th ? "ถืออยู่ ✓" : "Equipped ✓") : (th ? "ถือไว้ 🎯" : "Hold 🎯")}</button>
+                </div>
               </div>
             `;
           }).join("");
         }
 
         lootListEl.innerHTML = html;
+
+        lootListEl.querySelectorAll("[data-use-uid]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const uid = btn.getAttribute("data-use-uid");
+            const found = player.inventory.find((x) => x.uid === uid);
+            if (found) useInventoryItem(found);
+          });
+        });
 
         lootListEl.querySelectorAll("[data-equip-uid]").forEach((btn) => {
           btn.addEventListener("click", (e) => {
@@ -7131,15 +7219,54 @@
         if (gyro.enabled) beginGyroCalibrate(160);
       }
 
+      let deathRedirectTimer = null;
+      function handlePlayerDeath() {
+        player.dead = true;
+        resetJoystick();
+        if (document.pointerLockElement && document.exitPointerLock) {
+          pointerWasLocked = false;
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        restorePreRaidInventory();
+        RaidSessionStore.saveVitals(1, player.hunger);
+
+        const btnRestartEl = document.getElementById("btn-restart");
+        if (btnRestartEl) btnRestartEl.style.display = "none";
+
+        let secs = 3;
+        const updateMsg = () => {
+          gameoverSummaryEl.textContent = currentLang === "en"
+            ? `Critical injury! Returning to map in ${secs}s... (HP will recover slowly up to 25% or use Medkit on map)`
+            : `บาดเจ็บสาหัส! กำลังบังคับกลับหน้าแผนที่ใน ${secs} วินาที... (HP จะค่อยๆ ฟื้นฟูหรือใช้กล่องพยาบาลในกระเป๋าได้)`;
+        };
+        updateMsg();
+        gameoverOverlay.classList.remove("hidden");
+
+        clearInterval(deathRedirectTimer);
+        deathRedirectTimer = setInterval(() => {
+          secs--;
+          if (secs <= 0) {
+            clearInterval(deathRedirectTimer);
+            returnToMap();
+          } else {
+            updateMsg();
+          }
+        }, 1000);
+      }
+
       function completeMissionEscape() {
         if (exitConfirmModal) exitConfirmModal.classList.remove("open");
         gameWon = true;
         gamePaused = true;
         const got = lootItems.filter((i) => i.collected && !i.broken).length;
         const totalBag = (player.inventory || []).filter((it) => it.kind === "throwable" && it.isSupply).length;
+        saveCurrentVitals();
         persistInventory();
         RaidSessionStore.recordRaidComplete(activeRaid, got);
         setChecklistState(got > 0, true);
+
+        const btnRestartEl = document.getElementById("btn-restart");
+        if (btnRestartEl) btnRestartEl.style.display = "";
 
         const timeStr = formatMissionTime(missionElapsed);
         const badge = gameoverOverlay.querySelector(".intro-badge");
@@ -7378,7 +7505,6 @@
         player.yaw = PLAYER_SPAWN.yaw;
         player.pitch = PLAYER_SPAWN.pitch;
         if (gyro.enabled) beginGyroCalibrate(160);
-        player.hp = 100;
         player.stamina = 100;
         player.exhausted = false;
         player.crouching = false;
@@ -7482,7 +7608,11 @@
       const btnReturnMapEl = document.getElementById("btn-return-map");
       if (btnReturnMapEl) btnReturnMapEl.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!gameWon) restorePreRaidInventory();
+        clearInterval(deathRedirectTimer);
+        if (!gameWon) {
+          restorePreRaidInventory();
+          RaidSessionStore.saveVitals(player.dead ? 1 : player.hp, player.hunger);
+        }
         returnToMap();
       });
       const btnPauseMapEl = document.getElementById("btn-pause-map");
@@ -7493,6 +7623,7 @@
           : "ใช้ทางลัดหลบหนีกลับแผนที่? ของที่เก็บในรอบนี้จะไม่ได้รับ และไอเท็มที่ปาไปแล้วจะย้อนกลับเป็นก่อนเข้า Raid";
         if (confirm(msg)) {
           restorePreRaidInventory();
+          saveCurrentVitals();
           returnToMap();
         }
       });
@@ -7500,7 +7631,11 @@
       if (btnIntroMapEl) btnIntroMapEl.addEventListener("click", (e) => {
         e.stopPropagation();
         restorePreRaidInventory();
+        saveCurrentVitals();
         returnToMap();
+      });
+      window.addEventListener("pagehide", () => {
+        if (!player.dead) saveCurrentVitals();
       });
 
       // PWA Service Worker Registration & Native Install Prompt (Mobile & Desktop)
@@ -8192,17 +8327,7 @@
               z.grabCooldown = 2.0;
 
               if (player.hp <= 0) {
-                player.dead = true;
-                resetJoystick();
-                if (document.pointerLockElement && document.exitPointerLock) {
-                  pointerWasLocked = false;
-                  try { document.exitPointerLock(); } catch (_) {}
-                }
-                const collectedCount = lootItems.filter((it) => it.collected).length;
-                gameoverSummaryEl.textContent = currentLang === "en"
-                  ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
-                  : `เก็บเสบียงได้ ${collectedCount} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
-                gameoverOverlay.classList.remove("hidden");
+                handlePlayerDeath();
               } else {
                 showToast(`🩸 โดนซอมบี้ที่คลานอยู่กัดขา! (-${dmg}% HP)`);
               }
@@ -8414,17 +8539,7 @@
               z.group.rotation.y = Math.atan2(dx, dz);
 
               if (player.hp <= 0) {
-                player.dead = true;
-                resetJoystick();
-                if (document.pointerLockElement && document.exitPointerLock) {
-                  pointerWasLocked = false;
-                  try { document.exitPointerLock(); } catch (_) {}
-                }
-                const collectedCount = lootItems.filter((it) => it.collected).length;
-                gameoverSummaryEl.textContent = currentLang === "en"
-                  ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
-                  : `เก็บเสบียงได้ ${collectedCount} ชิ้น · เวลาที่ใช้ทั้งหมด ${formatMissionTime(missionElapsed)}`;
-                gameoverOverlay.classList.remove("hidden");
+                handlePlayerDeath();
               } else {
                 showToast(`🩸 โดนผู้ติดเชื้อกัด! (-${dmg}% HP)`);
               }
@@ -8762,13 +8877,34 @@
         }
         player.noise += (heardNoise - player.noise) * Math.min(1, dt * 8);
 
+        if (!player.dead) {
+          const prevHunger = player.hunger ?? 100;
+          if (prevHunger > 0) {
+            player.hunger = Math.max(0, prevHunger - dt * VITALS_RATE_PER_SEC);
+          }
+          if (player.hp < 100 && (player.hp < 25 || prevHunger > 0)) {
+            const cap = prevHunger > 0 ? 100 : 25;
+            player.hp = Math.min(cap, player.hp + dt * VITALS_RATE_PER_SEC);
+          }
+        }
         const hpPct = Math.max(0, Math.min(100, Math.round(player.hp)));
+        const hgPct = Math.max(0, Math.min(100, Math.round(player.hunger ?? 100)));
         const staPct = Math.max(0, Math.min(100, Math.round(player.stamina)));
         hpValEl.textContent = `${hpPct}%`;
         hpValEl.classList.toggle("low", hpPct <= 40);
         if (hpBarFillEl) {
           hpBarFillEl.style.width = `${hpPct}%`;
           hpBarFillEl.classList.toggle("low", hpPct <= 40);
+        }
+        if (hungerValEl) {
+          hungerValEl.textContent = `${hgPct}%`;
+          hungerValEl.classList.toggle("low", hgPct <= 20);
+        }
+        if (hungerBarFillEl) {
+          hungerBarFillEl.style.width = `${hgPct}%`;
+          hungerBarFillEl.style.background = hgPct <= 20
+            ? "linear-gradient(90deg,#dc2626,#f97316)"
+            : "linear-gradient(90deg,#f59e0b,#facc15)";
         }
         staminaValEl.textContent = `${staPct}%`;
         if (staminaBarFillEl) {

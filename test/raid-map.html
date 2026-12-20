@@ -155,10 +155,78 @@
       font-weight: 800;
     }
 
+    /* Vitals HUD (HP & Hunger) */
+    .vitals-bar {
+      position: absolute;
+      top: 66px;
+      left: 10px;
+      z-index: 18;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 10px;
+      backdrop-filter: blur(8px);
+    }
+    .vital-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .vital-track {
+      width: 68px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(71, 85, 105, 0.5);
+      overflow: hidden;
+    }
+    .vital-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .vital-fill.hp { background: linear-gradient(90deg, #ef4444, #22c55e); }
+    .vital-fill.hunger { background: linear-gradient(90deg, #f97316, #facc15); }
+    .vital-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      min-width: 34px;
+      text-align: right;
+    }
+    .regen-tag {
+      color: #4ade80;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .btn-use-item {
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      background: rgba(16, 185, 129, 0.2);
+      color: #86efac;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-use-item.heal {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+    .btn-use-item:active { transform: scale(0.95); }
+
     /* Legend chip */
     .legend-bar {
       position: absolute;
-      top: 66px;
+      top: 106px;
       left: 10px;
       z-index: 15;
       display: flex;
@@ -568,6 +636,21 @@
       </div>
     </div>
 
+    <!-- Vitals Bar (Continuous HP & Hunger) -->
+    <div class="vitals-bar" id="vitals-bar">
+      <div class="vital-item">
+        <span>❤️</span>
+        <div class="vital-track"><div class="vital-fill hp" id="hud-hp-fill" style="width:100%;"></div></div>
+        <span class="vital-val" id="hud-hp-val">100%</span>
+        <span class="regen-tag" id="hud-hp-regen" style="display:none;">+</span>
+      </div>
+      <div class="vital-item">
+        <span>🍖</span>
+        <div class="vital-track"><div class="vital-fill hunger" id="hud-hunger-fill" style="width:100%;"></div></div>
+        <span class="vital-val" id="hud-hunger-val">100%</span>
+      </div>
+    </div>
+
     <!-- Legend -->
     <div class="legend-bar">
       <span class="legend-chip">🏠 บ้านพักอาศัย → ฉากบ้าน</span>
@@ -657,6 +740,7 @@
       buildRaidablePlaces,
       findBuildingAtPoint,
       formatDistance,
+      getItemUseEffect,
       getLootProfile,
       getRaidPageUrl,
       latLngToMeters,
@@ -931,26 +1015,69 @@
       });
     }
 
+    const hudHpFill = document.getElementById("hud-hp-fill");
+    const hudHpVal = document.getElementById("hud-hp-val");
+    const hudHpRegen = document.getElementById("hud-hp-regen");
+    const hudHungerFill = document.getElementById("hud-hunger-fill");
+    const hudHungerVal = document.getElementById("hud-hunger-val");
+
+    function updateVitalsHUD(stateOpt = null) {
+      const st = stateOpt || RaidSessionStore.loadState();
+      const hp = Math.max(0, Math.min(100, st.vitals?.hp ?? 100));
+      const hunger = Math.max(0, Math.min(100, st.vitals?.hunger ?? 100));
+      const isRegening = hp < 100 && (hp < 25 || hunger > 0);
+      if (hudHpFill) {
+        hudHpFill.style.width = `${hp.toFixed(1)}%`;
+        hudHpFill.style.background = hp <= 25
+          ? "linear-gradient(90deg, #dc2626, #f87171)"
+          : "linear-gradient(90deg, #16a34a, #4ade80)";
+      }
+      if (hudHpVal) hudHpVal.textContent = `${Math.round(hp)}%`;
+      if (hudHpRegen) hudHpRegen.style.display = isRegening ? "inline" : "none";
+      if (hudHungerFill) {
+        hudHungerFill.style.width = `${hunger.toFixed(1)}%`;
+        hudHungerFill.style.background = hunger <= 20
+          ? "linear-gradient(90deg, #dc2626, #f97316)"
+          : "linear-gradient(90deg, #f59e0b, #facc15)";
+      }
+      if (hudHungerVal) hudHungerVal.textContent = `${Math.round(hunger)}%`;
+      return st;
+    }
+
     function renderBagModal() {
-      const st = RaidSessionStore.loadState();
+      const st = updateVitalsHUD();
+      const hp = Math.round(st.vitals?.hp ?? 100);
+      const hunger = Math.round(st.vitals?.hunger ?? 100);
+      const isRegening = (st.vitals?.hp ?? 100) < 100 && ((st.vitals?.hp ?? 100) < 25 || (st.vitals?.hunger ?? 0) > 0);
       const weapons = st.inventory.filter((it) => it.kind === "melee");
       const supplies = st.inventory.filter((it) => it.kind === "throwable" && it.isSupply);
       const decoys = st.inventory.filter((it) => it.kind === "throwable" && !it.isSupply);
       const raidedCount = Object.keys(st.raidedPlaces || {}).length;
 
-      // Group supplies by item id for clean overview
+      // Group supplies by item id (storing all uids so clicking Use consumes 1 item)
       const grouped = new Map();
       for (const it of supplies) {
         const key = it.typeId || it.id;
         if (!grouped.has(key)) {
-          grouped.set(key, { item: it, count: 0, sources: new Set() });
+          grouped.set(key, { item: it, count: 0, uids: [], sources: new Set() });
         }
         const g = grouped.get(key);
         g.count++;
+        g.uids.push(it.uid);
         if (it.sourcePlace) g.sources.add(it.sourcePlace);
       }
 
       let html = `
+        <div class="bag-stats" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="stat-box">
+            <div class="stat-val" style="color:${hp <= 25 ? "#f87171" : "#4ade80"};">❤️ ${hp}% ${isRegening ? '<span style="font-size:11px;color:#86efac;">(ฟื้นฟู)</span>' : ""}</div>
+            <div class="stat-lbl">พลังชีวิต (ฟื้นเต็มใน 24 ชม.)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color:${hunger <= 20 ? "#fb923c" : "#fde047"};">🍖 ${hunger}%</div>
+            <div class="stat-lbl">ความอิ่ม (ลดหมดใน 24 ชม.)</div>
+          </div>
+        </div>
         <div class="bag-stats">
           <div class="stat-box">
             <div class="stat-val" style="color:#fde68a;">${supplies.length}</div>
@@ -999,23 +1126,56 @@
       if (grouped.size === 0) {
         html += `<div style="font-size:12.5px;color:var(--muted);padding:10px 4px;">ยังไม่มีเสบียงในกระเป๋า — แตะเลือกบ้านหรือร้านค้าบนแผนที่เพื่อเข้าไปหาของ!</div>`;
       } else {
-        for (const { item, count, sources } of grouped.values()) {
+        for (const { item, count, uids, sources } of grouped.values()) {
+          const eff = getItemUseEffect(item);
           const srcArr = Array.from(sources).slice(0, 2);
-          const srcText = srcArr.length ? `จาก: ${srcArr.join(", ")}` : "เสบียงเอาชีวิตรอด";
+          const srcText = eff.usable
+            ? `${eff.effectLabelTh}${srcArr.length ? ` · จาก ${srcArr.join(", ")}` : ""}`
+            : (srcArr.length ? `จาก: ${srcArr.join(", ")}` : "เสบียงเอาชีวิตรอด");
+          const useBtn = eff.usable
+            ? `<button class="btn-use-item ${eff.healRestore > 0 ? "heal" : ""}" data-use-uid="${uids[0]}" type="button">${eff.actionLabelTh}</button>`
+            : "";
           html += `
             <div class="list-row" style="cursor:default;">
               <div class="row-main">
-                <div class="row-title">${item.icon || "📦"} ${item.nameTh}</div>
+                <div class="row-title">${item.icon || "📦"} ${item.nameTh} <span class="badge-count">x${count}</span></div>
                 <div class="row-sub">${srcText}</div>
               </div>
-              <span class="badge-count">x${count}</span>
+              ${useBtn}
             </div>
           `;
         }
       }
 
       bagBodyEl.innerHTML = html;
+
+      bagBodyEl.querySelectorAll("[data-use-uid]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const uid = btn.getAttribute("data-use-uid");
+          const res = RaidSessionStore.useItemByUid(uid);
+          if (!res.ok) {
+            if (res.reason === "hp_full") showToast("❤️ พลังชีวิตเต็ม 100% แล้ว");
+            else if (res.reason === "hunger_full") showToast("🍖 อิ่มเต็ม 100% แล้ว");
+            else showToast("ไม่สามารถใช้ไอเท็มนี้ได้");
+            return;
+          }
+          const parts = [];
+          if (res.result.hpDelta > 0) parts.push(`❤️ +${res.result.hpDelta}% HP`);
+          if (res.result.hungerDelta > 0) parts.push(`🍖 +${res.result.hungerDelta}% อิ่ม`);
+          showToast(`ใช้ ${res.item.icon || ""} ${res.item.nameTh} (${parts.join(" · ")})`);
+          updateBagBadge();
+          updateVitalsHUD(res.state);
+          renderBagModal();
+        });
+      });
     }
+
+    updateVitalsHUD();
+    setInterval(() => {
+      updateVitalsHUD();
+      if (bagModal.classList.contains("open")) renderBagModal();
+    }, 1000);
 
     // Engine Events
     radar.on("status", ({ status, mode }) => {
@@ -1197,9 +1357,10 @@
       });
     });
 
-    // Refresh bag badge if user returns via browser back-forward cache
+    // Refresh bag badge and vitals if user returns via browser back-forward cache
     window.addEventListener("pageshow", () => {
       updateBagBadge();
+      updateVitalsHUD();
       if (raidablePlaces.length > 0) renderPlaceBeacons();
     });
 
