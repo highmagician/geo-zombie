@@ -8699,6 +8699,11 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
               z.grabCooldown = 2.0;
               if (player.hp <= 0) {
                 player.dead = true;
+                resetJoystick();
+                if (document.pointerLockElement && document.exitPointerLock) {
+                  pointerWasLocked = false;
+                  try { document.exitPointerLock(); } catch (_) {}
+                }
                 const collectedCount = lootItems.filter((it) => it.collected).length;
                 gameoverSummaryEl.textContent = currentLang === "en"
                   ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
@@ -8862,6 +8867,11 @@ float getBakedLightVis( int idx, vec2 yr, vec3 wp ) {
 
               if (player.hp <= 0) {
                 player.dead = true;
+                resetJoystick();
+                if (document.pointerLockElement && document.exitPointerLock) {
+                  pointerWasLocked = false;
+                  try { document.exitPointerLock(); } catch (_) {}
+                }
                 const collectedCount = lootItems.filter((it) => it.collected).length;
                 gameoverSummaryEl.textContent = currentLang === "en"
                   ? `Supplies: ${collectedCount} items · Total Time: ${formatMissionTime(missionElapsed)}`
