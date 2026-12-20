@@ -152,6 +152,29 @@
       color: #fde68a;
     }
 
+    .hud-select {
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      max-width: 220px;
+      outline: none;
+    }
+    .hud-select.real-mode {
+      border-color: var(--house);
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.18);
+    }
+    .hud-select option {
+      background: #0c131f;
+      color: #e6eef7;
+    }
+
     .badge-count {
       background: rgba(245, 158, 11, 0.25);
       border: 1px solid rgba(245, 158, 11, 0.5);
@@ -683,21 +706,26 @@
 
       <!-- Mock movement & preset bar -->
       <div class="mock-strip" id="mock-strip">
-        <span class="mock-label">🎮 ทดสอบเดิน:</span>
+        <span class="mock-label">🎮 เดิน:</span>
         <button class="mini-btn" data-move="0,-30" type="button">▲ เหนือ</button>
         <button class="mini-btn" data-move="0,30" type="button">▼ ใต้</button>
         <button class="mini-btn" data-move="-30,0" type="button">◀ ตก</button>
         <button class="mini-btn" data-move="30,0" type="button">▶ ออก</button>
-        <span class="mock-label" style="margin-left:4px;">วาร์ป:</span>
-        <button class="mini-btn" data-tp="13.6682,100.6345" type="button">🏡 หมู่บ้าน</button>
-        <button class="mini-btn" data-tp="13.7440,100.5340" type="button">🏪 สยาม</button>
-        <button class="mini-btn" data-tp="13.7580,100.4858" type="button">🏥 ศิริราช</button>
+        <span class="mock-label" style="margin-left:4px;">พื้นที่:</span>
+        <button class="mini-btn" data-preset="city" type="button">🏙️ สามย่าน</button>
+        <button class="mini-btn" data-preset="village" type="button">🏡 ยุโรป</button>
+        <button class="mini-btn" data-preset="suburb" type="button">🏘️ แอฟริกา</button>
       </div>
 
       <!-- Main Controls Row -->
       <div class="controls-row">
         <div class="btn-group">
-          <button class="hud-btn" id="btn-gps" type="button">📍 GPS: จำลอง</button>
+          <select class="hud-select" id="gps-source-select" aria-label="เลือกพิกัด GPS หรือพื้นที่จำลอง">
+            <option value="real">📍 GPS จริง (ตำแหน่งปัจจุบัน)</option>
+            <option value="city">🏙️ กลางเมือง: สามย่าน (ห้าง·ออฟฟิศ·รพ.)</option>
+            <option value="village">🏡 หมู่บ้าน: ยุโรป (ร้านค้า·บ้าน)</option>
+            <option value="suburb">🏘️ ชานเมือง: แอฟริกา (ออฟฟิศ·บ้าน)</option>
+          </select>
           <button class="hud-btn" id="btn-compass" type="button">🧭 เข็มทิศ: ปิด</button>
           <button class="hud-btn" id="btn-scan" type="button">🔄 สแกน</button>
         </div>
@@ -758,10 +786,44 @@
     const statusBar = document.getElementById("status-bar");
     const placesCountEl = document.getElementById("places-count");
     const bagCountEl = document.getElementById("bag-count");
-    const btnGps = document.getElementById("btn-gps");
+    const gpsSelect = document.getElementById("gps-source-select");
     const btnCompass = document.getElementById("btn-compass");
     const btnScan = document.getElementById("btn-scan");
     const mockStrip = document.getElementById("mock-strip");
+
+    // 3 Verified Real-World Coordinates (OpenFreeMap z14 checked within 200m radius)
+    const WORLD_PRESETS = {
+      city: {
+        key: "city",
+        label: "🏙️ กลางเมือง: สามย่าน (ห้าง·ออฟฟิศ·รพ.)",
+        lat: 13.7337,
+        lng: 100.5285,
+      },
+      village: {
+        key: "village",
+        label: "🏡 หมู่บ้านยุโรป: Grindelwald, Switzerland",
+        lat: 46.6242,
+        lng: 8.0413,
+      },
+      suburb: {
+        key: "suburb",
+        label: "🏘️ ชานเมืองแอฟริกา: Swakopmund, Namibia",
+        lat: -22.6783,
+        lng: 14.5283,
+      },
+    };
+    const PRESET_STORAGE_KEY = "geo_zombie_gps_preset_v1";
+
+    function loadSavedPresetKey() {
+      try {
+        const k = localStorage.getItem(PRESET_STORAGE_KEY);
+        if (k === "real" || WORLD_PRESETS[k]) return k;
+      } catch (_) {}
+      return null;
+    }
+    function savePresetKey(k) {
+      try { localStorage.setItem(PRESET_STORAGE_KEY, k); } catch (_) {}
+    }
 
     const placeCard = document.getElementById("place-card");
     const cardName = document.getElementById("card-name");
@@ -786,10 +848,12 @@
 
     // Load saved player map position & mode if returning from a raid
     const savedPos = RaidSessionStore.loadMapPosition();
-    const initialMode = savedPos?.mode === "real" ? "real" : "mock";
+    let currentPresetKey = loadSavedPresetKey() || (savedPos?.mode === "real" ? "real" : "city");
+    const initialMode = currentPresetKey === "real" ? "real" : "mock";
+    const initialPreset = WORLD_PRESETS[currentPresetKey] || WORLD_PRESETS.city;
     const defaultCoords = {
-      lat: savedPos?.lat ?? 13.7440,
-      lng: savedPos?.lng ?? 100.5340,
+      lat: savedPos?.lat ?? initialPreset.lat,
+      lng: savedPos?.lng ?? initialPreset.lng,
     };
 
     let raidablePlaces = [];
@@ -809,8 +873,10 @@
 
     function syncGpsUI() {
       const isReal = radar.gps.mode === "real";
-      btnGps.classList.toggle("active", isReal);
-      btnGps.textContent = isReal ? "📍 GPS: จริง" : "📍 GPS: จำลอง";
+      if (gpsSelect) {
+        gpsSelect.value = isReal ? "real" : (WORLD_PRESETS[currentPresetKey] ? currentPresetKey : "city");
+        gpsSelect.classList.toggle("real-mode", isReal);
+      }
       mockStrip.classList.toggle("hidden", isReal);
     }
     syncGpsUI();
@@ -1350,18 +1416,34 @@
       }
     });
 
-    btnGps.addEventListener("click", () => {
-      if (radar.gps.mode === "real") {
-        radar.gps.setMode("mock");
-        showToast("สลับเป็นโหมดจำลอง (Mock GPS)");
-      } else {
+    function applyGpsSource(sourceKey) {
+      currentPresetKey = sourceKey;
+      savePresetKey(sourceKey);
+      placeCard.classList.remove("open");
+      radar.renderer.clearFocus();
+      selectedPlace = null;
+
+      if (sourceKey === "real") {
         radar.gps.setMode("real");
-        showToast("กำลังค้นหาสัญญาณ GPS จริง...");
+        const pos = radar.gps.getPosition();
+        RaidSessionStore.saveMapPosition(pos.lat, pos.lng, "real");
+        showToast("📍 กำลังค้นหาสัญญาณ GPS จริง...");
+      } else {
+        const preset = WORLD_PRESETS[sourceKey] || WORLD_PRESETS.city;
+        if (radar.gps.mode !== "mock") radar.gps.setMode("mock");
+        radar.gps.setMockPosition(preset.lat, preset.lng);
+        RaidSessionStore.saveMapPosition(preset.lat, preset.lng, "mock");
+        radar.scan();
+        showToast(`ย้ายพิกัดไปที่ ${preset.label}`);
       }
-      const pos = radar.gps.getPosition();
-      RaidSessionStore.saveMapPosition(pos.lat, pos.lng, radar.gps.mode);
       syncGpsUI();
-    });
+    }
+
+    if (gpsSelect) {
+      gpsSelect.addEventListener("change", () => {
+        applyGpsSource(gpsSelect.value);
+      });
+    }
 
     btnCompass.addEventListener("click", async () => {
       if (radar.compass.active) {
@@ -1394,15 +1476,10 @@
       });
     });
 
-    document.querySelectorAll("[data-tp]").forEach((btn) => {
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const [lat, lng] = btn.getAttribute("data-tp").split(",").map(Number);
-        radar.gps.setMockPosition(lat, lng);
-        RaidSessionStore.saveMapPosition(lat, lng, "mock");
-        placeCard.classList.remove("open");
-        selectedPlace = null;
-        radar.scan();
-        showToast(`ย้ายพิกัดไปที่ ${btn.textContent.trim()}`);
+        const key = btn.getAttribute("data-preset");
+        if (WORLD_PRESETS[key]) applyGpsSource(key);
       });
     });
 
