@@ -1,8 +1,12 @@
-const CACHE_NAME = "geo-zombie-raid-v25";
+const CACHE_NAME = "geo-zombie-raid-v26";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./test/raid-map.html",
+  "./test/raid-house.html",
+  "./test/raid-store.html",
+  "./test/raid-office.html",
   "./test/convenience-store-raid.html",
   "./test/suburban-house-raid.html",
   "./test/icons/icon-192.png",
