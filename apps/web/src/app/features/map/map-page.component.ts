@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
+  NgZone,
   OnDestroy,
   ViewChild,
   computed,
@@ -47,12 +49,14 @@ const VALID_THEME_MODES: ThemeMode[] = ['time', 'system', 'light', 'dark'];
   imports: [CommonModule],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapPageComponent implements AfterViewInit, OnDestroy {
   @ViewChild('radarCanvas', { static: true })
   private readonly radarCanvasRef!: ElementRef<HTMLCanvasElement>;
 
   private readonly router = inject(Router);
+  private readonly ngZone = inject(NgZone);
   private readonly mapGateway = inject(MAP_DATA_GATEWAY);
   private readonly gameState = inject(GameStateService);
   private readonly bridge = inject(RaidEngineBridgeService);
@@ -192,6 +196,13 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
     });
   });
 
+  readonly totalFilteredCount = computed(() => {
+    const filter = this.activeFilter();
+    return this.raidablePlaces().filter((p) =>
+      filter === 'all' ? true : p.targetScene === filter
+    ).length;
+  });
+
   readonly filteredPlaces = computed(() => {
     const filter = this.activeFilter();
     return this.raidablePlaces()
@@ -199,11 +210,45 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       .slice(0, 60);
   });
 
+  readonly filteredPlaceRows = computed(() => {
+    const raidedPlaces = this.playerState().raidedPlaces || {};
+    return this.filteredPlaces().map((p) => {
+      const profile = getLootProfile(p.category);
+      return {
+        place: p,
+        raided: Boolean(raidedPlaces[p.id]),
+        distLabel: formatDistance(p.distance),
+        minLoot: profile.minCount,
+        maxLoot: profile.maxCount,
+        actionLabel: this.listActionLabel(p),
+      };
+    });
+  });
+
+  readonly selectedPlaceView = computed(() => {
+    const place = this.selectedPlace();
+    if (!place) return null;
+    const profile = getLootProfile(place.category);
+    const raided = this.playerState().raidedPlaces?.[place.id] || null;
+    return {
+      place,
+      tagClass: this.placeTagClass(place),
+      sceneLabel: this.placeSceneLabel(place),
+      distLabel: formatDistance(place.distance),
+      raided,
+      minLoot: profile.minCount,
+      maxLoot: profile.maxCount,
+      hintTh: profile.hintTh,
+      enterRaidLabel: this.enterRaidButtonLabel(place),
+    };
+  });
+
   // Imperative Three.js / lifecycle state
   private radar: GeoRadarEngine | null = null;
   private worldPresets: Record<string, WorldPreset> = {};
   private defaultCoords = { lat: 13.7337, lng: 100.5285 };
   private emojiTextureCache = new Map<string, any>();
+  private lastRoundedHeading: number | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private vitalsInterval: ReturnType<typeof setInterval> | null = null;
   private themeInterval: ReturnType<typeof setInterval> | null = null;
@@ -233,18 +278,20 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
     };
 
     const canvas = this.radarCanvasRef.nativeElement;
-    this.radar = new GeoRadarEngine({
-      canvas,
-      mode: initialMode,
-      defaultCoords: this.defaultCoords,
-      initialLat: this.defaultCoords.lat,
-      initialLng: this.defaultCoords.lng,
-      radiusM: 210,
-      rescanDistanceM: 45,
-      zoomDist: 155,
-      osmClient: this.bridge.createOsmClientAdapter(),
-      fallbackMapProvider: (lat: number, lng: number) =>
-        this.mapGateway.getFallbackMap(lat, lng, 320),
+    this.ngZone.runOutsideAngular(() => {
+      this.radar = new GeoRadarEngine({
+        canvas,
+        mode: initialMode,
+        defaultCoords: this.defaultCoords,
+        initialLat: this.defaultCoords.lat,
+        initialLng: this.defaultCoords.lng,
+        radiusM: 210,
+        rescanDistanceM: 45,
+        zoomDist: 155,
+        osmClient: this.bridge.createOsmClientAdapter(),
+        fallbackMapProvider: (lat: number, lng: number) =>
+          this.mapGateway.getFallbackMap(lat, lng, 320),
+      });
     });
 
     this.applyTheme(this.gameState.themeMode(), { persist: false, silent: true });
@@ -254,7 +301,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
 
     this.vitalsInterval = setInterval(() => {
       this.gameState.refreshVitalsLocal();
-    }, 1000);
+    }, 5000);
 
     this.themeInterval = setInterval(() => {
       if (this.gameState.themeMode() === 'time' || this.gameState.activeTheme() === 'light') {
@@ -262,7 +309,9 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       }
     }, 60 * 1000);
 
-    this.radar.start();
+    this.ngZone.runOutsideAngular(() => {
+      this.radar?.start();
+    });
   }
 
   ngOnDestroy(): void {
@@ -339,7 +388,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
   }
 
   openBagModal(): void {
-    this.gameState.refreshVitalsLocal();
+    this.gameState.refreshVitalsLocal(true);
     this.bagModalOpen.set(true);
   }
 
@@ -445,6 +494,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
     if (!this.radar) return;
     if (this.radar.compass.active) {
       this.radar.compass.stop();
+      this.lastRoundedHeading = null;
       this.compassActive.set(false);
       this.compassHeading.set(null);
     } else {
@@ -469,11 +519,13 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
 
     this.cleanups.push(
       radar.on('status', ({ status, mode }) => {
-        const pos = radar.gps.getPosition();
-        this.isScanning.set(String(status).includes('SCAN'));
-        this.statusBarText.set(
-          `${String(mode).toUpperCase()} · ${status} · ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`
-        );
+        this.ngZone.run(() => {
+          const pos = radar.gps.getPosition();
+          this.isScanning.set(String(status).includes('SCAN'));
+          this.statusBarText.set(
+            `${String(mode).toUpperCase()} · ${status} · ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`
+          );
+        });
       })
     );
 
@@ -481,52 +533,68 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       radar.on('position', (pos) => {
         void this.gameState.saveMapPosition(pos.lat, pos.lng, radar.gps.mode);
         if (this.raidablePlaces().length > 0 && radar.lastMapData) {
-          this.raidablePlaces.set(
-            buildRaidablePlaces(radar.lastMapData, pos.lat, pos.lng, 210)
-          );
+          const nextPlaces = buildRaidablePlaces(radar.lastMapData, pos.lat, pos.lng, 210);
+          this.ngZone.run(() => {
+            this.raidablePlaces.set(nextPlaces);
+          });
         }
       })
     );
 
     this.cleanups.push(
       radar.on('heading', ({ displayHeading }) => {
-        if (radar.compass.active) {
-          this.compassHeading.set(displayHeading);
-        }
+        if (!radar.compass.active) return;
+        const rounded = Math.round(displayHeading);
+        if (rounded === this.lastRoundedHeading) return;
+        this.lastRoundedHeading = rounded;
+        this.ngZone.run(() => {
+          this.compassHeading.set(rounded);
+        });
       })
     );
 
     this.cleanups.push(
       radar.on('compassState', ({ active }) => {
-        this.compassActive.set(Boolean(active));
-        if (!active) this.compassHeading.set(null);
+        this.ngZone.run(() => {
+          this.compassActive.set(Boolean(active));
+          if (!active) {
+            this.lastRoundedHeading = null;
+            this.compassHeading.set(null);
+          }
+        });
       })
     );
 
     this.cleanups.push(
       radar.on('map', ({ mapData, isCachePreview }) => {
-        const pos = radar.gps.getPosition();
-        const places = buildRaidablePlaces(mapData, pos.lat, pos.lng, 210) as RaidablePlace[];
-        this.raidablePlaces.set(places);
-        this.renderPlaceBeacons();
+        this.ngZone.run(() => {
+          const pos = radar.gps.getPosition();
+          const places = buildRaidablePlaces(mapData, pos.lat, pos.lng, 210) as RaidablePlace[];
+          this.raidablePlaces.set(places);
+          this.renderPlaceBeacons();
 
-        if (!isCachePreview) {
-          const houses = places.filter((p) => p.targetScene === 'house').length;
-          const offices = places.filter((p) => p.targetScene === 'office').length;
-          const stores = places.length - houses - offices;
-          this.showToast(
-            `พบสิ่งก่อสร้าง ${places.length} แห่ง (🏠 ${houses} · 🏥 ${offices} · 🏪 ${stores})`
-          );
-        }
+          if (!isCachePreview) {
+            const houses = places.filter((p) => p.targetScene === 'house').length;
+            const offices = places.filter((p) => p.targetScene === 'office').length;
+            const stores = places.length - houses - offices;
+            this.showToast(
+              `พบสิ่งก่อสร้าง ${places.length} แห่ง (🏠 ${houses} · 🏥 ${offices} · 🏪 ${stores})`
+            );
+          }
+        });
       })
     );
 
     this.cleanups.push(
-      radar.on('tap', ({ poi, localPoint }) => {
+      radar.on('tap', ({ poi, hitPoiId, localPoint }) => {
         const places = this.raidablePlaces();
         let matched: RaidablePlace | null = null;
 
-        if (poi) {
+        if (hitPoiId) {
+          matched =
+            places.find((p) => p.id === hitPoiId || p.buildingId === hitPoiId) || null;
+        }
+        if (!matched && poi) {
           matched =
             places.find((p) => p.id === poi.id || p.buildingId === poi.id) || null;
         }
@@ -552,11 +620,13 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
           }
         }
 
-        if (matched) {
-          this.selectPlace(matched);
-        } else {
-          this.closePlaceCard();
-        }
+        this.ngZone.run(() => {
+          if (matched) {
+            this.selectPlace(matched);
+          } else {
+            this.closePlaceCard();
+          }
+        });
       })
     );
   }
@@ -732,33 +802,34 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
     const raidedMap = this.playerState().raidedPlaces || {};
     const isLight = this.gameState.activeTheme() === 'light';
 
-    const hitGeo = new THREE.CylinderGeometry(5.5, 5.5, 16, 8);
-    const hitMat = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const fallbackBoxGeo = new THREE.BoxGeometry(9.5, 7.2, 8.5);
-    const fallbackBoxMat = new THREE.MeshStandardMaterial({
-      color: isLight ? 0xf5efe4 : 0x1e293b,
-      emissive: new THREE.Color(0xffb854),
-      emissiveIntensity: isLight ? 0.0 : 0.16,
-      roughness: 0.92,
-      metalness: 0.0,
-    });
-    const fallbackEdgeGeo = new THREE.EdgesGeometry(fallbackBoxGeo);
-    const fallbackEdgeMat = new THREE.LineBasicMaterial({
-      color: isLight ? 0x9c9282 : 0x4b6a8f,
-      transparent: true,
-      opacity: isLight ? 0.58 : 0.45,
-    });
-
     const visiblePlaces = this.raidablePlaces().slice(0, 55);
+    const hasFallback = visiblePlaces.some((p) => p.isFallback);
+    const fallbackBoxGeo = hasFallback ? new THREE.BoxGeometry(9.5, 7.2, 8.5) : null;
+    const fallbackBoxMat = hasFallback
+      ? new THREE.MeshStandardMaterial({
+          color: isLight ? 0xf5efe4 : 0x1e293b,
+          emissive: new THREE.Color(0xffb854),
+          emissiveIntensity: isLight ? 0.0 : 0.16,
+          roughness: 0.92,
+          metalness: 0.0,
+        })
+      : null;
+    const fallbackEdgeGeo = hasFallback && fallbackBoxGeo
+      ? new THREE.EdgesGeometry(fallbackBoxGeo)
+      : null;
+    const fallbackEdgeMat = hasFallback
+      ? new THREE.LineBasicMaterial({
+          color: isLight ? 0x9c9282 : 0x4b6a8f,
+          transparent: true,
+          opacity: isLight ? 0.58 : 0.45,
+        })
+      : null;
+
     for (const place of visiblePlaces) {
       const isRaided = Boolean(raidedMap[place.id]);
       const p = latLngToMeters(place.lat, place.lng, origin.lat, origin.lng);
 
-      if (place.isFallback) {
+      if (place.isFallback && fallbackBoxGeo && fallbackBoxMat && fallbackEdgeGeo && fallbackEdgeMat) {
         const bldg = new THREE.Mesh(fallbackBoxGeo, fallbackBoxMat);
         bldg.position.set(p.x, 3.6, p.z);
         bldg.castShadow = true;
@@ -782,11 +853,6 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       sprite.scale.set(10.8, 10.8, 1);
       sprite.userData = { placeId: place.id, poiId: place.id };
       this.radar.renderer.addCustomObject(sprite, true);
-
-      const hit = new THREE.Mesh(hitGeo, hitMat);
-      hit.position.set(p.x, 8, p.z);
-      hit.userData = { placeId: place.id, poiId: place.id };
-      this.radar.renderer.addCustomObject(hit, true);
     }
   }
 

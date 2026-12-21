@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   NgZone,
@@ -10,28 +11,127 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { type FpsRaidHandle, launchFpsRaid } from '@geo-lib/fps-raid-engine.js';
-import { createHouseScene } from '@geo-lib/scenes/house-scene.js';
-import { createStoreScene } from '@geo-lib/scenes/store-scene.js';
 import type { RaidSceneType } from '@geo-zombie/contracts';
 import { RAID_SESSION_GATEWAY } from '../../core/ports/raid-session.gateway';
 import { GameStateService } from '../../core/services/game-state.service';
 import { RaidEngineBridgeService } from '../../core/services/raid-engine-bridge.service';
 
 const RAID_STYLE_ID = 'geo-zombie-fps-raid-css';
+const scriptPromises = new Map<string, Promise<void>>();
+let gltfDepsPromise: Promise<void> | null = null;
+
+function loadScriptOnce(src: string): Promise<void> {
+  if (scriptPromises.has(src)) return scriptPromises.get(src)!;
+  const promise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector(
+      `script[src="${src}"]`
+    ) as HTMLScriptElement | null;
+    if (existing?.dataset['loaded'] === 'true') {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => {
+      script.dataset['loaded'] = 'true';
+      resolve();
+    };
+    script.onerror = () => {
+      scriptPromises.delete(src);
+      reject(new Error(`Failed to load script: ${src}`));
+    };
+    document.head.appendChild(script);
+  });
+  scriptPromises.set(src, promise);
+  return promise;
+}
+
+function ensureGltfDeps(): Promise<void> {
+  const t = (globalThis as any).THREE;
+  if (t?.GLTFLoader && t?.SkeletonUtils) return Promise.resolve();
+  if (!gltfDepsPromise) {
+    gltfDepsPromise = Promise.all([
+      t?.GLTFLoader ? Promise.resolve() : loadScriptOnce('vendor/GLTFLoader.js'),
+      t?.SkeletonUtils
+        ? Promise.resolve()
+        : loadScriptOnce('vendor/SkeletonUtils.js'),
+    ])
+      .then(() => undefined)
+      .catch((err) => {
+        gltfDepsPromise = null;
+        throw err;
+      });
+  }
+  return gltfDepsPromise;
+}
 
 /**
  * Maps raid scene types to shared lib scene builders.
  * Note: 'office' currently falls back to createStoreScene until lib/scenes/office-scene.js
  * is extracted from test/raid-office.html.
  */
-const SCENE_REGISTRY: Record<RaidSceneType, (ctx: any) => any> = {
-  house: createHouseScene,
-  store: createStoreScene,
-  office: createStoreScene,
-};
+function createOfficeFallbackScene(
+  createStoreScene: (ctx: any) => any,
+  ctx: any
+) {
+  const world = createStoreScene(ctx);
+  return {
+    ...world,
+    sceneLabelTh: 'ฉากภายในอาคาร (ใช้ผังร้านค้าชั่วคราว)',
+    sceneLabelEn: 'Indoor Building Scene (Store Layout)',
+    exitHintTh: 'เก็บของแล้วออกทางประตูทางออกอาคาร',
+    i18nOverrides: {
+      th: {
+        ...(world.i18nOverrides?.th || {}),
+        btnStart: 'เริ่มสำรวจอาคาร',
+        hudObjDesc: 'เก็บเสบียงฉุกเฉินภายในอาคาร',
+        missionName: 'ปฏิบัติการ: สำรวจอาคารพาณิชย์/คลินิก',
+        missionLocation: '📍 พื้นที่ภายในอาคาร (ใช้ผังชั้นเดียวชั่วคราว)',
+        journalDiary:
+          '“เสบียงและเวชภัณฑ์ในที่หลบภัยใกล้หมดแล้ว คืนนี้ฉันต้องแอบเข้ามาค้นหาของภายในอาคารพาณิชย์/คลินิกแห่งนี้ ข้างในเงียบผิดปกติแต่มีเงาผู้ติดเชื้อยืนอยู่ตามซอกชั้นวางและโถงทางเดิน ระวังแสงไฟฉายและเสียงฝีเท้าให้ดี รีบเก็บเสบียงแล้วหนีออกทางประตูหลัก”',
+        journalObjText: 'เก็บเสบียงฉุกเฉินภายในอาคารให้ได้มากที่สุดแล้วหลบหนีออกทางประตูทางออก',
+        doorInteractName: '🚪 ประตูทางออกอาคาร',
+        exitModalBadge: '🚪 ประตูทางออกอาคาร',
+        exitModalTitle: 'ยืนยันการออกจากอาคาร?',
+        btnConfirmExit: '🚪 หลบหนีออกจากอาคาร',
+        debugLightsTitle: '💡 ทดสอบระบบแสงในอาคาร',
+      },
+      en: {
+        ...(world.i18nOverrides?.en || {}),
+        btnStart: 'Start Building Raid',
+        hudObjDesc: 'Scavenge emergency supplies inside the building',
+        missionName: 'Operation: Indoor Office / Clinic Raid',
+        missionLocation: '📍 Indoor Commercial Area (Temporary 1F Layout)',
+        journalDiary:
+          '“Our shelter is running low on medicine and emergency supplies. Tonight I slipped into this commercial/clinic building. It is eerily quiet inside, with infected silhouettes lingering between the aisles. Keep your flashlight and noise low—grab what you can and get out through the main exit.”',
+        journalObjText: 'Scavenge as many emergency supplies as possible and escape via the exit door.',
+        doorInteractName: '🚪 Building Exit Door',
+        exitModalBadge: '🚪 BUILDING EXIT',
+        exitModalTitle: 'Leave the Building?',
+        btnConfirmExit: '🚪 Escape Building',
+        debugLightsTitle: '💡 Building Lights Debug',
+      },
+    },
+  };
+}
+
+async function loadSceneFactory(
+  sceneType: RaidSceneType
+): Promise<(ctx: any) => any> {
+  if (sceneType === 'house') {
+    const mod = await import('@geo-lib/scenes/house-scene.js');
+    return mod.createHouseScene;
+  }
+  const mod = await import('@geo-lib/scenes/store-scene.js');
+  return sceneType === 'office'
+    ? (ctx: any) => createOfficeFallbackScene(mod.createStoreScene, ctx)
+    : mod.createStoreScene;
+}
 
 @Component({
   selector: 'app-raid-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #raidHost class="raid-host"></div>
     @if (loading()) {
@@ -106,11 +206,16 @@ export class RaidPageComponent implements AfterViewInit, OnDestroy {
     const rawScene = this.route.snapshot.paramMap.get('scene') || 'store';
     const sceneType: RaidSceneType =
       rawScene === 'house' || rawScene === 'office' ? rawScene : 'store';
-    const sceneFactory = SCENE_REGISTRY[sceneType] || createStoreScene;
 
     try {
-      await this.attachRaidStylesheet();
-      await this.gameState.init();
+      const [, , sceneFactory] = await Promise.all([
+        this.attachRaidStylesheet(),
+        ensureGltfDeps().catch((err) => {
+          console.warn('Optional GLTF vendor scripts failed to load:', err);
+        }),
+        loadSceneFactory(sceneType),
+        this.gameState.init(),
+      ]);
       const activeRaid = await this.raidGateway.getActiveRaid(sceneType);
       this.gameState.setCachedActiveRaid(activeRaid);
 

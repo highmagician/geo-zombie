@@ -33,9 +33,7 @@
               "src/styles.scss"
             ],
             "scripts": [
-              "node_modules/three/build/three.min.js",
-              "public/vendor/GLTFLoader.js",
-              "public/vendor/SkeletonUtils.js"
+              "node_modules/three/build/three.min.js"
             ]
           },
           "configurations": {

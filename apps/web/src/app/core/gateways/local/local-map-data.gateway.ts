@@ -1,19 +1,72 @@
 import { Injectable } from '@angular/core';
 import { OsmClient, buildRaidablePlaces } from '@geo-lib/index.js';
-import { WORLD_PRESETS, findEmbeddedPresetMap } from '@geo-presets';
 import type { MapData, RaidablePlace, WorldPreset } from '../../models/map.models';
 import type { MapDataGateway } from '../../ports/map-data.gateway';
 
+interface PresetModule {
+  WORLD_PRESETS: Record<string, WorldPreset>;
+  findEmbeddedPresetMap: (lat: number, lng: number, maxDistM?: number) => MapData | null;
+}
+
+const PRESET_META: Record<string, WorldPreset> = {
+  city: {
+    key: 'city',
+    label: '🏙️ กลางเมือง: สามย่าน (ห้าง·ออฟฟิศ·รพ.)',
+    shortLabel: '🏙️ สามย่าน',
+    lat: 13.7337,
+    lng: 100.5285,
+    mapData: null as any,
+  },
+  village: {
+    key: 'village',
+    label: '🏡 หมู่บ้านยุโรป: Grindelwald, Switzerland',
+    shortLabel: '🏡 ยุโรป',
+    lat: 46.6242,
+    lng: 8.0413,
+    mapData: null as any,
+  },
+  suburb: {
+    key: 'suburb',
+    label: '🏘️ ชานเมืองแอฟริกา: Swakopmund, Namibia',
+    shortLabel: '🏘️ แอฟริกา',
+    lat: -22.6783,
+    lng: 14.5283,
+    mapData: null as any,
+  },
+};
+
 @Injectable()
 export class LocalMapDataGateway implements MapDataGateway {
+  private loadedPresets: PresetModule | null = null;
+  private presetsPromise: Promise<PresetModule | null> | null = null;
+
   private readonly osm = new OsmClient({
     radiusM: 210,
     fallbackMapProvider: (lat: number, lng: number) =>
-      findEmbeddedPresetMap(lat, lng, 320),
+      this.loadedPresets?.findEmbeddedPresetMap(lat, lng, 320) ?? null,
   });
 
+  private preloadPresets(): Promise<PresetModule | null> {
+    if (this.loadedPresets) return Promise.resolve(this.loadedPresets);
+    if (!this.presetsPromise) {
+      this.presetsPromise = import('@geo-presets')
+        .then((mod) => {
+          this.loadedPresets = mod as PresetModule;
+          return this.loadedPresets;
+        })
+        .catch(() => null);
+    }
+    return this.presetsPromise;
+  }
+
   async fetchMap(lat: number, lng: number, radiusM = 210): Promise<MapData> {
-    return this.osm.fetchMap(lat, lng, radiusM);
+    const data = await this.osm.fetchMap(lat, lng, radiusM);
+    if (data?.source === 'MISTY VOID') {
+      const mod = await this.preloadPresets();
+      const fallback = mod?.findEmbeddedPresetMap(lat, lng, 320);
+      if (fallback) return fallback;
+    }
+    return data;
   }
 
   loadCachedMap(lat: number, lng: number, radiusM = 210): MapData | null {
@@ -21,7 +74,7 @@ export class LocalMapDataGateway implements MapDataGateway {
   }
 
   getFallbackMap(lat: number, lng: number, maxDistM = 320): MapData | null {
-    return findEmbeddedPresetMap(lat, lng, maxDistM);
+    return this.loadedPresets?.findEmbeddedPresetMap(lat, lng, maxDistM) ?? null;
   }
 
   async prefetch(lat: number, lng: number): Promise<any> {
@@ -38,7 +91,8 @@ export class LocalMapDataGateway implements MapDataGateway {
   }
 
   async getWorldPresets(): Promise<Record<string, WorldPreset>> {
-    return WORLD_PRESETS as Record<string, WorldPreset>;
+    void this.preloadPresets();
+    return PRESET_META;
   }
 
   async clearCaches(): Promise<void> {

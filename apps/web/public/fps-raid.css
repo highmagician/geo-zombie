@@ -493,9 +493,9 @@
     /* Bottom-Right 1/4-Circle Radial Action Hub (Clockwise: Pickup+Name -> Throw -> Bag -> Flashlight, Big Melee at Center!) */
     .hud-bottom-right {
       position: absolute;
-      bottom: max(14px, env(safe-area-inset-bottom));
-      right: max(14px, env(safe-area-inset-right));
-      --arc-r: clamp(102px, 23vw, 122px);
+      bottom: max(16px, env(safe-area-inset-bottom));
+      right: max(16px, env(safe-area-inset-right));
+      --arc-r: 142px;
       width: calc(var(--arc-r) + 74px);
       height: calc(var(--arc-r) + 74px);
       pointer-events: none;
@@ -528,43 +528,30 @@
     }
     /* Center of 1/4 circle: BIG Melee Button */
     .radial-center {
-      right: 38px;
-      bottom: 38px;
+      right: 42px;
+      bottom: 46px;
     }
     /* Clockwise 1/4 circle positions (9 o'clock -> 10 o'clock -> 11 o'clock -> 12 o'clock) */
     .radial-pos-1 {
       /* 9 o'clock (bottom edge, snugly next to big melee): Pickup + Item Name Banner */
-      right: 88px;
+      right: 92px;
       bottom: 34px;
       transform: translate(0%, 50%); /* expands leftward along bottom edge! */
     }
     .radial-pos-2 {
-      /* 10 o'clock: Throw */
-      right: calc(38px + var(--arc-r) * 0.84);
-      bottom: calc(38px + var(--arc-r) * 0.52);
+      /* 10 o'clock: Throw / Swap */
+      right: calc(42px + var(--arc-r) * 0.94);
+      bottom: calc(46px + var(--arc-r) * 0.44);
     }
     .radial-pos-3 {
       /* 11 o'clock: Bag */
-      right: calc(38px + var(--arc-r) * 0.48);
-      bottom: calc(38px + var(--arc-r) * 0.87);
-    }
-    @media (max-height: 460px) {
-      .hud-bottom-left { gap: 6px; bottom: max(8px, env(safe-area-inset-bottom)); }
-      #joystick-zone { width: 98px; height: 98px; }
-      .status-panel { width: 156px; gap: 3px; }
-      .tac-circle, .mode-toggle .compass-circle { width: 42px; height: 42px; font-size: 18px; }
-      .big-melee .tac-circle { width: 62px; height: 62px; font-size: 26px; }
-      .hud-bottom-right { --arc-r: 86px; bottom: max(8px, env(safe-area-inset-bottom)); }
-      .radial-center { right: 32px; bottom: 32px; }
-      .radial-pos-1 { right: 74px; bottom: 28px; }
-      .radar-wrap { width: 82px; height: 82px; }
-      .hud-top-right { gap: 14px; }
-      .hud-menu-btn { padding: 4px 8px; font-size: 10px; }
+      right: calc(42px + var(--arc-r) * 0.52);
+      bottom: calc(46px + var(--arc-r) * 0.86);
     }
     .radial-pos-4 {
       /* 12 o'clock (straight above big melee): Flashlight */
-      right: 38px;
-      bottom: calc(38px + var(--arc-r));
+      right: 42px;
+      bottom: calc(46px + var(--arc-r));
     }
 
     /* Integrated Bottom-Edge Item Label + Pickup Button */
@@ -639,15 +626,15 @@
       font-family: inherit;
     }
     .tac-circle {
-      width: clamp(44px, 7.2vw, 52px);
-      height: clamp(44px, 7.2vw, 52px);
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       background: rgba(12, 18, 26, 0.72);
       border: 1.5px solid rgba(255, 255, 255, 0.36);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 19px;
+      font-size: 18px;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
       transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
     }
@@ -672,9 +659,9 @@
       border-color: var(--danger);
     }
     .tac-btn.big-melee .tac-circle {
-      width: clamp(64px, 12vw, 76px);
-      height: clamp(64px, 12vw, 76px);
-      font-size: 28px;
+      width: 66px;
+      height: 66px;
+      font-size: 26px;
       border-width: 2.5px;
       border-color: rgba(248, 113, 113, 0.75);
       background: rgba(44, 14, 18, 0.76);
@@ -870,25 +857,32 @@
     }
     .pause-footer {
       display: flex;
-      gap: 8px;
-      margin-top: 14px;
-      padding-top: 12px;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+      padding-top: 10px;
       border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
-    .pause-footer button { flex: 1; }
+    .pause-footer button {
+      flex: 1 1 auto;
+      white-space: nowrap;
+      padding: 9px 10px;
+      font-size: 12px;
+    }
     @keyframes pulseLoot {
       0%, 100% { box-shadow: 0 0 10px rgba(61, 220, 132, 0.45); }
       50%      { box-shadow: 0 0 24px rgba(61, 220, 132, 0.9); }
     }
     .tac-label {
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       text-shadow: 0 1px 3px #000;
       color: rgba(238, 243, 248, 0.9);
       text-align: center;
       line-height: 1.15;
+      white-space: nowrap;
     }
 
     /* Bottom-left action row: Crouch + Gyro toggle side-by-side */
@@ -1010,7 +1004,7 @@
       display: flex;
       flex-direction: column;
     }
-    @media (max-width: 720px), (max-height: 520px) {
+    @media (max-width: 720px) {
       .modal-card.pause-split-card {
         grid-template-columns: 1fr;
         overflow-y: auto;
@@ -1368,3 +1362,148 @@
     }
     #toast.show { opacity: 1; transform: translate(-50%, 0); }
   
+    /* Unified Landscape & Short-Height Responsive Overrides (kept last so they win cascade) */
+    @media (max-height: 500px) {
+      #intro-overlay .intro-box {
+        max-width: min(760px, calc(100vw - 24px)) !important;
+        max-height: calc(100dvh - 16px);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+      }
+      #intro-overlay .journal-mission-title {
+        font-size: 16px !important;
+        margin-bottom: 5px !important;
+      }
+      #intro-overlay .journal-meta {
+        padding: 5px 8px;
+        margin-bottom: 6px !important;
+        font-size: 10.5px;
+      }
+      #intro-overlay .journal-entry {
+        max-height: 68px;
+        overflow-y: auto;
+        padding: 6px 10px;
+        font-size: 11px;
+        line-height: 1.4;
+        margin-bottom: 6px !important;
+      }
+      #intro-overlay .journal-obj-box {
+        padding: 6px 9px;
+        margin-bottom: 6px !important;
+        font-size: 11px;
+      }
+      #intro-overlay .controls-guide {
+        padding: 6px 10px;
+        margin-bottom: 8px !important;
+        font-size: 11px;
+        line-height: 1.38;
+      }
+      #intro-overlay .start-actions {
+        position: sticky;
+        bottom: 0;
+        background: rgba(12, 18, 26, 0.96);
+        padding-top: 6px;
+        margin-top: auto;
+      }
+      #intro-overlay .start-actions button {
+        padding: 8px 16px;
+        font-size: 12.5px;
+      }
+      #status-banner {
+        top: max(10px, env(safe-area-inset-top));
+        left: 58%;
+        max-width: min(36vw, 320px);
+        font-size: 10px;
+        padding: 3px 10px;
+      }
+    }
+
+    @media (max-height: 500px) and (min-width: 721px) {
+      .modal-card.pause-split-card {
+        grid-template-columns: 0.85fr 1.15fr;
+        max-height: calc(100dvh - 16px);
+        overflow: hidden;
+      }
+      .modal-card.pause-split-card .dossier-panel,
+      .modal-card.pause-split-card .settings-panel {
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+        padding: 12px 14px;
+        gap: 6px;
+      }
+      .modal-card.pause-split-card .pause-footer {
+        position: sticky;
+        bottom: 0;
+        background: rgba(14, 20, 28, 0.98);
+        padding: 8px 0 2px;
+        margin-top: auto;
+      }
+    }
+
+    @media (max-height: 460px) {
+      .hud-bottom-left {
+        gap: 5px;
+        bottom: max(8px, env(safe-area-inset-bottom));
+      }
+      #joystick-zone {
+        width: 92px;
+        height: 92px;
+      }
+      .status-panel {
+        width: 152px;
+        gap: 2.5px;
+      }
+      .tac-circle,
+      .mode-toggle .compass-circle {
+        width: 38px;
+        height: 38px;
+        font-size: 16px;
+      }
+      .tac-btn.big-melee .tac-circle {
+        width: 56px;
+        height: 56px;
+        font-size: 22px;
+      }
+      .tac-label {
+        font-size: 9px;
+      }
+      .hud-bottom-right {
+        --arc-r: 122px;
+        width: calc(var(--arc-r) + 64px);
+        height: calc(var(--arc-r) + 64px);
+        bottom: max(10px, env(safe-area-inset-bottom));
+        right: max(12px, env(safe-area-inset-right));
+      }
+      .radial-center {
+        right: 34px;
+        bottom: 38px;
+      }
+      .radial-pos-1 {
+        right: 76px;
+        bottom: 28px;
+      }
+      .radial-pos-2 {
+        right: calc(34px + var(--arc-r) * 0.98);
+        bottom: calc(38px + var(--arc-r) * 0.44);
+      }
+      .radial-pos-3 {
+        right: calc(34px + var(--arc-r) * 0.54);
+        bottom: calc(38px + var(--arc-r) * 0.87);
+      }
+      .radial-pos-4 {
+        right: 34px;
+        bottom: calc(38px + var(--arc-r));
+      }
+      .radar-wrap {
+        width: 80px;
+        height: 80px;
+      }
+      .hud-top-right {
+        gap: 12px;
+      }
+      .hud-menu-btn {
+        padding: 4px 8px;
+        font-size: 10px;
+      }
+    }

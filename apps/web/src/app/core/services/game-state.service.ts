@@ -105,9 +105,16 @@ export class GameStateService {
     return state;
   }
 
-  refreshVitalsLocal(): PlayerState {
+  refreshVitalsLocal(force = false): PlayerState {
     const current = this.playerState();
     const advanced = advanceVitals(current.vitals, Date.now());
+    if (
+      !force &&
+      Math.round(advanced.hp) === Math.round(current.vitals.hp) &&
+      Math.round(advanced.hunger) === Math.round(current.vitals.hunger)
+    ) {
+      return current;
+    }
     const next: PlayerState = {
       ...current,
       vitals: advanced,
