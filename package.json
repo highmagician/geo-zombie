@@ -1,0 +1,16 @@
+{
+  "name": "geo-zombie-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Geo-Zombie monorepo containing the Angular web app, backend API workspace, shared contracts, core JS game engine, and legacy prototype test pages.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --prefix apps/web run start",
+    "build:web": "npm --prefix apps/web run build",
+    "build:pages": "npm --prefix apps/web run build:pages",
+    "test:web": "npm --prefix apps/web run test"
+  }
+}

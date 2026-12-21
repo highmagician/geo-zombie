@@ -1,0 +1,411 @@
+<div class="map-root" [class.theme-light]="activeTheme() === 'light'">
+  <div id="map-wrap">
+    <canvas #radarCanvas id="radar-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <div class="top-bar">
+      <div class="status-pill">
+        <div class="status-title">
+          <span class="status-dot" [class.scanning]="isScanning()"></span>
+          <span>GEO-ZOMBIE · แผนที่เอาชีวิตรอด</span>
+        </div>
+        <div class="status-sub">{{ statusBarText() }}</div>
+      </div>
+
+      <div class="top-actions">
+        <button class="hud-btn" type="button" (click)="openPlacesModal()">
+          🏢 สถานที่ <span class="badge-count">{{ raidablePlaces().length }}</span>
+        </button>
+        <button class="hud-btn bag-btn" type="button" (click)="openBagModal()">
+          🎒 กระเป๋า <span class="badge-count">{{ carriedCount() }}</span>
+        </button>
+        <button
+          class="hud-btn"
+          type="button"
+          title="ตั้งค่า"
+          aria-label="ตั้งค่า"
+          (click)="openSettingsModal()"
+        >
+          ⚙️
+        </button>
+      </div>
+    </div>
+
+    <!-- Vitals Bar (Continuous HP & Hunger) -->
+    <div class="vitals-bar">
+      <div class="vital-item">
+        <span>❤️</span>
+        <div class="vital-track">
+          <div
+            class="vital-fill hp"
+            [style.width.%]="hpClamped()"
+            [style.background]="hpBarBackground()"
+          ></div>
+        </div>
+        <span class="vital-val">{{ hpRounded() }}%</span>
+        @if (isRegening()) {
+          <span class="regen-tag">+</span>
+        }
+      </div>
+      <div class="vital-item">
+        <span>🍖</span>
+        <div class="vital-track">
+          <div
+            class="vital-fill hunger"
+            [style.width.%]="hungerClamped()"
+            [style.background]="hungerBarBackground()"
+          ></div>
+        </div>
+        <span class="vital-val">{{ hungerRounded() }}%</span>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend-bar">
+      <span class="legend-chip">🏠 บ้านพักอาศัย → ฉากบ้าน</span>
+      <span class="legend-chip">🏪 💊 🏥 🍽️ ☕ 🏢 อื่นๆ → ฉากร้านสะดวกซื้อ</span>
+    </div>
+
+    <!-- Bottom Dock -->
+    <div class="bottom-dock">
+      <!-- Selected Place Raid Card -->
+      @if (selectedPlace(); as place) {
+        <div class="place-card open">
+          <div class="place-head">
+            <div style="min-width: 0; flex: 1">
+              <div class="place-title">{{ place.emoji }} {{ place.name }}</div>
+              <div class="place-meta">
+                <span class="tag-pill" [ngClass]="placeTagClass(place)">
+                  {{ placeSceneLabel(place) }}
+                </span>
+                <span class="tag-pill tag-cat">{{ place.labelTh }}</span>
+                <span>📍 {{ formatDist(place.distance) }} · ทิศ{{ place.cardinalTh }}</span>
+                @if (getRaidedInfo(place.id); as raided) {
+                  <span class="tag-pill tag-raided">
+                    ✓ เคยเข้าแล้ว ({{ raided.collectedCount }} ชิ้น)
+                  </span>
+                }
+              </div>
+            </div>
+            <button
+              class="btn-close-card"
+              type="button"
+              style="height: 30px"
+              (click)="closePlaceCard()"
+            >
+              ✕
+            </button>
+          </div>
+          <div class="place-loot-hint">
+            <strong>
+              🎲 แนวโน้มไอเท็มในสถานที่นี้ ({{ getProfile(place.category).minCount }}–{{ getProfile(place.category).maxCount }} ชิ้น):
+            </strong><br />
+            {{ getProfile(place.category).hintTh }}
+          </div>
+          <div class="place-actions">
+            <button
+              class="btn-raid"
+              [class.house-mode]="place.targetScene === 'house'"
+              [class.office-mode]="place.targetScene === 'office'"
+              type="button"
+              (click)="enterRaid(place)"
+            >
+              {{ enterRaidButtonLabel(place) }}
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- Mock movement & preset bar -->
+      <div class="mock-strip" [class.hidden]="isRealMode()">
+        <span class="mock-label">🎮 เดิน:</span>
+        <button class="mini-btn" type="button" (click)="moveMock(0, -30)">▲ เหนือ</button>
+        <button class="mini-btn" type="button" (click)="moveMock(0, 30)">▼ ใต้</button>
+        <button class="mini-btn" type="button" (click)="moveMock(-30, 0)">◀ ตก</button>
+        <button class="mini-btn" type="button" (click)="moveMock(30, 0)">▶ ออก</button>
+        <span class="mock-label" style="margin-left: 4px">พื้นที่:</span>
+        <button class="mini-btn" type="button" (click)="applyGpsSource('city')">🏙️ สามย่าน</button>
+        <button class="mini-btn" type="button" (click)="applyGpsSource('village')">🏡 ยุโรป</button>
+        <button class="mini-btn" type="button" (click)="applyGpsSource('suburb')">🏘️ แอฟริกา</button>
+      </div>
+
+      <!-- Main Controls Row -->
+      <div class="controls-row">
+        <div class="btn-group">
+          <select
+            class="hud-select"
+            [class.real-mode]="isRealMode()"
+            aria-label="เลือกพิกัด GPS หรือพื้นที่จำลอง"
+            [value]="gpsSelectValue()"
+            (change)="onGpsSelectChange($event)"
+          >
+            <option value="real">📍 GPS จริง (ตำแหน่งปัจจุบัน)</option>
+            <option value="city">🏙️ กลางเมือง: สามย่าน (ห้าง·ออฟฟิศ·รพ.)</option>
+            <option value="village">🏡 หมู่บ้าน: ยุโรป (ร้านค้า·บ้าน)</option>
+            <option value="suburb">🏘️ ชานเมือง: แอฟริกา (ออฟฟิศ·บ้าน)</option>
+          </select>
+          <button
+            class="hud-btn"
+            [class.active]="compassActive()"
+            type="button"
+            (click)="toggleCompass()"
+          >
+            {{ compassButtonText() }}
+          </button>
+          <button class="hud-btn" type="button" (click)="scanNow()">🔄 สแกน</button>
+        </div>
+        <a [href]="homeUrl" class="hud-btn" style="text-decoration: none">🏠 หน้าหลัก</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nearby Places Modal -->
+  <div
+    class="modal-backdrop"
+    [class.open]="placesModalOpen()"
+    (click)="placesModalOpen.set(false)"
+  >
+    <div class="modal-sheet" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>🏢 สิ่งก่อสร้างรอบตัว (OpenFreeMap)</h2>
+        <button
+          class="btn-close-card"
+          type="button"
+          style="height: 30px"
+          (click)="placesModalOpen.set(false)"
+        >
+          ปิด ✕
+        </button>
+      </div>
+      <div class="modal-tabs">
+        <button
+          class="filter-tab"
+          [class.active]="activeFilter() === 'all'"
+          type="button"
+          (click)="activeFilter.set('all')"
+        >
+          ทั้งหมด
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="activeFilter() === 'house'"
+          type="button"
+          (click)="activeFilter.set('house')"
+        >
+          🏠 บ้านพักอาศัย
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="activeFilter() === 'office'"
+          type="button"
+          (click)="activeFilter.set('office')"
+        >
+          🏥 อาคาร/คลินิก 3F
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="activeFilter() === 'store'"
+          type="button"
+          (click)="activeFilter.set('store')"
+        >
+          🏪 ร้านค้า
+        </button>
+      </div>
+      <div class="modal-body">
+        @if (filteredPlaces().length === 0) {
+          <div style="padding: 18px; text-align: center; color: var(--muted); font-size: 13px">
+            ไม่พบสิ่งก่อสร้างในหมวดนี้รอบตัวคุณ ลองเดินหรือวาร์ปไปจุดอื่นแล้วสแกนใหม่
+          </div>
+        } @else {
+          @for (p of filteredPlaces(); track p.id) {
+            <div class="list-row" (click)="selectPlaceFromList(p)">
+              <div class="row-main">
+                <div class="row-title">
+                  {{ p.emoji }} {{ p.name }}
+                  @if (getRaidedInfo(p.id)) {
+                    <span style="color: #94a3b8; font-size: 11px">(✓ เคยสำรวจ)</span>
+                  }
+                </div>
+                <div class="row-sub">
+                  {{ p.labelTh }} · {{ formatDist(p.distance) }} ทิศ{{ p.cardinalTh }} · สุ่ม
+                  {{ getProfile(p.category).minCount }}–{{ getProfile(p.category).maxCount }} ชิ้น
+                </div>
+              </div>
+              <button
+                class="row-action"
+                [class.house]="p.targetScene === 'house'"
+                [class.office]="p.targetScene === 'office'"
+                [class.store]="p.targetScene === 'store'"
+                type="button"
+                (click)="$event.stopPropagation(); enterRaid(p)"
+              >
+                {{ listActionLabel(p) }}
+              </button>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Persistent Backpack Modal -->
+  <div
+    class="modal-backdrop"
+    [class.open]="bagModalOpen()"
+    (click)="bagModalOpen.set(false)"
+  >
+    <div class="modal-sheet" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>🎒 กระเป๋าเสบียง (ต่อเนื่องทุกฉาก)</h2>
+        <button
+          class="btn-close-card"
+          type="button"
+          style="height: 30px"
+          (click)="bagModalOpen.set(false)"
+        >
+          ปิด ✕
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="bag-stats" style="grid-template-columns: repeat(2, 1fr)">
+          <div class="stat-box">
+            <div class="stat-val" [style.color]="hpRounded() <= 25 ? '#f87171' : '#4ade80'">
+              ❤️ {{ hpRounded() }}%
+              @if (isRegening()) {
+                <span style="font-size: 11px; color: #86efac">(ฟื้นฟู)</span>
+              }
+            </div>
+            <div class="stat-lbl">พลังชีวิต (ฟื้นเต็มใน 24 ชม.)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" [style.color]="hungerRounded() <= 20 ? '#fb923c' : '#fde047'">
+              🍖 {{ hungerRounded() }}%
+            </div>
+            <div class="stat-lbl">ความอิ่ม (ลดหมดใน 24 ชม.)</div>
+          </div>
+        </div>
+
+        <div class="bag-stats">
+          <div class="stat-box">
+            <div class="stat-val" style="color: #fde68a">{{ suppliesCount() }}</div>
+            <div class="stat-lbl">เสบียงที่เก็บได้</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color: #6ee7b7">
+              {{ playerState().stats.totalRaidsCompleted || 0 }}
+            </div>
+            <div class="stat-lbl">รอบที่รอดกลับมา</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color: #7dd3fc">{{ raidedCount() }}</div>
+            <div class="stat-lbl">สถานที่ที่สำรวจ</div>
+          </div>
+        </div>
+
+        <div class="section-hdr">⚔️ อุปกรณ์ติดตัว</div>
+        @for (w of weapons(); track w.uid) {
+          <div class="list-row" style="cursor: default">
+            <div class="row-main">
+              <div class="row-title">{{ w.icon || '🏏' }} {{ w.nameTh }}</div>
+              <div class="row-sub">อาวุธประชิด — พกติดตัวเข้าทุกฉาก</div>
+            </div>
+            <span class="tag-pill tag-house">พร้อมใช้</span>
+          </div>
+        }
+
+        <div class="section-hdr">🥫 ของปาล่อเสียง ({{ decoysCount() }} ชิ้น)</div>
+        @if (decoysCount() === 0) {
+          <div style="font-size: 12px; color: var(--muted); padding: 4px 2px">
+            ใช้กระป๋องเปล่าหมดแล้ว (สามารถปาเสบียงแทนได้ในฉาก)
+          </div>
+        } @else {
+          <div class="list-row" style="cursor: default">
+            <div class="row-main">
+              <div class="row-title">🥫 กระป๋องเปล่า (Empty Can)</div>
+              <div class="row-sub">ใช้ปาล่อซอมบี้ในฉาก FPS Raid</div>
+            </div>
+            <span class="badge-count">x{{ decoysCount() }}</span>
+          </div>
+        }
+
+        <div class="section-hdr">📦 เสบียงเอาชีวิตรอด ({{ suppliesCount() }} ชิ้น)</div>
+        @if (groupedSupplies().length === 0) {
+          <div style="font-size: 12.5px; color: var(--muted); padding: 10px 4px">
+            ยังไม่มีเสบียงในกระเป๋า — แตะเลือกบ้านหรือร้านค้าบนแผนที่เพื่อเข้าไปหาของ!
+          </div>
+        } @else {
+          @for (g of groupedSupplies(); track g.key) {
+            <div class="list-row" style="cursor: default">
+              <div class="row-main">
+                <div class="row-title">
+                  {{ g.item.icon || '📦' }} {{ g.item.nameTh }}
+                  <span class="badge-count">x{{ g.count }}</span>
+                </div>
+                <div class="row-sub">{{ g.subText }}</div>
+              </div>
+              @if (g.effect.usable) {
+                <button
+                  class="btn-use-item"
+                  [class.heal]="g.effect.healRestore > 0"
+                  type="button"
+                  (click)="useSupply(g.uids[0])"
+                >
+                  {{ g.effect.actionLabelTh }}
+                </button>
+              }
+            </div>
+          }
+        }
+      </div>
+      <div class="bag-footer">
+        <span style="font-size: 11.5px; color: var(--muted)">บันทึกอัตโนมัติในเครื่อง</span>
+        <button class="btn-danger-ghost" type="button" (click)="resetSave()">
+          🗑️ รีเซ็ตกระเป๋า
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div
+    class="modal-backdrop"
+    [class.open]="settingsModalOpen()"
+    (click)="settingsModalOpen.set(false)"
+  >
+    <div class="modal-sheet" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>⚙️ ตั้งค่าการแสดงผล</h2>
+        <button
+          class="btn-close-card"
+          type="button"
+          style="height: 30px"
+          (click)="settingsModalOpen.set(false)"
+        >
+          ปิด ✕
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="section-hdr" style="margin-top: 0">โหมดสีแผนที่และหน้าจอ (Light / Dark)</div>
+        @for (opt of themeOptions; track opt.mode) {
+          <button
+            class="theme-option"
+            [class.active]="themeMode() === opt.mode"
+            type="button"
+            (click)="selectThemeMode(opt.mode)"
+          >
+            <div>
+              <div class="theme-opt-title">{{ opt.title }}</div>
+              <div class="theme-opt-sub">{{ opt.sub }}</div>
+            </div>
+            <span class="theme-opt-check">✓</span>
+          </button>
+        }
+      </div>
+      <div class="bag-footer">
+        <span style="font-size: 11.5px; color: var(--muted)">{{ themeStatusText() }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" [class.show]="toastVisible()">{{ toastMessage() }}</div>
+</div>

@@ -1,0 +1,11 @@
+{
+  "name": "@geo-zombie/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend API workspace placeholder for Geo-Zombie (share DTOs & endpoints via @geo-zombie/contracts).",
+  "scripts": {
+    "dev": "echo 'Backend not initialized yet. See apps/api/README.md and BACKEND_INTEGRATION.md'",
+    "build": "echo 'Backend not initialized yet.'",
+    "test": "echo 'Backend not initialized yet.'"
+  }
+}
