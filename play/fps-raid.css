@@ -1484,16 +1484,25 @@
         bottom: 28px;
       }
       .radial-pos-2 {
-        right: calc(34px + var(--arc-r) * 0.98);
-        bottom: calc(38px + var(--arc-r) * 0.44);
+        right: calc(34px + var(--arc-r) * 0.99);
+        bottom: calc(38px + var(--arc-r) * 0.36);
       }
       .radial-pos-3 {
-        right: calc(34px + var(--arc-r) * 0.54);
-        bottom: calc(38px + var(--arc-r) * 0.87);
+        right: calc(34px + var(--arc-r) * 0.58);
+        bottom: calc(38px + var(--arc-r) * 0.84);
       }
       .radial-pos-4 {
         right: 34px;
         bottom: calc(38px + var(--arc-r));
+      }
+      /* Secondary action labels collide with neighbours on short screens: icon-only (long-press tooltip via title) */
+      .radial-btn:not(.big-melee):not(#btn-pickup) .tac-label {
+        display: none;
+      }
+      #btn-pickup {
+        max-width: 34vw;
+        transform: translate(0%, 50%) scale(0.92);
+        transform-origin: right center;
       }
       .radar-wrap {
         width: 80px;
