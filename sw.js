@@ -1,4 +1,4 @@
-const CACHE_NAME = "geo-zombie-raid-v28";
+const CACHE_NAME = "geo-zombie-raid-v29";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -35,11 +35,19 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Network-First with Cache Fallback so GitHub Pages updates always load fresh when online
+// Network-First with Cache Fallback so GitHub Pages updates always load fresh when online.
+// Revalidate HTML navigations with cache: "no-cache" so play/index.html never points to
+// deleted hashed Angular bundles after a deploy.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const isNav = event.request.mode === "navigate" ||
+    (event.request.destination === "document") ||
+    event.request.url.endsWith(".html");
+  const fetchPromise = isNav
+    ? fetch(event.request, { cache: "no-cache" })
+    : fetch(event.request);
   event.respondWith(
-    fetch(event.request)
+    fetchPromise
       .then((response) => {
         if (response && response.ok && (response.type === "basic" || response.type === "cors")) {
           const copy = response.clone();
