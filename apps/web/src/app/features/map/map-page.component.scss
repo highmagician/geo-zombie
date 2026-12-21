@@ -12,7 +12,7 @@
       --app-h: 100dvh;
     }
 
-    .map-root, .map-root * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
     :host {
       display: block;
