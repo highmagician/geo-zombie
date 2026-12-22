@@ -407,7 +407,7 @@
     .joy-left  { left: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-right: 7px solid #fff; }
     .joy-right { right: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid #fff; }
 
-    /* Clock joystick mode: amber border + 12-hour tick ring */
+    /* 8-direction NEWS joystick mode: amber border + 8-direction tick ring (every 45°) */
     #joystick-zone.joy-clock {
       border-color: rgba(251, 191, 36, 0.55);
     }
@@ -417,7 +417,7 @@
       inset: 3px;
       border-radius: 50%;
       pointer-events: none;
-      background: repeating-conic-gradient(from -2deg, rgba(251, 191, 36, 0.7) 0deg 4deg, transparent 4deg 30deg);
+      background: repeating-conic-gradient(from -2deg, rgba(251, 191, 36, 0.72) 0deg 4deg, transparent 4deg 45deg);
       -webkit-mask: radial-gradient(circle closest-side, transparent 0 80%, #000 82% 100%, transparent 100%);
       mask: radial-gradient(circle closest-side, transparent 0 80%, #000 82% 100%, transparent 100%);
     }
