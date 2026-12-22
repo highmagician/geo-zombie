@@ -516,16 +516,16 @@
       position: absolute;
       bottom: max(16px, env(safe-area-inset-bottom));
       right: max(16px, env(safe-area-inset-right));
-      --arc-r: 142px;
-      width: calc(var(--arc-r) + 74px);
-      height: calc(var(--arc-r) + 74px);
+      --arc-r: 150px;
+      width: calc(var(--arc-r) + 84px);
+      height: calc(var(--arc-r) + 84px);
       pointer-events: none;
     }
 
     .equipped-pill {
       position: absolute;
       right: 4px;
-      bottom: calc(var(--arc-r) + 78px);
+      bottom: calc(var(--arc-r) + 86px);
       display: none;
       align-items: center;
       gap: 6px;
@@ -549,30 +549,30 @@
     }
     /* Center of 1/4 circle: BIG Melee Button */
     .radial-center {
-      right: 42px;
-      bottom: 46px;
+      right: 48px;
+      bottom: 52px;
     }
     /* Clockwise 1/4 circle positions (9 o'clock -> 10 o'clock -> 11 o'clock -> 12 o'clock) */
     .radial-pos-1 {
       /* 9 o'clock (bottom edge, snugly next to big melee): Pickup + Item Name Banner */
-      right: 92px;
-      bottom: 34px;
+      right: 102px;
+      bottom: 38px;
       transform: translate(0%, 50%); /* expands leftward along bottom edge! */
     }
     .radial-pos-2 {
       /* 10 o'clock: Throw / Swap */
-      right: calc(42px + var(--arc-r) * 0.94);
-      bottom: calc(46px + var(--arc-r) * 0.44);
+      right: calc(48px + var(--arc-r) * 0.94);
+      bottom: calc(52px + var(--arc-r) * 0.44);
     }
     .radial-pos-3 {
       /* 11 o'clock: Bag */
-      right: calc(42px + var(--arc-r) * 0.52);
-      bottom: calc(46px + var(--arc-r) * 0.86);
+      right: calc(48px + var(--arc-r) * 0.52);
+      bottom: calc(52px + var(--arc-r) * 0.86);
     }
     .radial-pos-4 {
       /* 12 o'clock (straight above big melee): Flashlight */
-      right: 42px;
-      bottom: calc(46px + var(--arc-r));
+      right: 48px;
+      bottom: calc(52px + var(--arc-r));
     }
 
     /* Integrated Bottom-Edge Item Label + Pickup Button */
@@ -680,9 +680,9 @@
       border-color: var(--danger);
     }
     .tac-btn.big-melee .tac-circle {
-      width: 66px;
-      height: 66px;
-      font-size: 26px;
+      width: 82px;
+      height: 82px;
+      font-size: 32px;
       border-width: 2.5px;
       border-color: rgba(248, 113, 113, 0.75);
       background: rgba(44, 14, 18, 0.76);
@@ -1482,39 +1482,39 @@
         font-size: 16px;
       }
       .tac-btn.big-melee .tac-circle {
-        width: 56px;
-        height: 56px;
-        font-size: 22px;
+        width: 70px;
+        height: 70px;
+        font-size: 27px;
       }
       .tac-label {
         font-size: 9px;
       }
       .hud-bottom-right {
-        --arc-r: 122px;
-        width: calc(var(--arc-r) + 64px);
-        height: calc(var(--arc-r) + 64px);
+        --arc-r: 130px;
+        width: calc(var(--arc-r) + 74px);
+        height: calc(var(--arc-r) + 74px);
         bottom: max(10px, env(safe-area-inset-bottom));
         right: max(12px, env(safe-area-inset-right));
       }
       .radial-center {
-        right: 34px;
-        bottom: 38px;
+        right: 40px;
+        bottom: 44px;
       }
       .radial-pos-1 {
-        right: 76px;
-        bottom: 28px;
+        right: 88px;
+        bottom: 32px;
       }
       .radial-pos-2 {
-        right: calc(34px + var(--arc-r) * 0.99);
-        bottom: calc(38px + var(--arc-r) * 0.36);
+        right: calc(40px + var(--arc-r) * 0.99);
+        bottom: calc(44px + var(--arc-r) * 0.36);
       }
       .radial-pos-3 {
-        right: calc(34px + var(--arc-r) * 0.58);
-        bottom: calc(38px + var(--arc-r) * 0.84);
+        right: calc(40px + var(--arc-r) * 0.58);
+        bottom: calc(44px + var(--arc-r) * 0.84);
       }
       .radial-pos-4 {
-        right: 34px;
-        bottom: calc(38px + var(--arc-r));
+        right: 40px;
+        bottom: calc(44px + var(--arc-r));
       }
       /* Secondary action labels collide with neighbours on short screens: icon-only (long-press tooltip via title) */
       .radial-btn:not(.big-melee):not(#btn-pickup) .tac-label {
