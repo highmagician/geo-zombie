@@ -851,7 +851,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       const sprite = new THREE.Sprite(spriteMat);
       sprite.position.set(p.x, (place.height || 8) + 7.0, p.z);
       sprite.scale.set(10.8, 10.8, 1);
-      sprite.userData = { placeId: place.id, poiId: place.id };
+      sprite.userData = { placeId: place.id, poiId: place.id, screenPx: 32 }; // screenPx: constant on-screen size, rescaled per frame
       this.radar.renderer.addCustomObject(sprite, true);
     }
   }
