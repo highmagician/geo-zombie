@@ -395,42 +395,353 @@
     </div>
   </div>
 
-  <!-- Settings Modal -->
+  <!-- Unified Settings Modal (Synced with Raid Settings) -->
   <div
     class="modal-backdrop"
     [class.open]="settingsModalOpen()"
-    (click)="settingsModalOpen.set(false)"
+    (click)="closeSettingsModal()"
   >
-    <div class="modal-sheet" (click)="$event.stopPropagation()">
+    <div class="modal-sheet unified-settings-sheet" (click)="$event.stopPropagation()">
       <div class="modal-header">
-        <h2>⚙️ ตั้งค่าการแสดงผล</h2>
+        <h2>{{ currentLang() === 'en' ? '⚙️ Settings' : '⚙️ ตั้งค่า (Settings)' }}</h2>
+        <div class="settings-lang-pills">
+          <button
+            class="settings-pill-btn"
+            [class.active]="currentLang() === 'th'"
+            type="button"
+            (click)="setLanguage('th')"
+          >
+            🇹🇭 TH
+          </button>
+          <button
+            class="settings-pill-btn"
+            [class.active]="currentLang() === 'en'"
+            type="button"
+            (click)="setLanguage('en')"
+          >
+            🇬🇧 EN
+          </button>
+        </div>
         <button
           class="btn-close-card"
           type="button"
-          (click)="settingsModalOpen.set(false)"
+          (click)="closeSettingsModal()"
         >
-          ปิด ✕
+          {{ currentLang() === 'en' ? 'Close ✕' : 'ปิด ✕' }}
         </button>
       </div>
+
+      <div class="modal-tabs">
+        <button
+          class="filter-tab"
+          [class.active]="settingsTab() === 'controls'"
+          type="button"
+          (click)="setSettingsTab('controls')"
+        >
+          {{ currentLang() === 'en' ? '⌨️ Controls' : '⌨️ การควบคุม' }}
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="settingsTab() === 'audio'"
+          type="button"
+          (click)="setSettingsTab('audio')"
+        >
+          {{ currentLang() === 'en' ? '🔊 Audio' : '🔊 เสียง' }}
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="settingsTab() === 'graphics'"
+          type="button"
+          (click)="setSettingsTab('graphics')"
+        >
+          {{ currentLang() === 'en' ? '🎨 Graphics' : '🎨 กราฟิก' }}
+        </button>
+        <button
+          class="filter-tab"
+          [class.active]="settingsTab() === 'debug'"
+          type="button"
+          (click)="setSettingsTab('debug')"
+        >
+          🛠️ Debug
+        </button>
+      </div>
+
       <div class="modal-body">
-        <div class="section-hdr" style="margin-top: 0">โหมดสีแผนที่และหน้าจอ (Light / Dark)</div>
-        @for (opt of themeOptions; track opt.mode) {
-          <button
-            class="theme-option"
-            [class.active]="themeMode() === opt.mode"
-            type="button"
-            (click)="selectThemeMode(opt.mode)"
-          >
-            <div>
-              <div class="theme-opt-title">{{ opt.title }}</div>
-              <div class="theme-opt-sub">{{ opt.sub }}</div>
+        <!-- Tab 1: Controls (Joystick Mode + Keybinds) -->
+        @if (settingsTab() === 'controls') {
+          <div class="settings-row-box">
+            <span class="settings-row-label">
+              {{ currentLang() === 'en' ? '🕹️ Joystick Mode' : '🕹️ โหมดคันโยก' }}
+            </span>
+            <div class="settings-pill-group">
+              <button
+                class="settings-pill-btn"
+                [class.active]="joyMode() === 'strafe'"
+                type="button"
+                (click)="setJoyMode('strafe')"
+              >
+                {{ currentLang() === 'en' ? '↔️ Strafe' : '↔️ สไลด์' }}
+              </button>
+              <button
+                class="settings-pill-btn"
+                [class.active]="joyMode() === 'clock'"
+                type="button"
+                (click)="setJoyMode('clock')"
+              >
+                {{ currentLang() === 'en' ? '🚗 Drive (8-Dir)' : '🚗 ขับรถ (8 ทิศ)' }}
+              </button>
             </div>
-            <span class="theme-opt-check">✓</span>
+          </div>
+          <div class="settings-hint">
+            @if (joyMode() === 'clock') {
+              {{
+                currentLang() === 'en'
+                  ? 'N/S forward/back · W/E strafe · NW slide R+turn L · NE slide L+turn R · SW turn L in place · SE turn R in place (works with drag-look/Gyro)'
+                  : 'N/S หน้า-ถอยตรง · W/E สไลด์ซ้ายขวา · NW สไลด์ขวา+หันซ้าย · NE สไลด์ซ้าย+หันขวา · SW อยู่กับที่หันซ้าย · SE อยู่กับที่หันขวา (ใช้ร่วมกับลากจอ/Gyro ได้)'
+              }}
+            } @else {
+              {{
+                currentLang() === 'en'
+                  ? 'Push left/right = strafe sideways · look by dragging the screen or Gyro'
+                  : 'ดันซ้าย/ขวา = เดินสไลด์ข้าง · หันกล้องด้วยการลากจอหรือ Gyro'
+              }}
+            }
+          </div>
+
+          <div class="section-hdr" style="margin-top: 6px">
+            {{ currentLang() === 'en' ? 'Keyboard & Mouse Keybinds' : 'ปุ่มควบคุมคีย์บอร์ด / เมาส์' }}
+          </div>
+          @for (item of keybindItems; track item.key) {
+            <div class="settings-keybind-row">
+              <span class="settings-row-label">{{ currentLang() === 'en' ? item.en : item.th }}</span>
+              <button
+                class="settings-key-btn"
+                [class.listening]="listeningKeyAction() === item.key"
+                type="button"
+                (click)="startListeningKeybind(item.key, $event)"
+              >
+                @if (listeningKeyAction() === item.key) {
+                  {{ currentLang() === 'en' ? 'Press key...' : 'กดปุ่มใหม่...' }}
+                } @else {
+                  {{ formatBindCode(effectiveKeybinds()[item.key]) }}
+                }
+              </button>
+            </div>
+          }
+          <div class="settings-align-end">
+            <button class="settings-pill-btn" type="button" (click)="resetKeybinds()">
+              {{ currentLang() === 'en' ? 'Reset Default Binds ↺' : 'รีเซ็ตปุ่มเริ่มต้น ↺' }}
+            </button>
+          </div>
+        }
+
+        <!-- Tab 2: Audio -->
+        @if (settingsTab() === 'audio') {
+          <div class="settings-audio-card">
+            <div class="settings-audio-head">
+              <span>{{ currentLang() === 'en' ? '🎵 Music (BGM)' : '🎵 เพลงประกอบ (Music / BGM)' }}</span>
+              <span class="settings-audio-pct">{{ (effectiveAudio().music.volume * 100) | number:'1.0-0' }}%</span>
+            </div>
+            <div class="settings-audio-controls">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                [value]="effectiveAudio().music.volume * 100"
+                (input)="onAudioSlider('music', $event)"
+              />
+              <button
+                class="settings-pill-btn"
+                [class.muted]="effectiveAudio().music.muted"
+                type="button"
+                (click)="toggleAudioMute('music')"
+              >
+                {{ effectiveAudio().music.muted ? '🔇 OFF' : '🔊 ON' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-audio-card">
+            <div class="settings-audio-head">
+              <span>{{ currentLang() === 'en' ? '💥 Effect (SFX)' : '💥 เสียงเอฟเฟกต์ (Effect / SFX)' }}</span>
+              <span class="settings-audio-pct">{{ (effectiveAudio().effect.volume * 100) | number:'1.0-0' }}%</span>
+            </div>
+            <div class="settings-audio-controls">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                [value]="effectiveAudio().effect.volume * 100"
+                (input)="onAudioSlider('effect', $event)"
+              />
+              <button
+                class="settings-pill-btn"
+                [class.muted]="effectiveAudio().effect.muted"
+                type="button"
+                (click)="toggleAudioMute('effect')"
+              >
+                {{ effectiveAudio().effect.muted ? '🔇 OFF' : '🔊 ON' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-audio-card">
+            <div class="settings-audio-head">
+              <span>{{ currentLang() === 'en' ? '🌧️ Ambient' : '🌧️ เสียงสภาพแวดล้อม (Ambient)' }}</span>
+              <span class="settings-audio-pct">{{ (effectiveAudio().ambient.volume * 100) | number:'1.0-0' }}%</span>
+            </div>
+            <div class="settings-audio-controls">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                [value]="effectiveAudio().ambient.volume * 100"
+                (input)="onAudioSlider('ambient', $event)"
+              />
+              <button
+                class="settings-pill-btn"
+                [class.muted]="effectiveAudio().ambient.muted"
+                type="button"
+                (click)="toggleAudioMute('ambient')"
+              >
+                {{ effectiveAudio().ambient.muted ? '🔇 OFF' : '🔊 ON' }}
+              </button>
+            </div>
+          </div>
+        }
+
+        <!-- Tab 3: Graphics & Display (Map Theme + 3D Graphics Preset + Switches) -->
+        @if (settingsTab() === 'graphics') {
+          <div class="section-hdr" style="margin-top: 0">
+            {{ currentLang() === 'en' ? 'Map & Screen Theme (Light / Dark)' : 'โหมดสีแผนที่และหน้าจอ (Light / Dark)' }}
+          </div>
+          @for (opt of themeOptions; track opt.mode) {
+            <button
+              class="theme-option"
+              [class.active]="themeMode() === opt.mode"
+              type="button"
+              (click)="selectThemeMode(opt.mode)"
+            >
+              <div>
+                <div class="theme-opt-title">{{ opt.title }}</div>
+                <div class="theme-opt-sub">{{ opt.sub }}</div>
+              </div>
+              <span class="theme-opt-check">✓</span>
+            </button>
+          }
+
+          <div class="section-hdr" style="margin-top: 8px">
+            {{ currentLang() === 'en' ? '3D Raid Graphics' : 'กราฟิก 3D (Raid)' }}
+          </div>
+          <div class="settings-row-box">
+            <span class="settings-row-label">
+              {{ currentLang() === 'en' ? '🎨 Graphics Preset' : '🎨 กราฟิก (Preset)' }}
+            </span>
+            <div class="settings-pill-group">
+              <button
+                class="settings-pill-btn"
+                [class.active]="effectiveGraphics().preset === 'lite'"
+                type="button"
+                (click)="setGfxPreset('lite')"
+              >
+                ⚡ Lite
+              </button>
+              <button
+                class="settings-pill-btn"
+                [class.active]="effectiveGraphics().preset === 'medium'"
+                type="button"
+                (click)="setGfxPreset('medium')"
+              >
+                ⚖️ Med
+              </button>
+              <button
+                class="settings-pill-btn"
+                [class.active]="effectiveGraphics().preset === 'max'"
+                type="button"
+                (click)="setGfxPreset('max')"
+              >
+                ✨ Max
+              </button>
+            </div>
+          </div>
+
+          <button
+            class="settings-toggle-row"
+            [class.on]="effectiveGraphics().groundShadows"
+            type="button"
+            (click)="toggleGfxFlag('groundShadows')"
+          >
+            <span>{{ currentLang() === 'en' ? '🌑 Projected Ground Shadows (Fast 60 FPS)' : '🌑 เงาจำลองบนพื้นตามทิศแสง (ลื่น 60 FPS)' }}</span>
+            <span class="settings-switch"></span>
+          </button>
+
+          <button
+            class="settings-toggle-row"
+            [class.on]="effectiveGraphics().flashShadows"
+            type="button"
+            (click)="toggleGfxFlag('flashShadows')"
+          >
+            <span>{{ currentLang() === 'en' ? '🔦 Real Flashlight Shadows (ShadowMap)' : '🔦 เงาจริงจากไฟฉาย (SpotLight ShadowMap)' }}</span>
+            <span class="settings-switch"></span>
+          </button>
+
+          <button
+            class="settings-toggle-row"
+            [class.on]="effectiveGraphics().volumetricFog"
+            type="button"
+            (click)="toggleGfxFlag('volumetricFog')"
+          >
+            <span>{{ currentLang() === 'en' ? '🌫️ Volumetric Fog & Flashlight Beam' : '🌫️ หมอกฟุ้ง & ลำแสงไฟฉายตามระยะ (Volumetric Fog)' }}</span>
+            <span class="settings-switch"></span>
+          </button>
+
+          <button
+            class="settings-toggle-row"
+            [class.on]="effectiveGraphics().reflections"
+            type="button"
+            (click)="toggleGfxFlag('reflections')"
+          >
+            <span>{{ currentLang() === 'en' ? '✨ Floor & Glass Reflections' : '✨ เงาสะท้อนพื้น/กระจก/เคาน์เตอร์ (Reflections)' }}</span>
+            <span class="settings-switch"></span>
+          </button>
+        }
+
+        <!-- Tab 4: Debug -->
+        @if (settingsTab() === 'debug') {
+          <button
+            class="settings-toggle-row"
+            [class.on]="debugLogEnabled()"
+            type="button"
+            (click)="toggleDebugLog()"
+          >
+            <span>{{ currentLang() === 'en' ? '🛠️ Show On-Screen Debug Log (FPS / Coords / AI)' : '🛠️ แสดง Debug Log บนหน้าจอ (FPS / พิกัด / AI)' }}</span>
+            <span class="settings-switch"></span>
+          </button>
+
+          <button
+            class="settings-toggle-row"
+            [class.on]="disableZombieSpawn()"
+            type="button"
+            (click)="toggleDisableZombies()"
+          >
+            <span>{{ currentLang() === 'en' ? '🚫 Disable Zombie Spawns (No Zombies)' : '🚫 ปิดการเกิดซอมบี้ (No Zombies)' }}</span>
+            <span class="settings-switch"></span>
           </button>
         }
       </div>
+
       <div class="bag-footer">
         <span style="font-size: 11.5px; color: var(--muted)">{{ themeStatusText() }}</span>
+        <button
+          class="settings-pill-btn settings-reset-btn"
+          type="button"
+          (click)="resetAllSettings()"
+        >
+          {{ currentLang() === 'en' ? '⚙️ Reset All' : '⚙️ รีเซ็ตตั้งค่า' }}
+        </button>
       </div>
     </div>
   </div>

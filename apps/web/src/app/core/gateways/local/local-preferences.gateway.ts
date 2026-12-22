@@ -44,11 +44,13 @@ export class LocalPreferencesGateway implements PreferencesGateway {
     const rawTheme = this.getRawSetting(PREFERENCE_STORAGE_KEYS.THEME_MODE) as ThemeMode | null;
     const rawPreset = this.getRawSetting(PREFERENCE_STORAGE_KEYS.GPS_PRESET) as GpsPresetKey | null;
     const rawLang = this.getRawSetting(PREFERENCE_STORAGE_KEYS.LANG);
+    const rawJoy = this.getRawSetting(PREFERENCE_STORAGE_KEYS.JOY_MODE);
 
     return {
       themeMode: rawTheme && VALID_THEMES.includes(rawTheme) ? rawTheme : 'time',
       gpsPresetKey: rawPreset && VALID_PRESETS.includes(rawPreset) ? rawPreset : null,
       lang: (rawLang === 'en' ? 'en' : 'th') as AppLanguage,
+      joyMode: rawJoy === 'strafe' ? 'strafe' : 'clock',
       audio: this.safeParseJson<AudioSettings>(PREFERENCE_STORAGE_KEYS.AUDIO),
       graphics: this.safeParseJson<GraphicsSettings>(PREFERENCE_STORAGE_KEYS.GRAPHICS),
       keybinds: this.safeParseJson<KeybindMap>(PREFERENCE_STORAGE_KEYS.KEYBINDS),
@@ -70,6 +72,9 @@ export class LocalPreferencesGateway implements PreferencesGateway {
     }
     if (patch.lang !== undefined) {
       this.setRawSetting(PREFERENCE_STORAGE_KEYS.LANG, patch.lang);
+    }
+    if (patch.joyMode !== undefined) {
+      this.setRawSetting(PREFERENCE_STORAGE_KEYS.JOY_MODE, patch.joyMode);
     }
     if (patch.audio !== undefined) {
       if (patch.audio === null) this.removeRawSetting(PREFERENCE_STORAGE_KEYS.AUDIO);

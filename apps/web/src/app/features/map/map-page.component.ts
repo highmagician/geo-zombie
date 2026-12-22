@@ -22,8 +22,13 @@ import {
   latLngToMeters,
 } from '@geo-lib/index.js';
 import type {
+  AppLanguage,
+  AudioSettings,
   GpsPresetKey,
+  GraphicsSettings,
   InventoryItem,
+  JoystickMode,
+  KeybindMap,
   RaidablePlace,
   ThemeMode,
   WorldPreset,
@@ -43,6 +48,75 @@ interface GroupedSupply {
 }
 
 const VALID_THEME_MODES: ThemeMode[] = ['time', 'system', 'light', 'dark'];
+
+const DEFAULT_KEYBINDS: KeybindMap = {
+  melee: 'Mouse0',
+  throw: 'KeyQ',
+  pickup: 'KeyE',
+  flashlight: 'KeyF',
+  crouch: 'ShiftLeft',
+  bag: 'KeyB',
+  forward: 'KeyW',
+  backward: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+};
+
+const KEYBIND_ITEMS: Array<{ key: string; th: string; en: string }> = [
+  { key: 'melee', th: '🏏 ตี / ผลัก / ปา (Primary Action)', en: '🏏 Strike / Shove / Throw' },
+  { key: 'throw', th: '🔄 สลับของที่ถือ (Quick Swap)', en: '🔄 Quick Swap Item' },
+  { key: 'pickup', th: '✋ เก็บของ / สำรวจ (Interact)', en: '✋ Pick Up / Interact' },
+  { key: 'flashlight', th: '🔦 เปิด/ปิดไฟฉาย (Flashlight)', en: '🔦 Toggle Flashlight' },
+  { key: 'crouch', th: '🤫 ย่องเบา — กดค้าง (Hold Crouch)', en: '🤫 Crouch (Hold)' },
+  { key: 'bag', th: '🎒 เปิด/ปิดกระเป๋า (Bag)', en: '🎒 Open / Close Bag' },
+  { key: 'forward', th: '⬆️ เดินหน้า (Forward)', en: '⬆️ Move Forward' },
+  { key: 'backward', th: '⬇️ ถอยหลัง (Backward)', en: '⬇️ Move Backward' },
+  { key: 'left', th: '⬅️ เดินซ้าย (Left)', en: '⬅️ Move Left' },
+  { key: 'right', th: '➡️ เดินขวา (Right)', en: '➡️ Move Right' },
+];
+
+const DEFAULT_AUDIO: AudioSettings = {
+  music: { volume: 0.55, muted: false },
+  effect: { volume: 0.85, muted: false },
+  ambient: { volume: 0.65, muted: false },
+};
+
+const GFX_PRESETS: Record<'lite' | 'medium' | 'max', GraphicsSettings> = {
+  lite: {
+    preset: 'lite',
+    maxDpr: 1.0,
+    groundShadows: true,
+    flashShadows: false,
+    volumetricFog: false,
+    reflections: false,
+    shadowMapSize: 256,
+  },
+  medium: {
+    preset: 'medium',
+    maxDpr: 1.35,
+    groundShadows: true,
+    flashShadows: true,
+    volumetricFog: false,
+    reflections: true,
+    shadowMapSize: 512,
+  },
+  max: {
+    preset: 'max',
+    maxDpr: 2.0,
+    groundShadows: true,
+    flashShadows: true,
+    volumetricFog: true,
+    reflections: true,
+    shadowMapSize: 1024,
+  },
+};
+
+function defaultGfxForDevice(): GraphicsSettings {
+  const isTouch =
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0);
+  return { ...(isTouch ? GFX_PRESETS.lite : GFX_PRESETS.max) };
+}
 
 @Component({
   selector: 'app-map-page',
@@ -88,8 +162,34 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
   // Reactive state from GameStateService
   readonly playerState = this.gameState.playerState;
   readonly carriedCount = this.gameState.carriedCount;
+  readonly preferences = this.gameState.preferences;
   readonly themeMode = this.gameState.themeMode;
   readonly activeTheme = this.gameState.activeTheme;
+
+  // Unified Settings UI signals (synced with Raid page via PlayerPreferences)
+  readonly settingsTab = signal<'controls' | 'audio' | 'graphics' | 'debug'>('controls');
+  readonly listeningKeyAction = signal<string | null>(null);
+  readonly keybindItems = KEYBIND_ITEMS;
+  readonly currentLang = computed<AppLanguage>(() => this.preferences().lang || 'th');
+  readonly joyMode = computed<JoystickMode>(() => this.preferences().joyMode || 'clock');
+  readonly effectiveKeybinds = computed<KeybindMap>(() => ({
+    ...DEFAULT_KEYBINDS,
+    ...(this.preferences().keybinds || {}),
+  }));
+  readonly effectiveAudio = computed<AudioSettings>(() => {
+    const a = this.preferences().audio;
+    return {
+      music: { ...DEFAULT_AUDIO.music, ...(a?.music || {}) },
+      effect: { ...DEFAULT_AUDIO.effect, ...(a?.effect || {}) },
+      ambient: { ...DEFAULT_AUDIO.ambient, ...(a?.ambient || {}) },
+    };
+  });
+  readonly effectiveGraphics = computed<GraphicsSettings>(() => ({
+    ...defaultGfxForDevice(),
+    ...(this.preferences().graphics || {}),
+  }));
+  readonly debugLogEnabled = computed(() => Boolean(this.preferences().debugLogEnabled));
+  readonly disableZombieSpawn = computed(() => Boolean(this.preferences().disableZombieSpawn));
 
   // Map UI signals
   readonly isScanning = signal(true);
@@ -257,6 +357,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
 
   async ngAfterViewInit(): Promise<void> {
     await this.gameState.init();
+    await this.gameState.refreshPreferences();
     this.worldPresets = await this.mapGateway.getWorldPresets();
     if (this.destroyed) return;
 
@@ -316,6 +417,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.stopListeningKeybind();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     if (this.vitalsInterval) clearInterval(this.vitalsInterval);
     if (this.themeInterval) clearInterval(this.themeInterval);
@@ -393,8 +495,174 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
   }
 
   openSettingsModal(): void {
-    this.syncThemeSettingsUI();
+    this.listeningKeyAction.set(null);
+    void this.gameState.refreshPreferences().then(() => this.syncThemeSettingsUI());
     this.settingsModalOpen.set(true);
+  }
+
+  closeSettingsModal(): void {
+    this.stopListeningKeybind();
+    this.settingsModalOpen.set(false);
+  }
+
+  setSettingsTab(tab: 'controls' | 'audio' | 'graphics' | 'debug'): void {
+    this.stopListeningKeybind();
+    this.settingsTab.set(tab);
+  }
+
+  formatBindCode(code: string | undefined): string {
+    if (!code) return '-';
+    if (code === 'Mouse0') return 'Left Click';
+    if (code === 'Mouse1') return 'Middle Click';
+    if (code === 'Mouse2') return 'Right Click';
+    if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+    if (code === 'Space') return 'Space';
+    if (code.startsWith('Key')) return code.slice(3);
+    if (code.startsWith('Digit')) return code.slice(5);
+    return code;
+  }
+
+  private keybindKeyListener: ((e: KeyboardEvent) => void) | null = null;
+  private keybindMouseListener: ((e: MouseEvent) => void) | null = null;
+
+  private stopListeningKeybind(): void {
+    if (this.keybindKeyListener) {
+      window.removeEventListener('keydown', this.keybindKeyListener, true);
+      this.keybindKeyListener = null;
+    }
+    if (this.keybindMouseListener) {
+      window.removeEventListener('mousedown', this.keybindMouseListener, true);
+      this.keybindMouseListener = null;
+    }
+    this.listeningKeyAction.set(null);
+  }
+
+  startListeningKeybind(action: string, event: Event): void {
+    event.stopPropagation();
+    this.stopListeningKeybind();
+    this.listeningKeyAction.set(action);
+    this.showToast(
+      this.currentLang() === 'en'
+        ? 'Press a key or mouse button (ESC to cancel)...'
+        : 'กดปุ่มคีย์บอร์ดหรือเมาส์ที่ต้องการ (ESC ยกเลิก)...'
+    );
+    const assign = (code: string) => {
+      const next: KeybindMap = { ...this.effectiveKeybinds(), [action]: code };
+      void this.gameState.patchPreferences({ keybinds: next });
+      this.stopListeningKeybind();
+      this.showToast(`ตั้งค่าปุ่มแล้ว: ${this.formatBindCode(code)}`);
+    };
+    this.keybindKeyListener = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        this.stopListeningKeybind();
+        this.showToast(this.currentLang() === 'en' ? 'Rebind cancelled' : 'ยกเลิกการตั้งปุ่ม');
+      } else {
+        assign(e.code);
+      }
+    };
+    this.keybindMouseListener = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      assign(`Mouse${e.button}`);
+    };
+    setTimeout(() => {
+      if (this.listeningKeyAction() !== action) return;
+      if (this.keybindKeyListener) window.addEventListener('keydown', this.keybindKeyListener, true);
+      if (this.keybindMouseListener) {
+        window.addEventListener('mousedown', this.keybindMouseListener, true);
+      }
+    }, 50);
+  }
+
+  resetKeybinds(): void {
+    this.stopListeningKeybind();
+    void this.gameState.patchPreferences({ keybinds: { ...DEFAULT_KEYBINDS } });
+    this.showToast(
+      this.currentLang() === 'en' ? 'Keybinds reset to defaults' : 'รีเซ็ตปุ่มควบคุมเป็นค่าเริ่มต้นแล้ว'
+    );
+  }
+
+  setLanguage(lang: AppLanguage): void {
+    void this.gameState.patchPreferences({ lang });
+    this.showToast(lang === 'en' ? 'Language set to English' : 'เปลี่ยนภาษาเป็นภาษาไทยแล้ว');
+  }
+
+  setJoyMode(mode: JoystickMode): void {
+    void this.gameState.patchPreferences({ joyMode: mode });
+    this.showToast(
+      mode === 'clock'
+        ? this.currentLang() === 'en'
+          ? '🚗 Joystick mode: 8-Dir Drive (NEWS)'
+          : '🚗 โหมดคันโยก: ขับรถ 8 ทิศ (NEWS)'
+        : this.currentLang() === 'en'
+          ? '🕹️ Joystick mode: Strafe left/right'
+          : '🕹️ โหมดคันโยก: สไลด์ซ้าย/ขวา'
+    );
+  }
+
+  onAudioSlider(channel: 'music' | 'effect' | 'ambient', event: Event): void {
+    const val = Math.max(0, Math.min(100, Number((event.target as HTMLInputElement).value) || 0));
+    const cur = this.effectiveAudio();
+    const next: AudioSettings = {
+      ...cur,
+      [channel]: { volume: val / 100, muted: val === 0 ? true : cur[channel].muted },
+    };
+    void this.gameState.patchPreferences({ audio: next });
+  }
+
+  toggleAudioMute(channel: 'music' | 'effect' | 'ambient'): void {
+    const cur = this.effectiveAudio();
+    const nextMuted = !cur[channel].muted;
+    const next: AudioSettings = {
+      ...cur,
+      [channel]: { ...cur[channel], muted: nextMuted },
+    };
+    void this.gameState.patchPreferences({ audio: next });
+  }
+
+  setGfxPreset(preset: 'lite' | 'medium' | 'max'): void {
+    const next: GraphicsSettings = { ...GFX_PRESETS[preset] };
+    void this.gameState.patchPreferences({ graphics: next });
+    this.showToast(
+      this.currentLang() === 'en'
+        ? `Graphics preset: ${preset.toUpperCase()}`
+        : `ตั้งค่ากราฟิกเป็น ${preset.toUpperCase()} แล้ว`
+    );
+  }
+
+  toggleGfxFlag(flag: 'groundShadows' | 'flashShadows' | 'volumetricFog' | 'reflections'): void {
+    const cur = this.effectiveGraphics();
+    const next: GraphicsSettings = {
+      ...cur,
+      [flag]: !cur[flag],
+      preset: 'custom',
+    };
+    void this.gameState.patchPreferences({ graphics: next });
+  }
+
+  toggleDebugLog(): void {
+    const next = !this.debugLogEnabled();
+    void this.gameState.patchPreferences({ debugLogEnabled: next });
+    this.showToast(next ? '🛠️ เปิด Debug Log แล้ว' : 'ปิด Debug Log แล้ว');
+  }
+
+  toggleDisableZombies(): void {
+    const next = !this.disableZombieSpawn();
+    void this.gameState.patchPreferences({ disableZombieSpawn: next });
+    this.showToast(next ? '🚫 ปิดการเกิดซอมบี้ใน Raid แล้ว' : '🧟 เปิดการเกิดซอมบี้ตามปกติ');
+  }
+
+  async resetAllSettings(): Promise<void> {
+    this.stopListeningKeybind();
+    await this.gameState.resetPreferences();
+    this.applyTheme('time', { persist: false, silent: true });
+    this.showToast(
+      this.currentLang() === 'en'
+        ? '⚙️ All settings reset to defaults'
+        : '⚙️ รีเซ็ตการตั้งค่าทั้งหมดเป็นค่าเริ่มต้นแล้ว'
+    );
   }
 
   closePlaceCard(): void {

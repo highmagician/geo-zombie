@@ -21,6 +21,7 @@ const DEFAULT_PREFS: PlayerPreferences = {
   themeMode: 'time',
   gpsPresetKey: null,
   lang: 'th',
+  joyMode: 'clock',
   audio: null,
   graphics: null,
   keybinds: null,
@@ -181,6 +182,30 @@ export class GameStateService {
     this.preferences.update((prev) => ({ ...prev, gpsPresetKey: key }));
     const saved = await this.prefsGateway.patchPreferences({ gpsPresetKey: key });
     this.preferences.set(saved);
+  }
+
+  async refreshPreferences(): Promise<PlayerPreferences> {
+    const prefs = await this.prefsGateway.getPreferences();
+    this.preferences.set(prefs);
+    this.activeTheme.set(this.resolveTheme(prefs.themeMode));
+    return prefs;
+  }
+
+  async patchPreferences(patch: Partial<PlayerPreferences>): Promise<PlayerPreferences> {
+    this.preferences.update((prev) => ({ ...prev, ...patch }));
+    if (patch.themeMode !== undefined) {
+      this.activeTheme.set(this.resolveTheme(patch.themeMode));
+    }
+    const saved = await this.prefsGateway.patchPreferences(patch);
+    this.preferences.set(saved);
+    return saved;
+  }
+
+  async resetPreferences(): Promise<PlayerPreferences> {
+    const saved = await this.prefsGateway.resetPreferences();
+    this.preferences.set(saved);
+    this.activeTheme.set(this.resolveTheme(saved.themeMode));
+    return saved;
   }
 
   optimisticUpdateVitals(hp: number, hunger: number): PlayerState {

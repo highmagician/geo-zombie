@@ -75,6 +75,7 @@ export class HttpPreferencesGateway implements PreferencesGateway {
       this.snapshot.set(PREFERENCE_STORAGE_KEYS.GPS_PRESET, prefs.gpsPresetKey);
     }
     this.snapshot.set(PREFERENCE_STORAGE_KEYS.LANG, prefs.lang);
+    this.snapshot.set(PREFERENCE_STORAGE_KEYS.JOY_MODE, prefs.joyMode || 'clock');
     if (prefs.audio) {
       this.snapshot.set(PREFERENCE_STORAGE_KEYS.AUDIO, JSON.stringify(prefs.audio));
     }
@@ -98,6 +99,8 @@ export class HttpPreferencesGateway implements PreferencesGateway {
         return { gpsPresetKey: (value as PlayerPreferences['gpsPresetKey']) ?? null };
       case PREFERENCE_STORAGE_KEYS.LANG:
         return { lang: value === 'en' ? 'en' : 'th' };
+      case PREFERENCE_STORAGE_KEYS.JOY_MODE:
+        return { joyMode: value === 'strafe' ? 'strafe' : 'clock' };
       case PREFERENCE_STORAGE_KEYS.AUDIO:
         return { audio: value ? JSON.parse(value) : null };
       case PREFERENCE_STORAGE_KEYS.GRAPHICS:

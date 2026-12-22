@@ -1046,3 +1046,188 @@
         -webkit-backdrop-filter: none;
       }
     }
+
+    /* Unified Settings Modal (Synced with Raid) */
+    .unified-settings-sheet {
+      max-width: 520px;
+    }
+    .settings-lang-pills,
+    .settings-pill-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .settings-pill-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 38, 0.85);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .settings-pill-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+      color: #e0f2fe;
+    }
+    .settings-pill-btn.muted {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fca5a5;
+    }
+    .settings-reset-btn {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+    .settings-row-box,
+    .settings-keybind-row,
+    .settings-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(15, 24, 38, 0.82);
+      border: 1px solid rgba(71, 108, 148, 0.32);
+      color: var(--text);
+      font-size: 12.5px;
+      text-align: left;
+      width: 100%;
+    }
+    .settings-row-box {
+      flex-wrap: wrap;
+    }
+    .settings-row-label {
+      font-weight: 600;
+      flex: 1;
+      min-width: 140px;
+    }
+    .settings-hint {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+      padding: 0 4px 4px;
+    }
+    .settings-key-btn {
+      min-width: 84px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .settings-key-btn.listening {
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.22);
+      color: #fef08a;
+    }
+    .settings-align-end {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+    .settings-audio-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 24, 38, 0.82);
+      border: 1px solid rgba(71, 108, 148, 0.32);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .settings-audio-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .settings-audio-pct {
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .settings-audio-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .settings-audio-controls input[type='range'] {
+      flex: 1;
+      accent-color: #38bdf8;
+    }
+    .settings-toggle-row {
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .settings-toggle-row.on {
+      border-color: rgba(61, 220, 132, 0.55);
+      background: rgba(16, 42, 32, 0.72);
+    }
+    .settings-switch {
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.15s ease;
+    }
+    .settings-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f8fafc;
+      transition: transform 0.15s ease;
+    }
+    .settings-toggle-row.on .settings-switch {
+      background: #3ddc84;
+    }
+    .settings-toggle-row.on .settings-switch::after {
+      transform: translateX(16px);
+    }
+
+    .map-root.theme-light {
+      .settings-pill-btn {
+        background: rgba(241, 236, 224, 0.95);
+        border-color: rgba(100, 116, 139, 0.35);
+        color: #334155;
+      }
+      .settings-pill-btn.active {
+        background: rgba(14, 165, 233, 0.18);
+        border-color: #0284c7;
+        color: #0c4a6e;
+      }
+      .settings-reset-btn {
+        border-color: rgba(217, 119, 6, 0.45);
+        color: #92400e;
+      }
+      .settings-row-box,
+      .settings-keybind-row,
+      .settings-toggle-row,
+      .settings-audio-card {
+        background: rgba(255, 252, 245, 0.92);
+        border-color: rgba(148, 163, 184, 0.35);
+        color: #1e293b;
+      }
+      .settings-toggle-row.on {
+        background: rgba(220, 252, 231, 0.85);
+        border-color: #16a34a;
+      }
+      .settings-key-btn {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: rgba(100, 116, 139, 0.4);
+      }
+    }
