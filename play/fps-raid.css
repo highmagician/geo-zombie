@@ -407,7 +407,7 @@
     .joy-left  { left: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-right: 7px solid #fff; }
     .joy-right { right: 9px; top: 50%; transform: translateY(-50%); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid #fff; }
 
-    /* Clock joystick mode: left/right arrows become amber "turn" cues + 12-hour tick ring */
+    /* Clock joystick mode: amber border + 12-hour tick ring */
     #joystick-zone.joy-clock {
       border-color: rgba(251, 191, 36, 0.55);
     }
@@ -421,8 +421,6 @@
       -webkit-mask: radial-gradient(circle closest-side, transparent 0 80%, #000 82% 100%, transparent 100%);
       mask: radial-gradient(circle closest-side, transparent 0 80%, #000 82% 100%, transparent 100%);
     }
-    #joystick-zone.joy-clock .joy-left  { border-right-color: #fbbf24; opacity: 0.85; }
-    #joystick-zone.joy-clock .joy-right { border-left-color: #fbbf24; opacity: 0.85; }
     .joy-mode-hint {
       font-size: 11px;
       line-height: 1.45;
