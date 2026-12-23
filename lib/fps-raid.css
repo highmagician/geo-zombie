@@ -64,7 +64,15 @@
       height: 28px;
       z-index: 6;
       pointer-events: none;
-      transition: transform 0.15s ease;
+      transition: top 0.18s ease, transform 0.15s ease;
+    }
+    #crosshair.throw-aim {
+      top: 38%;
+    }
+    #crosshair.throw-aim:not(.loot-target) .ch-line,
+    #crosshair.throw-aim:not(.loot-target) .ch-dot {
+      background: rgba(251, 191, 36, 0.92);
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.85);
     }
     #crosshair .ch-line {
       position: absolute;
