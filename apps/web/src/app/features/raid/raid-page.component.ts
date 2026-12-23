@@ -68,54 +68,7 @@ function ensureGltfDeps(): Promise<void> {
 
 /**
  * Maps raid scene types to shared lib scene builders.
- * Note: 'office' currently falls back to createStoreScene until lib/scenes/office-scene.js
- * is extracted from test/raid-office.html.
  */
-function createOfficeFallbackScene(
-  createStoreScene: (ctx: any) => any,
-  ctx: any
-) {
-  const world = createStoreScene(ctx);
-  return {
-    ...world,
-    sceneLabelTh: 'ฉากภายในอาคาร (ใช้ผังร้านค้าชั่วคราว)',
-    sceneLabelEn: 'Indoor Building Scene (Store Layout)',
-    exitHintTh: 'เก็บของแล้วออกทางประตูทางออกอาคาร',
-    i18nOverrides: {
-      th: {
-        ...(world.i18nOverrides?.th || {}),
-        btnStart: 'เริ่มสำรวจอาคาร',
-        hudObjDesc: 'เก็บเสบียงฉุกเฉินภายในอาคาร',
-        missionName: 'ปฏิบัติการ: สำรวจอาคารพาณิชย์/คลินิก',
-        missionLocation: '📍 พื้นที่ภายในอาคาร (ใช้ผังชั้นเดียวชั่วคราว)',
-        journalDiary:
-          '“เสบียงและเวชภัณฑ์ในที่หลบภัยใกล้หมดแล้ว คืนนี้ฉันต้องแอบเข้ามาค้นหาของภายในอาคารพาณิชย์/คลินิกแห่งนี้ ข้างในเงียบผิดปกติแต่มีเงาผู้ติดเชื้อยืนอยู่ตามซอกชั้นวางและโถงทางเดิน ระวังแสงไฟฉายและเสียงฝีเท้าให้ดี รีบเก็บเสบียงแล้วหนีออกทางประตูหลัก”',
-        journalObjText: 'เก็บเสบียงฉุกเฉินภายในอาคารให้ได้มากที่สุดแล้วหลบหนีออกทางประตูทางออก',
-        doorInteractName: '🚪 ประตูทางออกอาคาร',
-        exitModalBadge: '🚪 ประตูทางออกอาคาร',
-        exitModalTitle: 'ยืนยันการออกจากอาคาร?',
-        btnConfirmExit: '🚪 หลบหนีออกจากอาคาร',
-        debugLightsTitle: '💡 ทดสอบระบบแสงในอาคาร',
-      },
-      en: {
-        ...(world.i18nOverrides?.en || {}),
-        btnStart: 'Start Building Raid',
-        hudObjDesc: 'Scavenge emergency supplies inside the building',
-        missionName: 'Operation: Indoor Office / Clinic Raid',
-        missionLocation: '📍 Indoor Commercial Area (Temporary 1F Layout)',
-        journalDiary:
-          '“Our shelter is running low on medicine and emergency supplies. Tonight I slipped into this commercial/clinic building. It is eerily quiet inside, with infected silhouettes lingering between the aisles. Keep your flashlight and noise low—grab what you can and get out through the main exit.”',
-        journalObjText: 'Scavenge as many emergency supplies as possible and escape via the exit door.',
-        doorInteractName: '🚪 Building Exit Door',
-        exitModalBadge: '🚪 BUILDING EXIT',
-        exitModalTitle: 'Leave the Building?',
-        btnConfirmExit: '🚪 Escape Building',
-        debugLightsTitle: '💡 Building Lights Debug',
-      },
-    },
-  };
-}
-
 async function loadSceneFactory(
   sceneType: RaidSceneType
 ): Promise<(ctx: any) => any> {
@@ -123,10 +76,12 @@ async function loadSceneFactory(
     const mod = await import('@geo-lib/scenes/house-scene.js');
     return mod.createHouseScene;
   }
+  if (sceneType === 'office') {
+    const mod = await import('@geo-lib/scenes/office-scene.js');
+    return mod.createOfficeScene;
+  }
   const mod = await import('@geo-lib/scenes/store-scene.js');
-  return sceneType === 'office'
-    ? (ctx: any) => createOfficeFallbackScene(mod.createStoreScene, ctx)
-    : mod.createStoreScene;
+  return mod.createStoreScene;
 }
 
 @Component({

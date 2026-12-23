@@ -121,6 +121,10 @@ declare module '@geo-lib/scenes/store-scene.js' {
   export function createStoreScene(ctx: any): any;
 }
 
+declare module '@geo-lib/scenes/office-scene.js' {
+  export function createOfficeScene(ctx: any): any;
+}
+
 declare module '@geo-presets' {
   export const WORLD_PRESETS: Record<string, {
     key: string;
