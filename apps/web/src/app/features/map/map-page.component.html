@@ -282,7 +282,7 @@
   <div
     class="modal-backdrop"
     [class.open]="bagModalOpen()"
-    (click)="bagModalOpen.set(false)"
+    (click)="closeBagModal()"
   >
     <div class="modal-sheet" (click)="$event.stopPropagation()">
       <div class="modal-header">
@@ -290,7 +290,7 @@
         <button
           class="btn-close-card"
           type="button"
-          (click)="bagModalOpen.set(false)"
+          (click)="closeBagModal()"
         >
           ปิด ✕
         </button>
@@ -317,7 +317,7 @@
         <div class="bag-stats">
           <div class="stat-box">
             <div class="stat-val val-supplies">{{ suppliesCount() }}</div>
-            <div class="stat-lbl">เสบียงที่เก็บได้</div>
+            <div class="stat-lbl">ไอเทมในกระเป๋า</div>
           </div>
           <div class="stat-box">
             <div class="stat-val val-raids">
@@ -331,66 +331,53 @@
           </div>
         </div>
 
-        <div class="section-hdr">⚔️ อุปกรณ์ติดตัว</div>
-        @for (w of weapons(); track w.uid) {
+        <!-- Unified flat auto-sorted list: Hands -> Weapons -> Medicine -> Food -> Throwables -->
+        @for (entry of sortedBagEntries(); track entry.key) {
           <div class="list-row" style="cursor: default">
             <div class="row-main">
-              <div class="row-title">{{ w.icon || '🏏' }} {{ w.nameTh }}</div>
-              <div class="row-sub">อาวุธประชิด — พกติดตัวเข้าทุกฉาก</div>
-            </div>
-            <span class="tag-pill tag-house">พร้อมใช้</span>
-          </div>
-        }
-
-        <div class="section-hdr">🥫 ของปาล่อเสียง ({{ decoysCount() }} ชิ้น)</div>
-        @if (decoysCount() === 0) {
-          <div style="font-size: 12px; color: var(--muted); padding: 4px 2px">
-            ใช้กระป๋องเปล่าหมดแล้ว (สามารถปาเสบียงแทนได้ในฉาก)
-          </div>
-        } @else {
-          <div class="list-row" style="cursor: default">
-            <div class="row-main">
-              <div class="row-title">🥫 กระป๋องเปล่า (Empty Can)</div>
-              <div class="row-sub">ใช้ปาล่อซอมบี้ในฉาก FPS Raid</div>
-            </div>
-            <span class="badge-count">x{{ decoysCount() }}</span>
-          </div>
-        }
-
-        <div class="section-hdr">📦 เสบียงเอาชีวิตรอด ({{ suppliesCount() }} ชิ้น)</div>
-        @if (groupedSupplies().length === 0) {
-          <div style="font-size: 12.5px; color: var(--muted); padding: 10px 4px">
-            ยังไม่มีเสบียงในกระเป๋า — แตะเลือกบ้านหรือร้านค้าบนแผนที่เพื่อเข้าไปหาของ!
-          </div>
-        } @else {
-          @for (g of groupedSupplies(); track g.key) {
-            <div class="list-row" style="cursor: default">
-              <div class="row-main">
-                <div class="row-title">
-                  {{ g.item.icon || '📦' }} {{ g.item.nameTh }}
-                  <span class="badge-count">x{{ g.count }}</span>
-                </div>
-                <div class="row-sub">{{ g.subText }}</div>
+              <div class="row-title">
+                {{ entry.icon }} {{ entry.title }}
+                @if (entry.droppable) {
+                  <span class="badge-count">x{{ entry.count }}</span>
+                }
               </div>
-              @if (g.effect.usable) {
+              <div class="row-sub">{{ entry.subText }}</div>
+            </div>
+            <div class="bag-row-actions">
+              @if (!entry.droppable) {
+                <span class="tag-pill tag-house">พร้อมใช้</span>
+              } @else {
+                @if (entry.effect?.usable) {
+                  <button
+                    class="btn-use-item"
+                    [class.heal]="(entry.effect?.healRestore ?? 0) > 0"
+                    type="button"
+                    (click)="useSupply(entry.uids[0])"
+                  >
+                    {{ entry.effect?.actionLabelTh }}
+                  </button>
+                }
                 <button
-                  class="btn-use-item"
-                  [class.heal]="g.effect.healRestore > 0"
+                  class="btn-drop-item"
+                  [class.arming]="pendingDropKey() === entry.key && !pendingDropReady()"
+                  [class.confirming]="pendingDropKey() === entry.key && pendingDropReady()"
+                  [disabled]="pendingDropKey() === entry.key && !pendingDropReady()"
                   type="button"
-                  (click)="useSupply(g.uids[0])"
+                  (click)="onDropBagItem(entry.key, entry.uids[0])"
                 >
-                  {{ g.effect.actionLabelTh }}
+                  @if (pendingDropKey() === entry.key) {
+                    {{ pendingDropReady() ? (currentLang() === 'en' ? 'Confirm?' : 'ยืนยัน?') : (currentLang() === 'en' ? 'Wait...' : 'รอ...') }}
+                  } @else {
+                    {{ currentLang() === 'en' ? '🗑️ Drop' : '🗑️ ทิ้ง' }}
+                  }
                 </button>
               }
             </div>
-          }
+          </div>
         }
       </div>
       <div class="bag-footer">
         <span style="font-size: 11.5px; color: var(--muted)">บันทึกอัตโนมัติในเครื่อง</span>
-        <button class="btn-danger-ghost" type="button" (click)="resetSave()">
-          🗑️ รีเซ็ตกระเป๋า
-        </button>
       </div>
     </div>
   </div>
@@ -730,6 +717,67 @@
             <span>{{ currentLang() === 'en' ? '🚫 Disable Zombie Spawns (No Zombies)' : '🚫 ปิดการเกิดซอมบี้ (No Zombies)' }}</span>
             <span class="settings-switch"></span>
           </button>
+
+          <div class="settings-audio-card">
+            <div class="settings-audio-head">
+              <span>{{ currentLang() === 'en' ? '❤️ Adjust HP' : '❤️ ปรับค่า HP' }}</span>
+              <span class="settings-audio-pct">{{ hpRounded() }}%</span>
+            </div>
+            <div class="settings-audio-controls">
+              <input
+                type="range"
+                min="1"
+                max="100"
+                step="1"
+                [value]="hpRounded()"
+                (input)="onDebugHpChange($event)"
+              />
+            </div>
+            <div class="settings-audio-head" style="margin-top: 4px">
+              <span>{{ currentLang() === 'en' ? '🍖 Adjust Hunger' : '🍖 ปรับค่าความอิ่ม (Hunger)' }}</span>
+              <span class="settings-audio-pct">{{ hungerRounded() }}%</span>
+            </div>
+            <div class="settings-audio-controls">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                [value]="hungerRounded()"
+                (input)="onDebugHungerChange($event)"
+              />
+            </div>
+          </div>
+
+          <div class="settings-audio-card">
+            <div class="settings-audio-head">
+              <span>{{ currentLang() === 'en' ? '🎒 Add Item to Bag (Debug)' : '🎒 เพิ่มไอเทมเข้ากระเป๋า (Debug)' }}</span>
+            </div>
+            <div class="settings-pill-group">
+              <button class="settings-pill-btn" type="button" (click)="addDebugItem('med')">
+                {{ currentLang() === 'en' ? '+ 🩹 Medkit' : '+ 🩹 ยา' }}
+              </button>
+              <button class="settings-pill-btn" type="button" (click)="addDebugItem('food')">
+                {{ currentLang() === 'en' ? '+ 🥫 Food' : '+ 🥫 อาหาร' }}
+              </button>
+              <button class="settings-pill-btn" type="button" (click)="addDebugItem('throwable')">
+                {{ currentLang() === 'en' ? '+ 🥫 Throwable' : '+ 🥫 ของปา' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-audio-card">
+            <div class="settings-audio-head" style="color: #fca5a5">
+              <span>{{ currentLang() === 'en' ? '💣 Wipe All Data (Save + Bag + Stats + Settings)' : '💣 ล้างข้อมูลทั้งหมด (เซฟ + กระเป๋า + สถิติ + ตั้งค่า)' }}</span>
+            </div>
+            <button
+              class="settings-pill-btn settings-danger-btn"
+              type="button"
+              (click)="resetAllData()"
+            >
+              {{ currentLang() === 'en' ? '💣 Reset All Data' : '💣 Reset ข้อมูลทุกอย่าง' }}
+            </button>
+          </div>
         }
       </div>
 

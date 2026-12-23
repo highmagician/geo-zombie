@@ -67,7 +67,7 @@
       transition: top 0.18s ease, transform 0.15s ease;
     }
     #crosshair.throw-aim {
-      top: 38%;
+      top: 26%;
     }
     #crosshair.throw-aim:not(.loot-target) .ch-line,
     #crosshair.throw-aim:not(.loot-target) .ch-dot {
@@ -709,6 +709,31 @@
     .equip-btn.is-equipped {
       background: var(--cyan);
       color: #041824;
+    }
+    .drop-btn {
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(127, 29, 29, 0.28);
+      color: #fca5a5;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+    .drop-btn.arming {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(217, 119, 6, 0.35);
+      color: #fef08a;
+      opacity: 0.72;
+      cursor: wait;
+    }
+    .drop-btn.confirming {
+      border-color: #ef4444;
+      background: rgba(220, 38, 38, 0.88);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
     }
     .bag-section-title {
       font-size: 11px;

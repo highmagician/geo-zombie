@@ -1230,4 +1230,63 @@
         color: #0f172a;
         border-color: rgba(100, 116, 139, 0.4);
       }
+      .btn-drop-item {
+        background: rgba(254, 226, 226, 0.85);
+        border-color: rgba(220, 38, 38, 0.4);
+        color: #b91c1c;
+      }
+      .btn-drop-item.arming {
+        background: rgba(254, 243, 199, 0.95);
+        border-color: #d97706;
+        color: #92400e;
+      }
+      .btn-drop-item.confirming {
+        background: #dc2626;
+        border-color: #b91c1c;
+        color: #fff;
+      }
+      .settings-danger-btn {
+        background: rgba(254, 226, 226, 0.9);
+        border-color: rgba(220, 38, 38, 0.55);
+        color: #991b1b;
+      }
+    }
+
+    .bag-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn-drop-item {
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(127, 29, 29, 0.28);
+      color: #fca5a5;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-drop-item.arming {
+      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(217, 119, 6, 0.35);
+      color: #fef08a;
+      opacity: 0.72;
+      cursor: wait;
+    }
+    .btn-drop-item.confirming {
+      border-color: #ef4444;
+      background: rgba(220, 38, 38, 0.88);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+    }
+    .settings-danger-btn {
+      width: 100%;
+      padding: 8px 12px;
+      border-color: rgba(239, 68, 68, 0.65);
+      background: rgba(127, 29, 29, 0.45);
+      color: #fecaca;
     }

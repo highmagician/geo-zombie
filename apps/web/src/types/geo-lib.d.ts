@@ -62,6 +62,8 @@ declare module '@geo-lib/index.js' {
     actionLabelTh: string;
     actionLabelEn: string;
   };
+  export function getInventorySortRank(item: any): number;
+  export function createDebugInventoryItem(category: 'med' | 'food' | 'throwable'): any;
   export function getLootProfile(category: string): {
     minCount: number;
     maxCount: number;

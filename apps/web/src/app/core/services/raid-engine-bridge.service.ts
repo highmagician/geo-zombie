@@ -153,6 +153,10 @@ export class RaidEngineBridgeService {
       },
 
       loadMapPosition: () => gameState.getCachedMapPosition(),
+
+      resetState: () => {
+        void gameState.resetState();
+      },
     };
   }
 

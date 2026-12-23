@@ -17,6 +17,7 @@ import {
   buildRaidablePlaces,
   findBuildingAtPoint,
   formatDistance,
+  getInventorySortRank,
   getItemUseEffect,
   getLootProfile,
   latLngToMeters,
@@ -38,13 +39,17 @@ import { MAP_DATA_GATEWAY } from '../../core/ports/map-data.gateway';
 import { GameStateService } from '../../core/services/game-state.service';
 import { RaidEngineBridgeService } from '../../core/services/raid-engine-bridge.service';
 
-interface GroupedSupply {
+interface BagEntry {
   key: string;
-  item: InventoryItem;
+  kind: 'hands' | 'melee' | 'throwable';
+  rank: number;
+  icon: string;
+  title: string;
+  subText: string;
   count: number;
   uids: string[];
-  subText: string;
-  effect: ReturnType<typeof getItemUseEffect>;
+  droppable: boolean;
+  effect: ReturnType<typeof getItemUseEffect> | null;
 }
 
 const VALID_THEME_MODES: ThemeMode[] = ['time', 'system', 'light', 'dark'];
@@ -240,60 +245,97 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
       : 'linear-gradient(90deg, #f59e0b, #facc15)'
   );
 
-  // Bag derived signals
-  readonly weapons = computed(() =>
-    this.playerState().inventory.filter((it) => it.kind === 'melee')
-  );
+  // Bag derived signals (unified flat auto-sorted list — no separate categories)
+  readonly pendingDropKey = signal<string | null>(null);
+  readonly pendingDropReady = signal(false);
+  private dropArmTimer: ReturnType<typeof setTimeout> | null = null;
+  private dropCancelTimer: ReturnType<typeof setTimeout> | null = null;
+
   readonly suppliesCount = computed(
-    () =>
-      this.playerState().inventory.filter((it) => it.kind === 'throwable' && it.isSupply)
-        .length
-  );
-  readonly decoysCount = computed(
-    () =>
-      this.playerState().inventory.filter((it) => it.kind === 'throwable' && !it.isSupply)
-        .length
+    () => this.playerState().inventory.filter((it) => it.kind === 'throwable').length
   );
   readonly raidedCount = computed(
     () => Object.keys(this.playerState().raidedPlaces || {}).length
   );
 
-  readonly groupedSupplies = computed<GroupedSupply[]>(() => {
-    const supplies = this.playerState().inventory.filter(
-      (it) => it.kind === 'throwable' && it.isSupply
-    );
-    const map = new Map<
+  readonly sortedBagEntries = computed<BagEntry[]>(() => {
+    const entries: BagEntry[] = [
+      {
+        key: '__hands__',
+        kind: 'hands',
+        rank: 0,
+        icon: '✋',
+        title: 'มือเปล่า (Bare Hands)',
+        subText: 'ผลักซอมบี้ออกไป (ไม่ล้ม) · วิ่งเร็วสุด',
+        count: 1,
+        uids: ['hands'],
+        droppable: false,
+        effect: null,
+      },
+    ];
+
+    const inv = this.playerState().inventory || [];
+    for (const w of inv) {
+      if (w.kind !== 'melee') continue;
+      entries.push({
+        key: `melee_${w.uid}`,
+        kind: 'melee',
+        rank: 1,
+        icon: w.icon || '🏏',
+        title: w.nameTh || w.nameEn || 'อาวุธประชิด',
+        subText: 'อาวุธประชิด — พกติดตัวเข้าทุกฉาก',
+        count: 1,
+        uids: [w.uid],
+        droppable: false,
+        effect: null,
+      });
+    }
+
+    const grouped = new Map<
       string,
       { item: InventoryItem; count: number; uids: string[]; sources: Set<string> }
     >();
-    for (const it of supplies) {
+    for (const it of inv) {
+      if (it.kind !== 'throwable') continue;
       const key = it.typeId || it.id;
-      let entry = map.get(key);
-      if (!entry) {
-        entry = { item: it, count: 0, uids: [], sources: new Set() };
-        map.set(key, entry);
+      let g = grouped.get(key);
+      if (!g) {
+        g = { item: it, count: 0, uids: [], sources: new Set() };
+        grouped.set(key, g);
       }
-      entry.count++;
-      entry.uids.push(it.uid);
-      if (it.sourcePlace) entry.sources.add(it.sourcePlace);
+      g.count++;
+      g.uids.push(it.uid);
+      if (it.sourcePlace) g.sources.add(it.sourcePlace);
     }
-    return Array.from(map.entries()).map(([key, g]) => {
+
+    for (const [key, g] of grouped.entries()) {
       const effect = getItemUseEffect(g.item);
+      const rank = getInventorySortRank(g.item);
       const srcArr = Array.from(g.sources).slice(0, 2);
       const subText = effect.usable
         ? `${effect.effectLabelTh}${srcArr.length ? ` · จาก ${srcArr.join(', ')}` : ''}`
         : srcArr.length
           ? `จาก: ${srcArr.join(', ')}`
-          : 'เสบียงเอาชีวิตรอด';
-      return {
-        key,
-        item: g.item,
+          : 'ใช้ปาล่อซอมบี้ในฉาก FPS Raid';
+      entries.push({
+        key: `item_${key}`,
+        kind: 'throwable',
+        rank,
+        icon: g.item.icon || '📦',
+        title: g.item.nameTh || g.item.nameEn || key,
+        subText,
         count: g.count,
         uids: g.uids,
-        subText,
+        droppable: true,
         effect,
-      };
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return a.title.localeCompare(b.title);
     });
+    return entries;
   });
 
   readonly totalFilteredCount = computed(() => {
@@ -418,6 +460,7 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.stopListeningKeybind();
+    this.clearPendingDrop();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     if (this.vitalsInterval) clearInterval(this.vitalsInterval);
     if (this.themeInterval) clearInterval(this.themeInterval);
@@ -706,13 +749,82 @@ export class MapPageComponent implements AfterViewInit, OnDestroy {
     this.showToast(`ใช้ ${res.item?.icon || ''} ${res.item?.nameTh || ''} (${parts.join(' · ')})`);
   }
 
-  async resetSave(): Promise<void> {
-    if (!confirm('ต้องการรีเซ็ตกระเป๋าเสบียงและประวัติการ Raid ทั้งหมดใช่หรือไม่?')) {
+  clearPendingDrop(): void {
+    this.pendingDropKey.set(null);
+    this.pendingDropReady.set(false);
+    if (this.dropArmTimer) {
+      clearTimeout(this.dropArmTimer);
+      this.dropArmTimer = null;
+    }
+    if (this.dropCancelTimer) {
+      clearTimeout(this.dropCancelTimer);
+      this.dropCancelTimer = null;
+    }
+  }
+
+  closeBagModal(): void {
+    this.clearPendingDrop();
+    this.bagModalOpen.set(false);
+  }
+
+  async onDropBagItem(key: string, uid: string): Promise<void> {
+    if (this.pendingDropKey() === key) {
+      if (!this.pendingDropReady()) return;
+      this.clearPendingDrop();
+      const removed = await this.gameState.dropItem(uid);
+      if (removed) {
+        this.showToast(`🗑️ ทิ้งแล้ว: ${removed.icon || ''} ${removed.nameTh || removed.nameEn}`);
+      }
       return;
     }
-    await this.gameState.resetState();
+    this.clearPendingDrop();
+    this.pendingDropKey.set(key);
+    this.pendingDropReady.set(false);
+    this.dropArmTimer = setTimeout(() => {
+      if (this.pendingDropKey() !== key) return;
+      this.pendingDropReady.set(true);
+    }, 500);
+    this.dropCancelTimer = setTimeout(() => {
+      if (this.pendingDropKey() !== key) return;
+      this.clearPendingDrop();
+    }, 4000);
+  }
+
+  onDebugHpChange(event: Event): void {
+    const val = Math.max(1, Math.min(100, Number((event.target as HTMLInputElement).value) || 1));
+    void this.gameState.setDebugVitals(val, this.hungerClamped());
+  }
+
+  onDebugHungerChange(event: Event): void {
+    const val = Math.max(0, Math.min(100, Number((event.target as HTMLInputElement).value) || 0));
+    void this.gameState.setDebugVitals(this.hpClamped(), val);
+  }
+
+  async addDebugItem(category: 'med' | 'food' | 'throwable'): Promise<void> {
+    const item = await this.gameState.addDebugItem(category);
+    this.showToast(
+      this.currentLang() === 'en'
+        ? `Added: ${item.icon || ''} ${item.nameEn}`
+        : `เพิ่มเข้ากระเป๋าแล้ว: ${item.icon || ''} ${item.nameTh}`
+    );
+  }
+
+  async resetAllData(): Promise<void> {
+    const msg =
+      this.currentLang() === 'en'
+        ? 'Reset ALL data (save, backpack, vitals, stats, and all settings)?'
+        : 'ต้องการรีเซ็ตข้อมูลทุกอย่าง (เซฟ กระเป๋า พลังชีวิต สถิติ และการตั้งค่าทั้งหมด) ใช่หรือไม่?';
+    if (!confirm(msg)) return;
+    this.stopListeningKeybind();
+    this.clearPendingDrop();
+    await this.gameState.resetAllData();
+    this.applyTheme('time', { persist: false, silent: true });
     this.renderPlaceBeacons();
-    this.showToast('รีเซ็ตกระเป๋าเสบียงเรียบร้อยแล้ว');
+    this.showToast(
+      this.currentLang() === 'en'
+        ? '💣 All data & settings reset!'
+        : '💣 รีเซ็ตข้อมูลทุกอย่างเรียบร้อยแล้ว!'
+    );
   }
 
   selectThemeMode(mode: ThemeMode): void {

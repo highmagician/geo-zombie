@@ -12,7 +12,7 @@ import type {
   ThemeMode,
   UseItemResult,
 } from '@geo-zombie/contracts';
-import { advanceVitals } from '@geo-lib/index.js';
+import { advanceVitals, createDebugInventoryItem } from '@geo-lib/index.js';
 import { PLAYER_STATE_GATEWAY } from '../ports/player-state.gateway';
 import { PREFERENCES_GATEWAY } from '../ports/preferences.gateway';
 import { RAID_SESSION_GATEWAY } from '../ports/raid-session.gateway';
@@ -139,6 +139,45 @@ export class GameStateService {
     this.cachedActiveRaid = null;
     this.playerState.set(next);
     return next;
+  }
+
+  async setDebugVitals(hp: number, hunger: number): Promise<PlayerState> {
+    const next = this.optimisticUpdateVitals(hp, hunger);
+    const saved = await this.playerGateway.updateVitals(next.vitals.hp, next.vitals.hunger);
+    this.playerState.set(saved);
+    return saved;
+  }
+
+  async addDebugItem(category: 'med' | 'food' | 'throwable'): Promise<InventoryItem> {
+    const item = createDebugInventoryItem(category) as InventoryItem;
+    const cur = this.playerState();
+    const nextInv = [...cur.inventory, item];
+    this.optimisticUpdateInventory(nextInv, cur.equippedUid, cur.prevEquippedUid);
+    const saved = await this.playerGateway.updateInventory(
+      nextInv,
+      cur.equippedUid,
+      cur.prevEquippedUid
+    );
+    this.playerState.set(saved);
+    return item;
+  }
+
+  async dropItem(uid: string): Promise<InventoryItem | null> {
+    const cur = this.playerState();
+    const idx = cur.inventory.findIndex((it) => it.uid === uid && it.kind === 'throwable');
+    if (idx === -1) return null;
+    const removed = cur.inventory[idx];
+    const nextInv = cur.inventory.filter((_, i) => i !== idx);
+    const nextEquipped = cur.equippedUid === uid ? 'hands' : cur.equippedUid;
+    const nextPrev = cur.prevEquippedUid === uid ? 'hands' : cur.prevEquippedUid;
+    this.optimisticUpdateInventory(nextInv, nextEquipped, nextPrev);
+    const saved = await this.playerGateway.updateInventory(nextInv, nextEquipped, nextPrev);
+    this.playerState.set(saved);
+    return removed;
+  }
+
+  async resetAllData(): Promise<void> {
+    await Promise.all([this.resetState(), this.resetPreferences()]);
   }
 
   async saveMapPosition(lat: number, lng: number, mode: GpsMode = 'mock'): Promise<void> {
